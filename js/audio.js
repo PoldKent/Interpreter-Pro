@@ -99,8 +99,13 @@ export class AudioCapture {
       an.fftSize = 512;
       src.connect(an);
       this.meters[kind] = an;
-      // Si el usuario deja de compartir desde el navegador, avisamos.
-      s.getTracks().forEach((t) => t.addEventListener('ended', () => this.onEnded && this.onEnded()));
+      // Solo nos importan las pistas de audio: la de vídeo de "compartir pantalla" puede terminar sola.
+      // Si una fuente se corta, la otra sigue; solo avisamos para parar si ya no queda ninguna.
+      s.getAudioTracks().forEach((t) => t.addEventListener('ended', () => {
+        delete this.meters[kind];
+        const alive = this.streams.some((st) => st.getAudioTracks().some((a) => a.readyState === 'live'));
+        if (this.onSourceEnded) this.onSourceEnded(kind, t.label, alive);
+      }));
     }
   }
 

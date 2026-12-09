@@ -195,7 +195,13 @@ async function start() {
     setStatus('Cargando el modelo…', 'busy');
     await asr.load();
     setStatus('Pidiendo permiso para escuchar…', 'busy');
-    capture.onEnded = () => { if (running) { stop(); setStatus('Se dejó de compartir el audio.'); } };
+    capture.onSourceEnded = (kind, label, alive) => {
+      if (!running) return;
+      const name = kind === 'mic' ? `el micrófono (${label || 'sin nombre'})` : 'el audio del sistema';
+      console.warn('Fuente terminada:', kind, label);
+      if (alive) { showNote(`Se cortó ${name}. Sigo escuchando la otra fuente.`); setStatus(listeningText(), 'on'); }
+      else { stop(); setStatus(`Se cortó ${name} y no queda ninguna fuente. Pulsa Empezar para volver a escuchar.`, 'error'); }
+    };
     await capture.start(settings.source, settings.micDeviceId);
     listMics();
     running = true;

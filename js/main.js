@@ -7,10 +7,10 @@ const $ = (id) => document.getElementById(id);
 // ---------- Ajustes ----------
 const DEFAULTS = {
   source: 'mic', micDeviceId: '', sysDeviceId: '', lang: 'auto', engine: 'moonshine', settingsVersion: 0, mModel: 'base', model: 'base', device: 'auto', live: true,
-  vadPreset: 'conversation', sensitivity: 5, silenceMs: 600, maxSeconds: 8, floatCompact: false,
+  vadPreset: 'conversation', sensitivity: 5, silenceMs: 600, maxSeconds: 8, floatCompact: true,
   fontSize: 28, lineHeight: 1.35, fontFamily: 'system-ui, "Segoe UI", Roboto, Arial, sans-serif', bold: false,
   textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, showLangTags: true, showTimes: false,
-  winWidth: 720, winHeight: 260, winOpacity: 100,
+  winWidth: 720, winHeight: 260,
 };
 const SKEY = 'ip.settings.v1';
 // Modos de corte de frases: sensibilidad (1-10), pausa en ms y duración máxima en s.
@@ -34,6 +34,9 @@ try {
   // Versión 3: el modo "Rápido y preciso" (Moonshine + Whisper) se elige solo si hay tarjeta gráfica (ver chooseDefaultEngine).
   delete settings.needsEngineDefault;
   if ((saved.settingsVersion || 0) < 3) settings.needsEngineDefault = true;
+  // Versión 4: la ventana discreta (sin barra fija) pasa a ser la predeterminada.
+  if ((saved.settingsVersion || 0) < 4) settings.floatCompact = true;
+  delete settings.winOpacity;
   if (!saved.vadPreset) Object.assign(settings, { vadPreset: 'conversation' }, pick(PRESETS.conversation, VAD_KEYS));
 } catch (e) { /* sin almacenamiento */ }
 function pick(o, keys) { const r = {}; for (const k of keys) r[k] = o[k]; return r; }
@@ -41,6 +44,7 @@ const saveSettings = () => {
   const { needsEngineDefault, ...keep } = settings;
   try { localStorage.setItem(SKEY, JSON.stringify(keep)); } catch (e) { /* */ }
 };
+if (settings.settingsVersion === 3) { settings.settingsVersion = 4; saveSettings(); }
 
 const transcript = new Transcript();
 const views = new Set();
@@ -55,7 +59,6 @@ function showSetting(key) {
   if (key === 'source') {
     for (const el of document.querySelectorAll('[data-when-source]')) el.hidden = !el.dataset.whenSource.split(' ').includes(v);
   }
-  if (key === 'winOpacity') $('opacity-help').hidden = v >= 100;
   for (const el of document.querySelectorAll(`[data-setting="${key}"]`)) {
     if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
   }
@@ -78,7 +81,8 @@ function bindSettings() {
     box.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-value]');
       if (!b || b.disabled) return;
-      const val = typeof DEFAULTS[key] === 'number' ? Number(b.dataset.value) : b.dataset.value;
+      const t = typeof DEFAULTS[key];
+      const val = t === 'number' ? Number(b.dataset.value) : t === 'boolean' ? b.dataset.value === 'true' : b.dataset.value;
       setSetting(key, val);
     });
   }
@@ -517,13 +521,9 @@ async function openFloating() {
   document.body.dataset.floating = 'true';
 }
 
-// El fondo de la ventana sigue al color elegido, y en modo compacto la barra solo aparece al pasar el ratón.
-// La opacidad de la ventana la aplica Windows: la página la anuncia en el título y el ayudante de AutoHotkey la usa.
+// El fondo de la ventana sigue al color elegido, y en la ventana discreta la barra solo aparece al pasar el ratón.
 function applyFloatLook() {
-  const mark = settings.winOpacity < 100 ? ` · opacidad ${settings.winOpacity}%` : '';
-  document.title = 'Interpreter Pro' + mark;
   if (!floating) return;
-  floating.doc.title = 'Subtítulos · Interpreter Pro' + mark;
   floating.doc.body.style.background = settings.bgColor;
   floating.doc.body.classList.toggle('compact', !!settings.floatCompact);
 }
@@ -605,7 +605,7 @@ async function chooseDefaultEngine() {
   try { gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch (e) { /* sin WebGPU */ }
   settings.engine = gpu ? 'hybrid' : 'moonshine';
   if (gpu) settings.model = 'turbo';
-  settings.settingsVersion = 3;
+  settings.settingsVersion = 4;
   saveSettings();
   ['engine', 'model'].forEach(showSetting);
   showEngine();

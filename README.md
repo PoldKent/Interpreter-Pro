@@ -22,7 +22,7 @@ El texto se selecciona y se copia como cualquier texto (sin botones especiales),
 | --- | --- |
 | ⚡ **Rápido y preciso** | Moonshine escribe mientras hablan y Whisper large-v3-turbo corrige cada frase al terminarla, en tu tarjeta gráfica. |
 | 🌎 **Inglés y español juntos** | Detecta el idioma de cada frase. No hay que cambiar nada a mano. |
-| 🪟 **Ventana flotante** | Siempre visible, con tamaño de letra y transparencia ajustables. |
+| 🪟 **Ventana flotante** | Siempre visible y discreta: solo el texto, con el tamaño de letra que elijas. |
 | 📋 **Texto que se copia** | Selecciónalo y pulsa Ctrl+C. Lo nuevo no mueve la vista mientras seleccionas. |
 | 💾 **Historial que no se pierde** | Todo queda guardado en tu navegador y se descarga en .txt o .srt. |
 | 🔒 **Privado** | El audio no sale de tu computadora. Los modelos se descargan una vez y funcionan sin internet. |
@@ -39,7 +39,6 @@ El texto se selecciona y se copia como cualquier texto (sin botones especiales),
 ### Consejos
 
 - **Menos ruido, mejor texto:** usa **[NoiseClear v0.2.1](https://getnoiseclear.com/NoiseClear-Setup-0.2.1.exe)** (esa versión, no la última) con **VB-Cable**, y elige "CABLE Output" como micrófono.
-- **Transparencia real:** Chrome no deja que una página se vuelva transparente; eso lo hace Windows. Instala [AutoHotkey v2](https://www.autohotkey.com/) y abre una vez [el ayudante](tools/transparencia.ahk). A partir de ahí, el control de transparencia de Ajustes funciona al instante y el ayudante se abre solo al encender la computadora.
 - **Computadora lenta:** en Ajustes → Modo, elige *Lo más rápido*.
 
 ## ♥ Apoya Interpreter Pro
@@ -87,7 +86,6 @@ Detector de voz por energía con un nivel de ruido de fondo que se mide también
 | `js/captions-view.js` | Dibuja los subtítulos sin romper la selección |
 | `js/transcript.js` | Historial guardado en el navegador y exportación |
 | `css/` | Estilos de la portada y de la ventana flotante |
-| `tools/transparencia.ahk` | Ayudante de AutoHotkey v2 para la transparencia de la ventana |
 
 ### Hoja de ruta
 

@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 
 // ---------- Ajustes ----------
 const DEFAULTS = {
-  source: 'mic', micDeviceId: '', lang: 'auto', model: 'base', device: 'auto', live: true,
+  source: 'mic', micDeviceId: '', lang: 'auto', engine: 'moonshine', mModel: 'base', model: 'base', device: 'auto', live: true,
   vadPreset: 'conversation', sensitivity: 5, silenceMs: 600, maxSeconds: 8, floatCompact: false,
   fontSize: 28, lineHeight: 1.35, fontFamily: 'system-ui, "Segoe UI", Roboto, Arial, sans-serif', bold: false,
   textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, showLangTags: true, showTimes: false,
@@ -29,6 +29,8 @@ try {
   const saved = JSON.parse(localStorage.getItem(SKEY) || '{}');
   settings = { ...DEFAULTS, ...saved };
   // Versiones anteriores guardaban 700 ms / 12 s: se pasa al modo recomendado.
+  // Moonshine es el motor principal desde diciembre de 2026: los ajustes antiguos (sin motor) pasan a Moonshine.
+  if (!saved.engine) settings.engine = 'moonshine';
   if (!saved.vadPreset) Object.assign(settings, { vadPreset: 'conversation' }, pick(PRESETS.conversation, VAD_KEYS));
 } catch (e) { /* sin almacenamiento */ }
 function pick(o, keys) { const r = {}; for (const k of keys) r[k] = o[k]; return r; }
@@ -69,6 +71,11 @@ function bindSettings() {
     });
   }
   showPresetHelp();
+  showEngine();
+}
+
+function showEngine() {
+  for (const el of document.querySelectorAll('[data-engine]')) el.hidden = el.dataset.engine !== settings.engine;
 }
 
 function showPresetHelp() {
@@ -81,7 +88,8 @@ function onSettingChanged(key) {
   views.forEach((v) => v.applySettings(settings));
   if (key === 'vadPreset' || VAD_KEYS.includes(key)) { segmenter.set(settings); showPresetHelp(); }
   applyFloatLook();
-  if (key === 'model' || key === 'device') asr.markStale();
+  if (['engine', 'mModel', 'model', 'device', 'lang'].includes(key)) asr.markStale();
+  if (key === 'engine') showEngine();
   if (key === 'model' && settings.model === 'turbo') $('turbo-hint').hidden = true;
   if ((key === 'winWidth' || key === 'winHeight') && floating && floating.win.resizeTo) {
     try { floating.win.resizeTo(settings.winWidth, settings.winHeight); } catch (e) { /* algunos navegadores no lo permiten */ }
@@ -115,14 +123,21 @@ function renderMeters(levels, active) {
 // ---------- Motor de reconocimiento ----------
 const asr = {
   worker: null, ready: false, loading: null, loadedKey: '', busy: false, queue: [], files: {},
-  markStale() { if (this.loadedKey && this.loadedKey !== settings.model + '|' + settings.device) setStatus('El modelo nuevo se cargará al empezar.'); },
+  key() {
+    return settings.engine === 'whisper'
+      ? `whisper|${settings.model}|${settings.device}`
+      // Moonshine carga los modelos según el idioma: cambiar de idioma puede requerir otro modelo.
+      : `moonshine|${settings.mModel}|${settings.lang}`;
+  },
+  markStale() { if (this.loadedKey && this.loadedKey !== this.key()) setStatus('El modelo nuevo se cargará al empezar.'); },
   load() {
-    const key = settings.model + '|' + settings.device;
+    const key = this.key();
     if (this.ready && this.loadedKey === key) return Promise.resolve();
     if (this.loading && this.loadingKey === key) return this.loading;
     if (this.worker) this.worker.terminate();
     this.ready = false; this.busy = false; this.queue = []; this.files = {};
-    this.worker = new Worker(new URL('./asr-worker.js', import.meta.url), { type: 'module' });
+    const file = settings.engine === 'whisper' ? './asr-worker.js' : './moonshine-worker.js';
+    this.worker = new Worker(new URL(file, import.meta.url), { type: 'module' });
     this.loadingKey = key;
     this.loading = new Promise((resolve, reject) => {
       this.worker.onmessage = (e) => {
@@ -153,7 +168,10 @@ const asr = {
       };
       this.worker.onerror = (e) => { this.loading = null; reject(new Error(e.message || 'No se pudo iniciar el motor.')); };
     });
-    this.worker.postMessage({ type: 'load', modelKey: settings.model, devicePref: settings.device });
+    this.worker.postMessage({
+      type: 'load', lang: settings.lang, devicePref: settings.device,
+      modelKey: settings.engine === 'whisper' ? settings.model : settings.mModel,
+    });
     return this.loading;
   },
   // Las frases cerradas tienen prioridad; la línea en vivo solo se calcula si no hay nada pendiente.
@@ -247,8 +265,10 @@ function onSamples(samples) {
     if (ev.type === 'end' && ev.seg.voiced >= 10) asr.submitFinal(ev.seg, Segmenter.audioOf(ev.seg));
     else if (ev.type === 'end' && liveSeg === ev.seg.id) transcript.setLive('', '');
     if (ev.type === 'grow' && settings.live) {
-      // Recalcula la línea en vivo cada ~0,6 s de audio nuevo, si el motor está libre.
-      if (ev.seg.length - lastLiveLen >= 9600 && ev.seg.voiced > 6) {
+      // Recalcula la línea en vivo en cuanto el motor queda libre: Moonshine cada ~0,25 s de audio nuevo,
+      // Whisper cada ~0,6 s porque siempre procesa 30 s de audio aunque la frase sea corta.
+      const step = settings.engine === 'whisper' ? 9600 : 4000;
+      if (ev.seg.length - lastLiveLen >= step && ev.seg.voiced > 3) {
         if (asr.submitLive(ev.seg, Segmenter.audioOf(ev.seg, false))) lastLiveLen = ev.seg.length;
       }
     }
@@ -371,7 +391,7 @@ function applyFloatLook() {
 
 // ---------- Utilidades ----------
 const mb = (b) => (b / 1048576).toFixed(0) + ' MB';
-const labelOf = (k) => ({ tiny: 'Whisper tiny', base: 'Whisper base', small: 'Whisper small', turbo: 'Whisper large-v3-turbo' }[k] || k);
+const labelOf = (k) => ({ 'moonshine-tiny': 'Moonshine tiny', 'moonshine-base': 'Moonshine base', tiny: 'Whisper tiny', base: 'Whisper base', small: 'Whisper small', turbo: 'Whisper large-v3-turbo' }[k] || k);
 
 function showNote(msg) {
   const n = $('note');
@@ -408,7 +428,7 @@ $('count').textContent = `${transcript.lines.length} frases guardadas`;
 
 if (!('documentPictureInPicture' in window)) $('float-hint').hidden = false;
 // Con GPU disponible, el modelo turbo es el más preciso y va rápido.
-if (navigator.gpu && settings.model !== 'turbo') {
+if (navigator.gpu && settings.engine === 'whisper' && settings.model !== 'turbo') {
   navigator.gpu.requestAdapter().then((a) => { if (a && settings.model !== 'turbo') $('turbo-hint').hidden = false; }).catch(() => {});
 }
 if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {

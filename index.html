@@ -83,22 +83,39 @@
 
     <section class="panel">
       <h2>Motor</h2>
-      <label>Modelo
-        <select data-setting="model">
-          <option value="tiny">Whisper tiny · el más rápido, ~40 MB</option>
-          <option value="base">Whisper base · equilibrado, ~80 MB (CPU)</option>
-          <option value="small">Whisper small · más preciso, ~250 MB</option>
-          <option value="turbo">Whisper large-v3-turbo · el más preciso, ~1 GB, recomendado con GPU</option>
+      <label>Motor de reconocimiento
+        <select data-setting="engine">
+          <option value="moonshine">Moonshine · rápido, el texto sale mientras hablan (recomendado)</option>
+          <option value="whisper">Whisper · más lento, por frases</option>
         </select>
       </label>
-      <p id="turbo-hint" class="muted small" hidden>Tu navegador puede usar la GPU: prueba <strong>Whisper large-v3-turbo</strong>, el más preciso (el mismo que usas en Vibe).</p>
-      <label>Procesador
-        <select data-setting="device">
-          <option value="auto">Automático (GPU si está disponible)</option>
-          <option value="webgpu">GPU (WebGPU)</option>
-          <option value="wasm">CPU (WebAssembly)</option>
-        </select>
-      </label>
+      <div data-engine="moonshine">
+        <label>Modelo de inglés
+          <select data-setting="mModel">
+            <option value="base">Moonshine base · más preciso, ~65 MB</option>
+            <option value="tiny">Moonshine tiny · el más rápido, ~30 MB (equipos muy lentos)</option>
+          </select>
+        </label>
+        <p class="muted small">El español usa Moonshine base en español (~65 MB). Con "Inglés y español" se descarga además Whisper tiny (~40 MB) solo para saber en qué idioma va cada frase. Funciona con CPU en cualquier PC; la primera vez descarga los modelos.</p>
+      </div>
+      <div data-engine="whisper">
+        <label>Modelo
+          <select data-setting="model">
+            <option value="tiny">Whisper tiny · el más rápido, ~40 MB</option>
+            <option value="base">Whisper base · equilibrado, ~80 MB (CPU)</option>
+            <option value="small">Whisper small · más preciso, ~250 MB</option>
+            <option value="turbo">Whisper large-v3-turbo · el más preciso, ~1 GB, recomendado con GPU</option>
+          </select>
+        </label>
+        <p id="turbo-hint" class="muted small" hidden>Tu navegador puede usar la GPU: prueba <strong>Whisper large-v3-turbo</strong>, el más preciso (el mismo que usas en Vibe).</p>
+        <label>Procesador
+          <select data-setting="device">
+            <option value="auto">Automático (GPU si está disponible)</option>
+            <option value="webgpu">GPU (WebGPU)</option>
+            <option value="wasm">CPU (WebAssembly)</option>
+          </select>
+        </label>
+      </div>
       <label class="check"><input type="checkbox" data-setting="live"> Mostrar texto provisional mientras hablan</label>
       <p class="muted small">En equipos lentos, desactívalo: la frase aparece al terminar de hablar y el motor va más holgado.</p>
       <label>Cómo cortar las frases

@@ -1,97 +1,106 @@
+<div align="center">
+
 # Interpreter Pro
 
-Subtítulos e interpretación en vivo **inglés ↔ español** en el navegador, gratis y sin conexión.
-La idea es que vaya tan rápido como los subtítulos en directo de Windows (Live Captions) y que el texto se pueda seleccionar, copiar y pegar como cualquier texto.
+### Subtítulos en vivo en inglés y español, en tu navegador.
 
-## Objetivos
+Gratis, sin anuncios, sin cuentas y sin conexión después de la primera visita.
 
-- **App web (PWA):** funciona sin conexión después de la primera visita y no hay que instalar nada.
-- **Equipo mínimo:** Windows 7 con Chrome 109 y 4 GB de RAM (Asus Zenbook UX32). Funciona solo con la CPU, sin GPU.
-- **Multiplataforma:** Windows, Linux, macOS y Android. En Android solo se puede usar el micrófono.
-- **Fuentes de audio:** micrófono, y audio del sistema o de una pestaña compartiendo la pantalla (solo en escritorio).
-- **Texto seleccionable:** sin botón de copiar. El texto se selecciona con el ratón o el dedo y se copia con Ctrl+C o manteniendo pulsado. Las frases confirmadas no cambian, solo la línea en vivo se actualiza, y el desplazamiento automático se pausa mientras haya una selección. También se puede descargar en .txt o .srt.
+[**▶ Abrir Interpreter Pro**](https://poldkent.github.io/Interpreter-Pro/) · [**♥ Apoyar el proyecto**](SUPPORT.md) · [Reportar un problema](https://github.com/PoldKent/Interpreter-Pro/issues)
 
-## Prototipo
+![Portada de Interpreter Pro](docs/portada.png)
 
-![Ventana flotante de subtítulos](docs/ventana-flotante.png)
+</div>
 
-La página de ajustes ([captura](docs/pagina-ajustes.png)) permite:
+## ¿Qué hace?
 
-- **Escuchar:** el micrófono, el audio del sistema o de una pestaña, o los dos a la vez. Unos indicadores con el nivel de sonido muestran qué se está escuchando.
-- **Elegir la entrada de micrófono**, por ejemplo la salida de VB-Cable.
-- **Idioma:** inglés y español en la misma ventana (se detecta en cada frase), solo inglés o solo español.
-- **Modelo:** Whisper tiny o base para equipos modestos (CPU) y small o large-v3-turbo para PCs con GPU (WebGPU).
-- **Ventana flotante:** siempre visible en Chrome y Edge 116 o superior; en Chrome 109 se abre como ventana normal. Se ajustan el ancho, el alto, la letra, los colores y la opacidad.
-- **Historial:** se guarda en el navegador y no se pierde al recargar. Se puede descargar en .txt o .srt.
+Escucha tu micrófono, el sonido de la computadora o los dos, y escribe lo que se dice **en inglés y en español en la misma ventana flotante**, siempre encima de tus otras apps, como los subtítulos en directo de Windows.
 
-### Cómo probarlo
+El texto se selecciona y se copia como cualquier texto (sin botones especiales), así que puedes pegarlo en DeepL, Google Translate o donde quieras.
 
-La página necesita servirse por HTTP; abrir el archivo con doble clic no funciona porque usa un Web Worker.
+| | |
+| --- | --- |
+| ⚡ **Rápido y preciso** | Moonshine escribe mientras hablan y Whisper large-v3-turbo corrige cada frase al terminarla, en tu tarjeta gráfica. |
+| 🌎 **Inglés y español juntos** | Detecta el idioma de cada frase. No hay que cambiar nada a mano. |
+| 🪟 **Ventana flotante** | Siempre visible, con tamaño de letra y transparencia ajustables. |
+| 📋 **Texto que se copia** | Selecciónalo y pulsa Ctrl+C. Lo nuevo no mueve la vista mientras seleccionas. |
+| 💾 **Historial que no se pierde** | Todo queda guardado en tu navegador y se descarga en .txt o .srt. |
+| 🔒 **Privado** | El audio no sale de tu computadora. Los modelos se descargan una vez y funcionan sin internet. |
+| 💻 **Equipos modestos** | Sin tarjeta gráfica usa solo Moonshine, que va bien con la CPU. |
+
+## Cómo se usa
+
+1. Abre **[poldkent.github.io/Interpreter-Pro](https://poldkent.github.io/Interpreter-Pro/)** en Chrome o Edge.
+2. En **Ajustes**, elige qué quieres escuchar: tu micrófono, el sonido de la computadora o los dos.
+3. Pulsa **Abrir subtítulos**. La primera vez descarga los modelos; después todo es inmediato.
+
+> **¿Sonido de la computadora sin compartir pantalla?** Activa *Mezcla estéreo* en Windows o usa un cable virtual (VB-Cable, VoiceMeeter) y elígelo como micrófono.
+
+### Consejos
+
+- **Menos ruido, mejor texto:** usa **NoiseClear v0.2.1** (esa versión, no la última) con **VB-Cable**, y elige "CABLE Output" como micrófono.
+- **Transparencia real:** Chrome no deja que una página se vuelva transparente; eso lo hace Windows. Instala [AutoHotkey v2](https://www.autohotkey.com/) y abre una vez [el ayudante](tools/transparencia.ahk). A partir de ahí, el control de transparencia de Ajustes funciona al instante y el ayudante se abre solo al encender la computadora.
+- **Computadora lenta:** en Ajustes → Modo, elige *Lo más rápido*.
+
+## ♥ Apoya Interpreter Pro
+
+Interpreter Pro es gratis y lo seguirá siendo. Si te ayuda en tu trabajo como intérprete, en tus clases o en tus reuniones, puedes apoyar al desarrollador de forma voluntaria para que siga mejorando: traducción integrada, cancelación de ruido y una versión para el Zenbook con Windows 7.
+
+**[Ver cómo apoyar →](SUPPORT.md)**
+
+Los aportes no desbloquean funciones ni dan prioridad. También ayuda mucho [reportar problemas](https://github.com/PoldKent/Interpreter-Pro/issues) y compartir la app.
+
+---
+
+<details>
+<summary><strong>Para desarrolladores</strong></summary>
+
+### Probar en local
+
+Hay que servir la página por HTTP; con doble clic no funciona porque usa Web Workers.
 
 ```
 python -m http.server 8000
 ```
 
-Después abre http://localhost:8000 en Chrome o Edge. La primera vez se descarga el modelo elegido (de ~40 MB a ~1 GB); después funciona sin conexión.
-
-También se puede publicar con GitHub Pages (Settings → Pages → rama `main`, carpeta raíz).
-
-### Recomendación para el ruido
-
-Usa **NoiseClear v0.2.1** (esa versión, no la última) con **VB-Cable**: NoiseClear limpia el micrófono y envía el audio a VB-Cable. En la página elige "CABLE Output (VB-Audio Virtual Cable)" como entrada de micrófono. La cancelación de ruido integrada llegará más adelante.
-
-### Cortar las frases
-
-En *Motor → Cómo cortar las frases* elige un modo en vez de mover los ajustes a mano:
-
-| Modo | Para qué | Sensibilidad / pausa / máximo |
-| --- | --- | --- |
-| Conversación (recomendado) | Una persona al micrófono | 5 / 600 ms / 8 s |
-| Video, reunión o música de fondo | Audio del sistema o VB-Cable con fondo | 3 / 500 ms / 6 s |
-| Lo más rápido | Frases cortas casi al instante | 6 / 400 ms / 5 s |
-| Personalizado | Tus valores, con explicación de cada uno | |
-
-### Transparencia de la ventana flotante
-
-Un navegador no puede hacer transparente su propia ventana. Instala [AutoHotkey v2](https://www.autohotkey.com/) y deja abierto `tools/transparencia.ahk`: el control *Ajustes → Transparencia de la ventana* se aplica al momento. La primera vez, el ayudante se añade al inicio de Windows (la página anuncia la opacidad en su título y el ayudante la aplica a la ventana de subtítulos). También tiene atajos: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↓</kbd>/<kbd>↑</kbd> y <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>0</kbd>.
+Después abre http://localhost:8000. GitHub Pages publica la rama `main`.
 
 ### Motores
 
-- **Rápido y preciso (predeterminado con tarjeta gráfica):** Moonshine escribe el texto provisional al instante. Cuando la frase termina, Whisper (large-v3-turbo en la GPU) la vuelve a transcribir y la corrige en su sitio. Mientras tanto, la frase se ve más tenue.
-- **Lo más rápido (predeterminado sin GPU):** solo Moonshine. Inglés con tiny o base, español con base es ([izaaku16/moonshine-base-es-ONNX](https://huggingface.co/izaaku16/moonshine-base-es-ONNX)) y Whisper tiny para detectar el idioma.
+- **Rápido y preciso** (predeterminado con tarjeta gráfica): Moonshine escribe el texto provisional al instante. Cuando la frase termina, Whisper (large-v3-turbo en la GPU) la vuelve a transcribir y la corrige en su sitio.
+- **Lo más rápido** (predeterminado sin GPU): solo Moonshine. Inglés con tiny o base, español con base es ([izaaku16/moonshine-base-es-ONNX](https://huggingface.co/izaaku16/moonshine-base-es-ONNX)) y Whisper tiny para detectar el idioma.
 - **Solo Whisper** (en Avanzado): más lento, por frases.
+
+### Corte de frases
+
+Detector de voz por energía con un nivel de ruido de fondo que se mide también mientras se habla. Modos en Ajustes → Avanzado: Conversación (5 / 600 ms / 8 s), Video o fondo (3 / 500 ms / 6 s), Lo más rápido (6 / 400 ms / 5 s) o Personalizado.
 
 ### Estructura
 
 | Archivo | Qué hace |
 | --- | --- |
 | `index.html` | Portada, menús de Ajustes e Historial y plantilla de la ventana flotante |
-| `js/main.js` | Ajustes, arranque y parada, cola del motor y ventana flotante |
+| `js/main.js` | Ajustes, arranque y parada, motores y ventana flotante |
 | `js/audio.js` | Captura de audio a 16 kHz, medidores por fuente y corte en frases |
-| `js/moonshine-worker.js` | Moonshine con Transformers.js en un Web Worker (motor principal) |
+| `js/moonshine-worker.js` | Moonshine con Transformers.js en un Web Worker |
 | `js/asr-worker.js` | Whisper con Transformers.js en un Web Worker; detecta inglés o español |
 | `js/captions-view.js` | Dibuja los subtítulos sin romper la selección |
 | `js/transcript.js` | Historial guardado en el navegador y exportación |
-| `css/` | Estilos de la página y de la ventana flotante |
-| `tools/transparencia.ahk` | Script de AutoHotkey v2 para hacer transparente la ventana de subtítulos |
+| `css/` | Estilos de la portada y de la ventana flotante |
+| `tools/transparencia.ahk` | Ayudante de AutoHotkey v2 para la transparencia de la ventana |
 
-## Tecnología prevista
+### Hoja de ruta
 
-| Pieza | Elección |
-| --- | --- |
-| Reconocimiento de voz | sherpa-onnx en WebAssembly o Transformers.js, con modelos Moonshine (Streaming para inglés y Base para español) |
-| Traducción | Opus-MT en-es y es-en (ONNX) en un Web Worker |
-| Detección de voz | Silero VAD |
-| Interfaz | HTML y JavaScript, sin frameworks pesados, para que funcione en Chrome 109 |
-| Motor opcional | Servidor local por WebSocket en `localhost` para PCs potentes |
+1. Traducción inglés ↔ español sin conexión (Opus-MT).
+2. Cancelación de ruido integrada.
+3. Modo PWA sin conexión con los modelos en caché.
+4. Medir y ajustar en el Zenbook (Windows 7, Chrome 109, 4 GB).
+5. Servidor local opcional para PCs potentes.
 
-## Hoja de ruta
+</details>
 
-1. Probar las demos de sherpa-onnx y Transformers.js en el Zenbook (Windows 7, Chrome 109, 4 GB) y medir el retraso, la CPU y la RAM.
-2. Hacer el prototipo: micrófono y audio del sistema, y subtítulos en vivo con texto que se pueda seleccionar y copiar.
-3. Añadir la traducción inglés ↔ español sin conexión.
-4. Añadir el modo PWA sin conexión, con los modelos guardados en caché.
-5. Añadir extras para navegadores modernos: ventana flotante (Document Picture-in-Picture) y WebGPU.
-6. Añadir el servidor local opcional.
+<div align="center">
 
-Plan completo: https://claude.ai/artifact/9ezDQRALRX8xZQGwXzHjxT
+Hecho con ♥ para intérpretes · [Apoyar el proyecto](SUPPORT.md)
+
+</div>

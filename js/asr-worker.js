@@ -50,8 +50,11 @@ async function load({ modelKey, devicePref }) {
   if (device === 'wasm' && modelKey === 'turbo') {
     self.postMessage({ type: 'warn', message: 'large-v3-turbo sin GPU será muy lento. En CPU conviene "tiny" o "base".' });
   }
+  // El codificador de Whisper en fp16 sobre WebGPU puede dar texto basura ("." o "no no no…"),
+  // así que tiny, base y small van en fp32. Solo turbo usa fp16, porque en fp32 pesa ~2,5 GB.
+  const encoder = device === 'webgpu' && modelKey === 'turbo' && hasF16 ? 'fp16' : (device === 'webgpu' ? 'fp32' : 'q8');
   const dtype = device === 'webgpu'
-    ? { encoder_model: hasF16 ? 'fp16' : 'fp32', decoder_model_merged: 'q4' }
+    ? { encoder_model: encoder, decoder_model_merged: 'q4' }
     : { encoder_model: 'q8', decoder_model_merged: 'q8' };
 
   const progress_callback = (p) => {
@@ -112,8 +115,9 @@ async function transcribe({ audio, lang }) {
     encoder_outputs,
     language,
     task: 'transcribe',
-    max_new_tokens: Math.min(224, Math.ceil(seconds * 10) + 16),
-    no_repeat_ngram_size: 0,
+    // Unos 5 tokens por segundo de voz son de sobra; así un bucle de repeticiones no se alarga.
+    max_new_tokens: Math.min(200, Math.ceil(seconds * 7) + 10),
+    repetition_penalty: 1.1,
   });
   const text = tokenizer.batch_decode(ids, { skip_special_tokens: true })[0] || '';
   return { text: text.trim(), lang: language };

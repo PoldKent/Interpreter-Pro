@@ -120,20 +120,10 @@
     </section>
 
     <section class="panel">
-      <h3>Transparencia de la ventana</h3>
-      <div class="choice" data-choice="winOpacity">
-        <button type="button" data-value="100">Ninguna</button>
-        <button type="button" data-value="85">Poca</button>
-        <button type="button" data-value="65">Media</button>
-        <button type="button" data-value="45">Mucha</button>
-      </div>
-      <div id="opacity-help" class="callout" hidden>
-        <p><strong>¿No cambia nada?</strong> Chrome no deja que una página se vuelva transparente; eso lo hace Windows con un ayudante gratuito. Se instala una sola vez:</p>
-        <ol>
-          <li>Instala <a href="https://www.autohotkey.com/" target="_blank" rel="noopener">AutoHotkey</a> (botón "Download v2.0").</li>
-          <li>Descarga <a href="tools/transparencia.ahk" download>el ayudante de Interpreter Pro</a> y ábrelo con doble clic.</li>
-        </ol>
-        <p>Desde ese momento la transparencia cambia al instante y el ayudante se abre solo al encender la computadora.</p>
+      <h3>Ventana de subtítulos</h3>
+      <div class="choice stack" data-choice="floatCompact">
+        <button type="button" data-value="true"><strong>Discreta</strong><span>Solo el texto; los botones aparecen al pasar el ratón.</span></button>
+        <button type="button" data-value="false"><strong>Con barra</strong><span>Los botones y los indicadores siempre a la vista.</span></button>
       </div>
     </section>
 
@@ -213,9 +203,6 @@
       <label>Tamaño exacto de letra <output data-out="fontSize"></output>
         <input type="range" min="12" max="72" step="1" data-setting="fontSize">
       </label>
-      <label>Opacidad exacta de la ventana (%) <output data-out="winOpacity"></output>
-        <input type="range" min="20" max="100" step="5" data-setting="winOpacity">
-      </label>
       <div class="grid2">
         <label>Ancho (px) <input type="number" min="240" max="2400" step="10" data-setting="winWidth"></label>
         <label>Alto (px) <input type="number" min="120" max="1600" step="10" data-setting="winHeight"></label>
@@ -236,7 +223,6 @@
         <label>Color de texto <input type="color" data-setting="textColor"></label>
         <label>Color de fondo <input type="color" data-setting="bgColor"></label>
       </div>
-      <label class="check"><input type="checkbox" data-setting="floatCompact"> Ocultar la barra de arriba (aparece al pasar el ratón)</label>
       <label class="check"><input type="checkbox" data-setting="showLangTags"> Mostrar EN / ES junto a cada frase</label>
       <label class="check"><input type="checkbox" data-setting="showTimes"> Mostrar la hora de cada frase</label>
       <p class="muted small">Las etiquetas y la hora no se copian al seleccionar el texto.</p>

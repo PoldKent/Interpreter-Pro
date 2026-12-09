@@ -11,6 +11,47 @@ La idea es que vaya tan rápido como los subtítulos en directo de Windows (Live
 - **Fuentes de audio:** micrófono, y audio del sistema o de una pestaña compartiendo la pantalla (solo en escritorio).
 - **Texto seleccionable:** sin botón de copiar. El texto se selecciona con el ratón o el dedo y se copia con Ctrl+C o manteniendo pulsado. Las frases confirmadas no cambian, solo la línea en vivo se actualiza, y el desplazamiento automático se pausa mientras haya una selección. También se puede descargar en .txt o .srt.
 
+## Prototipo
+
+![Ventana flotante de subtítulos](docs/ventana-flotante.png)
+
+La página de ajustes ([captura](docs/pagina-ajustes.png)) permite:
+
+- **Escuchar:** el micrófono, el audio del sistema o de una pestaña, o los dos a la vez. Unos indicadores con el nivel de sonido muestran qué se está escuchando.
+- **Elegir la entrada de micrófono**, por ejemplo la salida de VB-Cable.
+- **Idioma:** inglés y español en la misma ventana (se detecta en cada frase), solo inglés o solo español.
+- **Modelo:** Whisper tiny o base para equipos modestos (CPU) y small o large-v3-turbo para PCs con GPU (WebGPU).
+- **Ventana flotante:** siempre visible en Chrome y Edge 116 o superior; en Chrome 109 se abre como ventana normal. Se ajustan el ancho, el alto, la letra, los colores y la opacidad.
+- **Historial:** se guarda en el navegador y no se pierde al recargar. Se puede descargar en .txt o .srt.
+
+### Cómo probarlo
+
+La página necesita servirse por HTTP; abrir el archivo con doble clic no funciona porque usa un Web Worker.
+
+```
+python -m http.server 8000
+```
+
+Después abre http://localhost:8000 en Chrome o Edge. La primera vez se descarga el modelo elegido (de ~40 MB a ~1 GB); después funciona sin conexión.
+
+También se puede publicar con GitHub Pages (Settings → Pages → rama `main`, carpeta raíz).
+
+### Recomendación para el ruido
+
+Usa **NoiseClear v0.2.1** (esa versión, no la última) con **VB-Cable**: NoiseClear limpia el micrófono y envía el audio a VB-Cable. En la página elige "CABLE Output (VB-Audio Virtual Cable)" como entrada de micrófono. La cancelación de ruido integrada llegará más adelante.
+
+### Estructura
+
+| Archivo | Qué hace |
+| --- | --- |
+| `index.html` | Página de ajustes y plantilla de la ventana flotante |
+| `js/main.js` | Ajustes, arranque y parada, cola del motor y ventana flotante |
+| `js/audio.js` | Captura de audio a 16 kHz, medidores por fuente y corte en frases |
+| `js/asr-worker.js` | Whisper con Transformers.js en un Web Worker; detecta inglés o español |
+| `js/captions-view.js` | Dibuja los subtítulos sin romper la selección |
+| `js/transcript.js` | Historial guardado en el navegador y exportación |
+| `css/` | Estilos de la página y de la ventana flotante |
+
 ## Tecnología prevista
 
 | Pieza | Elección |

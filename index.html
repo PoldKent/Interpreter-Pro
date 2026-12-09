@@ -82,14 +82,15 @@
       <p class="hint mobile-only">En teléfonos y tabletas, el navegador solo permite capturar el micrófono. El audio de otras aplicaciones y de las llamadas no está disponible.</p>
       <button id="dev-permission" type="button" class="ghost small-btn" hidden>Mostrar los nombres de los dispositivos</button>
       <details id="sys-help" class="howto" hidden>
-        <summary>Cómo capturar el audio del sistema sin compartir la pantalla</summary>
+        <summary>Cómo capturar el audio del sistema (altavoces o auriculares)</summary>
         <ol>
+          <li>Instale <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable</a> (gratuito) si aún no lo tiene y reinicie el equipo.</li>
           <li>Presione <kbd>Windows</kbd> + <kbd>R</kbd>, escriba <code>mmsys.cpl</code> y presione <kbd>Entrar</kbd>.</li>
-          <li>En la pestaña <strong>Grabar</strong>, haga clic derecho en un espacio vacío y seleccione <strong>Mostrar dispositivos deshabilitados</strong>.</li>
-          <li>Haga clic derecho en <strong>Mezcla estéreo</strong> y seleccione <strong>Habilitar</strong>.</li>
+          <li>En la pestaña <strong>Reproducción</strong>, seleccione <strong>CABLE Input</strong> y pulse <strong>Predeterminar</strong>. Todo el sonido del equipo se enviará al cable.</li>
+          <li>En la pestaña <strong>Grabar</strong>, abra las propiedades de <strong>CABLE Output</strong>. En la pestaña <strong>Escuchar</strong>, active <strong>Escuchar este dispositivo</strong> y, en <strong>Reproducir en este dispositivo</strong>, seleccione sus auriculares o altavoces para seguir oyendo el audio.</li>
+          <li>Verifique que su micrófono real (por ejemplo, unos auriculares USB) sea el <strong>dispositivo de comunicaciones predeterminado</strong> en la pestaña Grabar, y no CABLE Output.</li>
         </ol>
-        <p>Si Mezcla estéreo no aparece, instale <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable A+B</a>, configure <strong>CABLE-A Input</strong> como dispositivo de reproducción predeterminado y, en la pestaña Grabar, abra las propiedades de <strong>CABLE-A Output</strong>: en la pestaña Escuchar, active <strong>Escuchar este dispositivo</strong> y seleccione sus auriculares o altavoces en <strong>Reproducir en este dispositivo</strong>.</p>
-        <p>Sin instalar nada, también puede usar «Compartir audio del sistema»: seleccione «Toda la pantalla» y active «Compartir también el audio del sistema».</p>
+        <p>Alternativas: si su tarjeta de sonido ofrece <strong>Mezcla estéreo</strong>, habilítela en la pestaña Grabar (clic derecho, «Mostrar dispositivos deshabilitados»). Sin instalar nada, también puede usar «Compartir audio del sistema»: seleccione «Toda la pantalla» y active «Compartir también el audio del sistema».</p>
         <button id="sys-rescan" type="button" class="ghost small-btn">Buscar de nuevo</button>
       </details>
       <p id="display-note" class="hint" hidden>Al iniciar, el navegador solicitará compartir la pantalla. Active la opción «Compartir audio».</p>
@@ -195,10 +196,6 @@
       <p id="turbo-hint" class="hint" hidden>Se detectó una tarjeta gráfica. Se recomienda «Máxima precisión».</p>
     </section>
 
-    <section class="card desktop-only">
-      <h3>Reducción de ruido del micrófono</h3>
-      <p class="hint">Instale <a href="https://getnoiseclear.com/NoiseClear-Setup-0.2.1.exe">NoiseClear v0.2.1</a> (se recomienda esta versión, no la más reciente) junto con <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable</a>. Después, configure «CABLE Output» como micrófono predeterminado para comunicaciones de Windows o selecciónelo en Dispositivos.</p>
-    </section>
   </div>
 </dialog>
 

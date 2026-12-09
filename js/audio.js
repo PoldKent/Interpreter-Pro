@@ -3,17 +3,16 @@
 const SR = 16000;
 export const DISPLAY = 'display';
 
-// Entradas que en realidad traen el sonido de la computadora, de la más cómoda a la menos.
-// "CABLE Output" va al final porque muchas veces ya lo usa NoiseClear para el micrófono.
+// Entradas que en realidad traen el sonido del sistema, de la preferida a la menos conveniente.
+// Un cable virtual (VB-Cable) va primero: si está instalado, es porque se usa para capturar los altavoces.
 const LOOPBACK = [
-  /stereo mix|mezcla est[eé]reo|mixage st[eé]r[eé]o|what u hear|wave out mix|loopback/i,
+  /cable-[a-d] output|cable [a-d] output|cable output|vb-audio|virtual cable/i,
   /voicemeeter (aux )?out/i,
-  /cable-[a-d] output|cable [a-d] output/i,
-  /cable output|vb-audio|virtual cable/i,
+  /stereo mix|mezcla est[eé]reo|mixage st[eé]r[eé]o|what u hear|wave out mix|loopback/i,
 ];
-// "CABLE Output" a secas puede ser los altavoces o la voz limpia de NoiseClear: no se elige solo nunca.
-export function isSharedCable(label) {
-  return loopbackRank(label) === LOOPBACK.length - 1;
+// Cable virtual: necesita que Windows envíe el sonido a «CABLE Input».
+export function isCable(label) {
+  return loopbackRank(label) === 0;
 }
 export function loopbackRank(label) {
   const i = LOOPBACK.findIndex((re) => re.test(label || ''));

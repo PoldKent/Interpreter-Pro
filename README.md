@@ -37,7 +37,13 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 
 > **Dispositivos predeterminados:** el micrófono que se utiliza es el configurado en Windows como *predeterminado para comunicaciones*. Puede cambiarse en Ajustes → Más opciones → Dispositivos.
 >
-> **Audio del sistema sin compartir la pantalla:** la aplicación busca automáticamente la *Mezcla estéreo* de Windows o un cable virtual (VB-Cable A/B, VoiceMeeter). Si no encuentra ninguno, Ajustes indica cómo habilitar la Mezcla estéreo en tres pasos. Compartir la pantalla se reserva como último recurso. «CABLE Output» nunca se selecciona automáticamente, porque normalmente es el micrófono de NoiseClear.
+> **Audio del sistema sin compartir la pantalla:** la aplicación detecta automáticamente un cable virtual (VB-Cable, VoiceMeeter) o la *Mezcla estéreo* de Windows. Configuración recomendada con [VB-Cable](https://vb-audio.com/Cable/):
+>
+> 1. En `mmsys.cpl` → **Reproducción**, establezca **CABLE Input** como dispositivo predeterminado.
+> 2. En **Grabar** → propiedades de **CABLE Output** → **Escuchar**, active *Escuchar este dispositivo* y seleccione sus auriculares o altavoces.
+> 3. Verifique que su micrófono real sea el dispositivo de comunicaciones predeterminado.
+>
+> Compartir la pantalla («Toda la pantalla» con «Compartir también el audio del sistema») se reserva como último recurso.
 
 ### Teléfonos y tabletas
 
@@ -45,7 +51,6 @@ En Chrome para Android y Safari para iPhone y iPad, los subtítulos se muestran 
 
 ### Recomendaciones
 
-- **Reducción de ruido:** utilice **[NoiseClear v0.2.1](https://getnoiseclear.com/NoiseClear-Setup-0.2.1.exe)** (se recomienda esta versión, no la más reciente) junto con **VB-Cable**, y configure «CABLE Output» como micrófono predeterminado para comunicaciones.
 - **Llamadas:** el modo *Frases completas* (predeterminado) agrupa el habla en frases de al menos 4 segundos para que Whisper disponga de contexto suficiente.
 - **Equipos lentos:** en Ajustes → Modo de transcripción, seleccione *Máxima velocidad*.
 

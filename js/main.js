@@ -7,14 +7,31 @@ const $ = (id) => document.getElementById(id);
 // ---------- Ajustes ----------
 const DEFAULTS = {
   source: 'mic', micDeviceId: '', lang: 'auto', model: 'base', device: 'auto', live: true,
-  sensitivity: 5, silenceMs: 700, maxSeconds: 12,
+  vadPreset: 'conversation', sensitivity: 5, silenceMs: 600, maxSeconds: 8, floatCompact: false,
   fontSize: 28, lineHeight: 1.35, fontFamily: 'system-ui, "Segoe UI", Roboto, Arial, sans-serif', bold: false,
   textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, showLangTags: true, showTimes: false,
   winWidth: 720, winHeight: 260,
 };
 const SKEY = 'ip.settings.v1';
+// Modos de corte de frases: sensibilidad (1-10), pausa en ms y duración máxima en s.
+const PRESETS = {
+  conversation: { sensitivity: 5, silenceMs: 600, maxSeconds: 8,
+    help: 'Para una persona hablando al micrófono. Escribe cada frase al hacer una pausa corta; el texto provisional aparece mientras habla.' },
+  noisy: { sensitivity: 3, silenceMs: 500, maxSeconds: 6,
+    help: 'Para el audio del sistema, VB-Cable o ruido de fondo: ignora mejor el fondo y corta las frases antes aunque no haya silencio.' },
+  fast: { sensitivity: 6, silenceMs: 400, maxSeconds: 5,
+    help: 'Frases cortas que aparecen casi al instante. Puede partir alguna frase en dos.' },
+  custom: { help: 'Tus propios valores. Abre "Ajuste fino" para cambiarlos.' },
+};
+const VAD_KEYS = ['sensitivity', 'silenceMs', 'maxSeconds'];
 let settings = { ...DEFAULTS };
-try { settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SKEY) || '{}') }; } catch (e) { /* sin almacenamiento */ }
+try {
+  const saved = JSON.parse(localStorage.getItem(SKEY) || '{}');
+  settings = { ...DEFAULTS, ...saved };
+  // Versiones anteriores guardaban 700 ms / 12 s: se pasa al modo recomendado.
+  if (!saved.vadPreset) Object.assign(settings, { vadPreset: 'conversation' }, pick(PRESETS.conversation, VAD_KEYS));
+} catch (e) { /* sin almacenamiento */ }
+function pick(o, keys) { const r = {}; for (const k of keys) r[k] = o[k]; return r; }
 const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) { /* */ } };
 
 const transcript = new Transcript();
@@ -22,28 +39,50 @@ const views = new Set();
 const pageView = new CaptionsView($('page-captions'), transcript, settings);
 views.add(pageView);
 
+function showSetting(key) {
+  const v = settings[key];
+  for (const el of document.querySelectorAll(`[data-setting="${key}"]`)) {
+    if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
+  }
+  const out = document.querySelector(`[data-out="${key}"]`);
+  if (out) out.textContent = v;
+}
+
 function bindSettings() {
   for (const el of document.querySelectorAll('[data-setting]')) {
     const key = el.dataset.setting;
-    const v = settings[key];
-    if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
-    const out = document.querySelector(`[data-out="${key}"]`);
-    if (out) out.textContent = v;
+    showSetting(key);
     el.addEventListener('input', () => {
       let val = el.type === 'checkbox' ? el.checked : el.value;
       if (el.type === 'range' || el.type === 'number') val = Number(val);
       settings[key] = val;
-      if (out) out.textContent = val;
+      showSetting(key);
+      if (key === 'vadPreset' && PRESETS[val] && val !== 'custom') {
+        Object.assign(settings, pick(PRESETS[val], VAD_KEYS));
+        VAD_KEYS.forEach(showSetting);
+      } else if (VAD_KEYS.includes(key) && settings.vadPreset !== 'custom') {
+        settings.vadPreset = 'custom';
+        showSetting('vadPreset');
+      }
       saveSettings();
       onSettingChanged(key);
     });
   }
+  showPresetHelp();
+}
+
+function showPresetHelp() {
+  const p = PRESETS[settings.vadPreset] || PRESETS.custom;
+  $('preset-help').textContent = p.help;
+  if (settings.vadPreset === 'custom') $('vad-custom').open = true;
 }
 
 function onSettingChanged(key) {
   views.forEach((v) => v.applySettings(settings));
-  if (['sensitivity', 'silenceMs', 'maxSeconds'].includes(key)) segmenter.set(settings);
+  if (key === 'vadPreset' || VAD_KEYS.includes(key)) { segmenter.set(settings); showPresetHelp(); }
+  applyFloatLook();
   if (key === 'model' || key === 'device') asr.markStale();
+  if (key === 'model' && settings.model === 'turbo') $('turbo-hint').hidden = true;
   if ((key === 'winWidth' || key === 'winHeight') && floating && floating.win.resizeTo) {
     try { floating.win.resizeTo(settings.winWidth, settings.winHeight); } catch (e) { /* algunos navegadores no lo permiten */ }
   }
@@ -259,7 +298,8 @@ function syncToggle() {
 }
 
 function listeningText() {
-  return { mic: 'Escuchando el micrófono', system: 'Escuchando el audio del sistema', both: 'Escuchando el micrófono y el sistema' }[settings.source];
+  const mic = capture.micLabel ? `el micrófono (${capture.micLabel})` : 'el micrófono';
+  return { mic: `Escuchando ${mic}`, system: 'Escuchando el audio del sistema', both: `Escuchando ${mic} y el sistema` }[settings.source];
 }
 
 function friendlyError(err) {
@@ -312,6 +352,7 @@ async function openFloating() {
   views.add(view);
   floating = { win, doc, view, status: doc.getElementById('float-status') };
   floating.status.textContent = $('status').textContent;
+  applyFloatLook();
   doc.getElementById('float-toggle').addEventListener('click', () => (running ? stop() : start()));
   renderMeters(capture.levels(), running);
   syncToggle();
@@ -319,6 +360,13 @@ async function openFloating() {
   win.addEventListener('pagehide', onClose);
   win.addEventListener('unload', onClose);
   document.body.dataset.floating = 'true';
+}
+
+// El fondo de la ventana sigue al color elegido, y en modo compacto la barra solo aparece al pasar el ratón.
+function applyFloatLook() {
+  if (!floating) return;
+  floating.doc.body.style.background = settings.bgColor;
+  floating.doc.body.classList.toggle('compact', !!settings.floatCompact);
 }
 
 // ---------- Utilidades ----------
@@ -359,6 +407,10 @@ transcript.subscribe(() => { $('count').textContent = `${transcript.lines.length
 $('count').textContent = `${transcript.lines.length} frases guardadas`;
 
 if (!('documentPictureInPicture' in window)) $('float-hint').hidden = false;
+// Con GPU disponible, el modelo turbo es el más preciso y va rápido.
+if (navigator.gpu && settings.model !== 'turbo') {
+  navigator.gpu.requestAdapter().then((a) => { if (a && settings.model !== 'turbo') $('turbo-hint').hidden = false; }).catch(() => {});
+}
 if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
   for (const o of document.querySelectorAll('option[data-needs="display"]')) o.disabled = true;
   $('system-hint').hidden = false;
@@ -366,4 +418,4 @@ if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
 setStatus(`Listo. Pulsa Empezar.${transcript.lines.length ? ' Tu historial anterior sigue aquí.' : ''}`);
 
 // Para pruebas automáticas.
-window.__ip = { transcript, settings, asr, segmenter, onSamples, onResult, openFloating };
+window.__ip = { transcript, settings, asr, segmenter, capture, onSamples, onResult, openFloating };

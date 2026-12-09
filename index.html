@@ -91,6 +91,7 @@
           <option value="turbo">Whisper large-v3-turbo · el más preciso, ~1 GB, recomendado con GPU</option>
         </select>
       </label>
+      <p id="turbo-hint" class="muted small" hidden>Tu navegador puede usar la GPU: prueba <strong>Whisper large-v3-turbo</strong>, el más preciso (el mismo que usas en Vibe).</p>
       <label>Procesador
         <select data-setting="device">
           <option value="auto">Automático (GPU si está disponible)</option>
@@ -100,15 +101,30 @@
       </label>
       <label class="check"><input type="checkbox" data-setting="live"> Mostrar texto provisional mientras hablan</label>
       <p class="muted small">En equipos lentos, desactívalo: la frase aparece al terminar de hablar y el motor va más holgado.</p>
-      <label>Sensibilidad a la voz <output data-out="sensitivity"></output>
-        <input type="range" min="1" max="10" step="1" data-setting="sensitivity">
+      <label>Cómo cortar las frases
+        <select data-setting="vadPreset">
+          <option value="conversation">Conversación o micrófono (recomendado)</option>
+          <option value="noisy">Video, reunión o con música de fondo</option>
+          <option value="fast">Lo más rápido (frases cortas)</option>
+          <option value="custom">Personalizado</option>
+        </select>
       </label>
-      <label>Pausa para cerrar una frase (ms) <output data-out="silenceMs"></output>
-        <input type="range" min="300" max="1500" step="50" data-setting="silenceMs">
-      </label>
-      <label>Duración máxima de una frase (s) <output data-out="maxSeconds"></output>
-        <input type="range" min="4" max="25" step="1" data-setting="maxSeconds">
-      </label>
+      <p id="preset-help" class="muted small"></p>
+      <details id="vad-custom" class="tip">
+        <summary>Ajuste fino (cambia a Personalizado)</summary>
+        <label>Sensibilidad a la voz <output data-out="sensitivity"></output>
+          <input type="range" min="1" max="10" step="1" data-setting="sensitivity">
+        </label>
+        <p class="muted small">Súbela si se pierden palabras dichas en voz baja. Bájala si aparece texto inventado cuando nadie habla o hay ruido.</p>
+        <label>Pausa para cerrar una frase (ms) <output data-out="silenceMs"></output>
+          <input type="range" min="300" max="1500" step="50" data-setting="silenceMs">
+        </label>
+        <p class="muted small">El silencio que espera antes de escribir la frase. Menos: aparece antes pero se corta más. Más: frases completas pero tardan.</p>
+        <label>Duración máxima de una frase (s) <output data-out="maxSeconds"></output>
+          <input type="range" min="3" max="20" step="1" data-setting="maxSeconds">
+        </label>
+        <p class="muted small">Si alguien habla sin parar, la frase se escribe al llegar a este tiempo. Menos: el texto aparece antes.</p>
+      </details>
     </section>
 
     <section class="panel">
@@ -137,9 +153,14 @@
         <label>Color de texto <input type="color" data-setting="textColor"></label>
         <label>Color de fondo <input type="color" data-setting="bgColor"></label>
       </div>
-      <label>Opacidad del fondo (%) <output data-out="bgOpacity"></output>
+      <label>Opacidad del fondo de los subtítulos (%) <output data-out="bgOpacity"></output>
         <input type="range" min="0" max="100" step="1" data-setting="bgOpacity">
       </label>
+      <label class="check"><input type="checkbox" data-setting="floatCompact"> Modo compacto: ocultar la barra de arriba (aparece al pasar el ratón)</label>
+      <details class="tip">
+        <summary>Transparencia real de la ventana (ver lo que hay detrás)</summary>
+        <p>Un navegador no puede hacer transparente su propia ventana: lo decide el sistema. En Windows 7, 10 y 11 se logra gratis con <strong>AutoHotkey v2</strong> y nuestro script <a href="tools/transparencia.ahk" download>transparencia.ahk</a>. Ábrelo, haz clic en la ventana de subtítulos y pulsa <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↓</kbd> para hacerla más transparente, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↑</kbd> para menos y <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>0</kbd> para volverla opaca. El texto se sigue pudiendo seleccionar.</p>
+      </details>
       <label class="check"><input type="checkbox" data-setting="showLangTags"> Mostrar EN / ES junto a cada frase</label>
       <label class="check"><input type="checkbox" data-setting="showTimes"> Mostrar la hora de cada frase</label>
       <p class="muted small">Las etiquetas y la hora no se copian al seleccionar el texto.</p>

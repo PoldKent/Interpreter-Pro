@@ -40,6 +40,21 @@ También se puede publicar con GitHub Pages (Settings → Pages → rama `main`,
 
 Usa **NoiseClear v0.2.1** (esa versión, no la última) con **VB-Cable**: NoiseClear limpia el micrófono y envía el audio a VB-Cable. En la página elige "CABLE Output (VB-Audio Virtual Cable)" como entrada de micrófono. La cancelación de ruido integrada llegará más adelante.
 
+### Cortar las frases
+
+En *Motor → Cómo cortar las frases* elige un modo en vez de mover los ajustes a mano:
+
+| Modo | Para qué | Sensibilidad / pausa / máximo |
+| --- | --- | --- |
+| Conversación (recomendado) | Una persona al micrófono | 5 / 600 ms / 8 s |
+| Video, reunión o música de fondo | Audio del sistema o VB-Cable con fondo | 3 / 500 ms / 6 s |
+| Lo más rápido | Frases cortas casi al instante | 6 / 400 ms / 5 s |
+| Personalizado | Tus valores, con explicación de cada uno | |
+
+### Transparencia de la ventana flotante
+
+Un navegador no puede hacer transparente su propia ventana. En Windows se consigue con [AutoHotkey v2](https://www.autohotkey.com/) y el script `tools/transparencia.ahk`: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↓</kbd> más transparente, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↑</kbd> menos, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>0</kbd> opaca.
+
 ### Estructura
 
 | Archivo | Qué hace |
@@ -51,6 +66,7 @@ Usa **NoiseClear v0.2.1** (esa versión, no la última) con **VB-Cable**: NoiseC
 | `js/captions-view.js` | Dibuja los subtítulos sin romper la selección |
 | `js/transcript.js` | Historial guardado en el navegador y exportación |
 | `css/` | Estilos de la página y de la ventana flotante |
+| `tools/transparencia.ahk` | Script de AutoHotkey v2 para hacer transparente la ventana de subtítulos |
 
 ## Tecnología prevista
 

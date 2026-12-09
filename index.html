@@ -77,6 +77,10 @@
       <label data-when-source="mic both">Tu voz (micrófono)
         <select id="mic-device" data-setting="micDeviceId"><option value="">El de siempre</option></select>
       </label>
+      <details class="tip" data-when-source="mic both">
+        <summary>Consejo: quita el ruido de tu micrófono</summary>
+        <p>Instala <a href="https://getnoiseclear.com/NoiseClear-Setup-0.2.1.exe">NoiseClear v0.2.1</a> (esa versión, no la última) junto con <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable</a>. NoiseClear limpia tu micrófono y lo envía a VB-Cable; después elige "CABLE Output" en <em>Tu voz (micrófono)</em>.</p>
+      </details>
       <label data-when-source="system both">Audio de la computadora (altavoces)
         <select id="sys-device" data-setting="sysDeviceId"><option value="">Automático</option></select>
       </label>
@@ -237,10 +241,6 @@
       <label class="check"><input type="checkbox" data-setting="showTimes"> Mostrar la hora de cada frase</label>
       <p class="muted small">Las etiquetas y la hora no se copian al seleccionar el texto.</p>
       <h4>Audio</h4>
-      <details class="tip">
-        <summary>Recomendado: quitar el ruido antes de transcribir</summary>
-        <p>Usa <strong>NoiseClear v0.2.1</strong> (esa versión, no la última) junto con <strong>VB-Cable</strong>. NoiseClear limpia el micrófono y envía el audio limpio a VB-Cable. Luego elige "CABLE Output (VB-Audio Virtual Cable)" en <em>Entrada de micrófono</em>. La cancelación de ruido integrada llegará más adelante.</p>
-      </details>
     </details>
   </div>
 </dialog>

@@ -34,11 +34,11 @@ El texto se selecciona y se copia como cualquier texto (sin botones especiales),
 2. En **Ajustes**, elige qué quieres escuchar: tu micrófono, el sonido de la computadora o los dos.
 3. Pulsa **Abrir subtítulos**. La primera vez descarga los modelos; después todo es inmediato.
 
-> **¿Sonido de la computadora sin compartir pantalla?** Activa *Mezcla estéreo* en Windows o usa un cable virtual (VB-Cable, VoiceMeeter) y elígelo como micrófono.
+> **Sonido de la computadora sin compartir pantalla:** la app busca sola la *Mezcla estéreo* de Windows o un cable virtual (VB-Cable A/B, VoiceMeeter) y lo usa para escuchar los altavoces. Si no hay ninguno, Ajustes te explica cómo activar la Mezcla estéreo en tres pasos. Compartir pantalla queda como último recurso.
 
 ### Consejos
 
-- **Menos ruido, mejor texto:** usa **NoiseClear v0.2.1** (esa versión, no la última) con **VB-Cable**, y elige "CABLE Output" como micrófono.
+- **Menos ruido, mejor texto:** usa **[NoiseClear v0.2.1](https://getnoiseclear.com/NoiseClear-Setup-0.2.1.exe)** (esa versión, no la última) con **VB-Cable**, y elige "CABLE Output" como micrófono.
 - **Transparencia real:** Chrome no deja que una página se vuelva transparente; eso lo hace Windows. Instala [AutoHotkey v2](https://www.autohotkey.com/) y abre una vez [el ayudante](tools/transparencia.ahk). A partir de ahí, el control de transparencia de Ajustes funciona al instante y el ayudante se abre solo al encender la computadora.
 - **Computadora lenta:** en Ajustes → Modo, elige *Lo más rápido*.
 

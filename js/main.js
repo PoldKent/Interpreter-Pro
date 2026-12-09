@@ -1,4 +1,4 @@
-import { AudioCapture, Segmenter, DISPLAY, loopbackRank } from './audio.js';
+import { AudioCapture, Segmenter, DISPLAY, loopbackRank, isSharedCable } from './audio.js';
 import { Transcript } from './transcript.js';
 import { CaptionsView } from './captions-view.js';
 
@@ -13,23 +13,30 @@ const DEFAULTS = {
   winWidth: 720, winHeight: 260,
 };
 const SKEY = 'ip.settings.v1';
-// Modos de corte de frases: sensibilidad (1-10), pausa en ms y duración máxima en s.
+// Modos de corte de frases: sensibilidad (1-10), pausa en ms, duración mínima y máxima en s y pausa larga en ms.
+// Una frase no se cierra con una pausa corta hasta durar minSeconds: así "um", "and…" o un respiro no la parten
+// en trozos de 2 palabras y Whisper recibe la frase entera, con contexto. Una pausa larga (longPauseMs) la cierra siempre.
 const PRESETS = {
-  conversation: { sensitivity: 5, silenceMs: 600, maxSeconds: 8,
-    help: 'Para una persona hablando al micrófono. Escribe cada frase al hacer una pausa corta; el texto provisional aparece mientras habla.' },
-  noisy: { sensitivity: 3, silenceMs: 500, maxSeconds: 6,
-    help: 'Para el audio del sistema, VB-Cable o ruido de fondo: ignora mejor el fondo y corta las frases antes aunque no haya silencio.' },
-  fast: { sensitivity: 6, silenceMs: 400, maxSeconds: 5,
-    help: 'Frases cortas que aparecen casi al instante. Puede partir alguna frase en dos.' },
-  custom: { help: 'Estás usando valores personalizados. Elige una opción para volver a los recomendados.' },
+  conversation: { sensitivity: 5, silenceMs: 700, minSeconds: 4, longPauseMs: 1400, maxSeconds: 15,
+    help: 'Recomendado. Agrupa el habla en frases completas para mejorar la precisión. El texto provisional se muestra mientras la persona habla.' },
+  noisy: { sensitivity: 3, silenceMs: 700, minSeconds: 4, longPauseMs: 1400, maxSeconds: 12,
+    help: 'Para llamadas, videos o entornos con ruido de fondo. Ignora mejor el ruido y también agrupa frases completas.' },
+  fast: { sensitivity: 6, silenceMs: 400, minSeconds: 1.5, longPauseMs: 900, maxSeconds: 6,
+    help: 'Muestra frases cortas casi al instante. La precisión es menor porque las frases se dividen.' },
+  custom: { help: 'Se están utilizando valores personalizados. Seleccione una opción para restablecer los valores recomendados.' },
 };
-const VAD_KEYS = ['sensitivity', 'silenceMs', 'maxSeconds'];
+const VAD_KEYS = ['sensitivity', 'silenceMs', 'minSeconds', 'longPauseMs', 'maxSeconds'];
 // Combinaciones de colores probadas para leer bien a cualquier distancia.
 const THEMES = {
   dark: { textColor: '#ffffff', bgColor: '#101418' },
   yellow: { textColor: '#ffd84d', bgColor: '#000000' },
   light: { textColor: '#111418', bgColor: '#f6f6f1' },
 };
+// Teléfonos y tabletas: no hay ventanas flotantes ni audio del sistema, solo el micrófono.
+const MOBILE = !!((navigator.userAgentData && navigator.userAgentData.mobile)
+  || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+document.body.dataset.mobile = String(MOBILE);
 let settings = { ...DEFAULTS };
 try {
   const saved = JSON.parse(localStorage.getItem(SKEY) || '{}');
@@ -44,13 +51,24 @@ try {
   if ((saved.settingsVersion || 0) < 4) settings.floatCompact = true;
   delete settings.winOpacity;
   if (!saved.vadPreset) Object.assign(settings, { vadPreset: 'conversation' }, pick(PRESETS.conversation, VAD_KEYS));
+  // Versión 5: frases completas (mínimo de segundos y pausa larga). Se aplican los nuevos valores del modo elegido.
+  if ((saved.settingsVersion || 0) < 5 && PRESETS[settings.vadPreset] && settings.vadPreset !== 'custom') {
+    Object.assign(settings, pick(PRESETS[settings.vadPreset], VAD_KEYS));
+  }
 } catch (e) { /* sin almacenamiento */ }
 function pick(o, keys) { const r = {}; for (const k of keys) r[k] = o[k]; return r; }
 const saveSettings = () => {
   const { needsEngineDefault, ...keep } = settings;
   try { localStorage.setItem(SKEY, JSON.stringify(keep)); } catch (e) { /* */ }
 };
-if (settings.settingsVersion === 3) { settings.settingsVersion = 4; saveSettings(); }
+if (settings.settingsVersion === 3 || settings.settingsVersion === 4) { settings.settingsVersion = 5; saveSettings(); }
+if (MOBILE) {
+  // En el teléfono solo existe el micrófono, y el modelo de 1 GB no cabe en la memoria del navegador.
+  settings.source = 'mic';
+  if (settings.model === 'turbo') settings.model = 'base';
+  const turbo = document.querySelector('select[data-setting="model"] option[value="turbo"]');
+  if (turbo) turbo.remove();
+}
 
 const transcript = new Transcript();
 const views = new Set();
@@ -138,16 +156,16 @@ function onSettingChanged(key) {
   if (key === 'engine') {
     showEngine();
     // "Rápido y preciso" en un PC con tarjeta gráfica usa el Whisper más preciso (large-v3-turbo).
-    if (settings.engine === 'hybrid' && settings.model !== 'turbo' && navigator.gpu) {
+    if (settings.engine === 'hybrid' && settings.model !== 'turbo' && navigator.gpu && !MOBILE) {
       navigator.gpu.requestAdapter().then((a) => { if (a && settings.engine === 'hybrid') setSetting('model', 'turbo'); }).catch(() => {});
     }
   }
   if (key === 'model' && settings.model === 'turbo') $('turbo-hint').hidden = true;
-  if ((key === 'winWidth' || key === 'winHeight') && floating && floating.win.resizeTo) {
+  if ((key === 'winWidth' || key === 'winHeight') && floating && floating.win && floating.win.resizeTo) {
     try { floating.win.resizeTo(settings.winWidth, settings.winHeight); } catch (e) { /* algunos navegadores no lo permiten */ }
   }
   if (['source', 'micDeviceId', 'sysDeviceId'].includes(key)) showSysChoice();
-  if (key === 'source' && running) setStatus('La fuente nueva se usará al volver a empezar.');
+  if (key === 'source' && running) setStatus('La nueva fuente de audio se aplicará la próxima vez que se inicie.');
 }
 
 // ---------- Estado y medidores ----------
@@ -160,15 +178,13 @@ function setStatus(msg, kind = '') {
 
 function renderMeters(levels, active) {
   const targets = [document];
-  if (floating) targets.push(floating.doc);
+  if (floating && floating.doc !== document) targets.push(floating.doc);
   for (const d of targets) {
-    for (const kind of ['mic', 'system']) {
-      const box = d.querySelector(`[data-meter="${kind}"]`);
-      if (!box) continue;
+    for (const kind of ['mic', 'system']) for (const box of d.querySelectorAll(`[data-meter="${kind}"]`)) {
       const on = active && kind in levels;
       box.dataset.on = on ? 'true' : 'false';
       box.style.setProperty('--lvl', on ? levels[kind].toFixed(3) : '0');
-      box.title = on ? (kind === 'mic' ? 'Escuchando el micrófono' : 'Escuchando el audio del sistema') : 'Sin escuchar';
+      box.title = on ? (kind === 'mic' ? 'Capturando el micrófono' : 'Capturando el audio del sistema') : 'Inactivo';
     }
   }
 }
@@ -206,7 +222,7 @@ class Engine {
           const all = Object.values(downloads);
           const loaded = all.reduce((x, f) => x + f.loaded, 0);
           const total = all.reduce((x, f) => x + f.total, 0);
-          setStatus(`Descargando los modelos: ${mb(loaded)} de ${mb(total)}. Solo la primera vez.`, 'busy');
+          setStatus(`Descargando los modelos: ${mb(loaded)} de ${mb(total)}. Esta descarga solo se realiza la primera vez.`, 'busy');
           $('progress').hidden = false;
           $('progress').value = total ? loaded / total : 0;
         } else if (m.type === 'status') {
@@ -219,12 +235,12 @@ class Engine {
           resolve();
         } else if (m.type === 'result' || m.type === 'error') {
           this.busy = false;
-          if (m.type === 'error') { console.error(m.message); showNote('Error al transcribir: ' + m.message); }
+          if (m.type === 'error') { console.error(m.message); showNote('Error de transcripción: ' + m.message); }
           else onResult(m, this.kind);
           this.pump();
         }
       };
-      this.worker.onerror = (e) => { this.loading = null; reject(new Error(e.message || 'No se pudo iniciar el motor.')); };
+      this.worker.onerror = (e) => { this.loading = null; reject(new Error(e.message || 'No se pudo iniciar el motor de reconocimiento.')); };
     });
     this.worker.postMessage({
       type: 'load', lang: settings.lang, devicePref: settings.device,
@@ -257,7 +273,7 @@ const asr = {
   // Qué motor escribe el texto provisional y cuál la frase final, según el modo elegido.
   live() { return engines[settings.engine === 'whisper' ? 'whisper' : 'moonshine']; },
   final() { return engines[settings.engine === 'moonshine' ? 'moonshine' : 'whisper']; },
-  markStale() { if (this.live().stale() || this.final().stale()) setStatus('El modelo nuevo se cargará al empezar.'); },
+  markStale() { if (this.live().stale() || this.final().stale()) setStatus('El nuevo modelo se cargará al iniciar.'); },
   async load() {
     const need = new Set([this.live(), this.final()]);
     for (const e of Object.values(engines)) if (!need.has(e) && e.worker) { e.stop(); delete engineInfo[e.kind]; }
@@ -328,7 +344,7 @@ function onResult(m, kind) {
       else if (sameSeg) transcript.setLive('', '');
     }
     const rtf = m.seconds ? m.ms / 1000 / m.seconds : 0;
-    $('speed').textContent = `Última frase: ${m.seconds.toFixed(1)} s de audio en ${(m.ms / 1000).toFixed(1)} s${rtf > 1 ? ' (más lento que el habla; prueba un modelo más pequeño)' : ''}`;
+    $('speed').textContent = `Última frase: ${m.seconds.toFixed(1)} s de audio procesados en ${(m.ms / 1000).toFixed(1)} s${rtf > 1 ? ' (más lento que el habla; se recomienda un modelo más ligero)' : ''}`;
   } else if (m.kind === 'live' && segmenter.seg && segmenter.seg.id === m.segment) {
     liveSeg = m.segment;
     transcript.setLive(text, m.lang);
@@ -369,20 +385,21 @@ async function start() {
     setStatus('Cargando el modelo…', 'busy');
     await engineDefaultReady;
     await asr.load();
-    setStatus('Pidiendo permiso para escuchar…', 'busy');
+    setStatus('Solicitando acceso al audio…', 'busy');
     capture.onSourceEnded = (kind, label, alive) => {
       if (!running) return;
       const name = kind === 'mic' ? `el micrófono (${label || 'sin nombre'})` : 'el audio del sistema';
       console.warn('Fuente terminada:', kind, label);
-      if (alive) { showNote(`Se cortó ${name}. Sigo escuchando la otra fuente.`); setStatus(listeningText(), 'on'); }
-      else { stop(); setStatus(`Se cortó ${name} y no queda ninguna fuente. Pulsa Empezar para volver a escuchar.`, 'error'); }
+      if (alive) { showNote(`Se interrumpió ${name}. La captura continúa con la otra fuente.`); setStatus(listeningText(), 'on'); }
+      else { stop(); setStatus(`Se interrumpió ${name} y no queda ninguna fuente activa. Pulse Empezar para reanudar.`, 'error'); }
     };
-    await capture.start(settings.source, settings.micDeviceId, settings.source === 'mic' ? '' : resolveSysDevice());
+    await capture.start(settings.source, micEffectiveId(), settings.source === 'mic' ? '' : resolveSysDevice());
     listDevices();
     running = true;
     document.body.dataset.running = 'true';
     syncToggle();
     setStatus(listeningText(), 'on');
+    keepAwake(true);
   } catch (err) {
     capture.stop();
     setStatus(friendlyError(err), 'error');
@@ -399,6 +416,7 @@ function stop() {
   document.body.dataset.running = 'false';
   syncToggle();
   renderMeters({}, false);
+  keepAwake(false);
   setStatus('Detenido. El historial se conserva.');
 }
 
@@ -407,15 +425,16 @@ function syncToggle() {
 }
 
 function listeningText() {
-  const mic = capture.micLabel ? `el micrófono (${capture.micLabel})` : 'el micrófono';
-  const sys = capture.sysLabel ? `la computadora (${capture.sysLabel})` : 'el audio de la computadora';
-  return { mic: `Escuchando ${mic}`, system: `Escuchando ${sys}`, both: `Escuchando ${mic} y ${sys}` }[settings.source];
+  const mic = capture.micLabel ? `micrófono (${capture.micLabel})` : 'micrófono';
+  const sys = capture.sysLabel ? `audio del sistema (${capture.sysLabel})` : 'audio del sistema';
+  return { mic: `Escuchando: ${mic}`, system: `Escuchando: ${sys}`, both: `Escuchando: ${mic} y ${sys}` }[settings.source];
 }
 
 function friendlyError(err) {
   const n = err && err.name;
-  if (n === 'NotAllowedError') return 'No se dio permiso para escuchar. Vuelve a pulsar Empezar y acepta el permiso.';
+  if (n === 'NotAllowedError') return 'No se concedió permiso para usar el micrófono. Pulse Empezar de nuevo y acepte el permiso.';
   if (n === 'NotFoundError') return 'No se encontró ningún micrófono.';
+  if (n === 'NotReadableError') return 'El micrófono está en uso por otra aplicación o no está disponible.';
   return (err && err.message) || String(err);
 }
 
@@ -423,15 +442,39 @@ function friendlyError(err) {
 // ofrece como una entrada más: Mezcla estéreo, o la salida de un cable virtual (VB-Cable, VoiceMeeter).
 // Esa entrada se elige sola; compartir pantalla queda como último recurso.
 let inputs = [];
+let commsDev = null; // micrófono predeterminado para comunicaciones (Chrome y Edge en Windows)
+let defaultDev = null;
+const bareLabel = (l) => (l || '').replace(/^(communications|comunicaciones|default|predeterminado)\s*-\s*/i, '');
+
+// Sin elección manual se usa el micrófono predeterminado para comunicaciones del sistema, si el navegador lo ofrece.
+function micEffectiveId() {
+  return settings.micDeviceId || (commsDev ? 'communications' : '');
+}
+// El dispositivo real detrás del micrófono que se usará (para no tomarlo nunca como audio del sistema).
+function micPhysical() {
+  if (settings.micDeviceId) return inputs.find((d) => d.deviceId === settings.micDeviceId) || null;
+  const d = commsDev || defaultDev;
+  if (!d) return null;
+  const name = bareLabel(d.label);
+  return inputs.find((x) => x.label === name) || null;
+}
+function micDefaultText() {
+  const d = commsDev || defaultDev;
+  const name = d ? bareLabel(d.label) : '';
+  const base = commsDev ? 'Predeterminado para comunicaciones' : 'Predeterminado del sistema';
+  return name ? `${base} (${name})` : base;
+}
 async function listDevices() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
-  inputs = (await navigator.mediaDevices.enumerateDevices())
-    .filter((d) => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
+  const all = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
+  commsDev = all.find((d) => d.deviceId === 'communications') || null;
+  defaultDev = all.find((d) => d.deviceId === 'default') || null;
+  inputs = all.filter((d) => d.deviceId !== 'default' && d.deviceId !== 'communications');
   const named = inputs.some((d) => d.label);
   $('dev-permission').hidden = named || !inputs.length;
 
   const mic = $('mic-device');
-  mic.replaceChildren(new Option('El de siempre (predeterminado)', ''));
+  mic.replaceChildren(new Option(micDefaultText(), ''));
   inputs.forEach((d, i) => mic.append(new Option(d.label || `Entrada de audio ${i + 1}`, d.deviceId)));
   mic.value = inputs.some((d) => d.deviceId === settings.micDeviceId) ? settings.micDeviceId : '';
 
@@ -440,8 +483,8 @@ async function listDevices() {
   sys.replaceChildren(new Option('Automático (recomendado)', ''));
   if (loops.length) {
     const g = document.createElement('optgroup');
-    g.label = 'Sonido de la computadora';
-    loops.forEach((d) => g.append(new Option(d.label, d.deviceId)));
+    g.label = 'Entradas que capturan el audio del sistema';
+    loops.forEach((d) => g.append(new Option(isSharedCable(d.label) ? `${d.label} (solo si la salida de audio del sistema se dirige a este cable)` : d.label, d.deviceId)));
     sys.append(g);
   }
   const others = inputs.filter((d) => !loops.includes(d));
@@ -462,16 +505,23 @@ async function listDevices() {
 // Entradas que traen el sonido de la computadora, de la mejor a la peor, sin la que se usa como micrófono
 // (por ejemplo, el VB-Cable de NoiseClear).
 function loopbacks() {
-  const micId = settings.micDeviceId;
+  const micDev = micPhysical();
+  const micId = micDev ? micDev.deviceId : '';
   return inputs
     .filter((d) => loopbackRank(d.label) >= 0 && !(micId && d.deviceId === micId))
     .sort((a, b) => loopbackRank(a.label) - loopbackRank(b.label));
 }
 
+function autoLoopbacks() {
+  return loopbacks().filter((d) => !isSharedCable(d.label));
+}
+
 function resolveSysDevice() {
   const chosen = settings.sysDeviceId;
   if (chosen === DISPLAY || loopbacks().some((d) => d.deviceId === chosen)) return chosen;
-  const best = loopbacks()[0];
+  // En automático nunca se usa el "CABLE Output" normal: casi siempre es el micrófono limpio de NoiseClear,
+  // y tomarlo como altavoces mezcla tu voz dos veces.
+  const best = autoLoopbacks()[0];
   return best ? best.deviceId : DISPLAY;
 }
 
@@ -480,11 +530,15 @@ function showSysChoice() {
   const id = resolveSysDevice();
   const dev = inputs.find((d) => d.deviceId === id);
   const named = inputs.some((d) => d.label);
+  const mic = settings.micDeviceId ? inputs.find((d) => d.deviceId === settings.micDeviceId) : null;
+  $('mic-found').textContent = `Micrófono: ${mic ? mic.label : micDefaultText()}. Puede cambiarse en Más opciones.`;
   $('sys-found').textContent = !wantsSys ? ''
-    : dev ? `Se escuchará: ${dev.label || 'la entrada elegida'}.`
-    : !named ? 'Pulsa el botón de abajo para buscar la Mezcla estéreo o un cable virtual.'
-    : 'No encontré la Mezcla estéreo ni un cable virtual.';
-  $('sys-help').hidden = !(wantsSys && named && !loopbacks().length);
+    : dev ? `Audio del sistema: ${dev.label || 'entrada seleccionada'}.`
+    : id === DISPLAY && settings.sysDeviceId === DISPLAY ? 'Audio del sistema: compartir pantalla o pestaña.'
+    : !named ? 'Pulse el botón inferior para buscar Mezcla estéreo o un cable virtual.'
+    : loopbacks().length ? 'No se encontró Mezcla estéreo. «CABLE Output» no se selecciona automáticamente porque normalmente corresponde al micrófono de NoiseClear.'
+    : 'No se encontró Mezcla estéreo ni ningún cable virtual.';
+  $('sys-help').hidden = !(wantsSys && named && !dev);
   $('display-note').hidden = !(wantsSys && id === DISPLAY);
 }
 
@@ -499,7 +553,38 @@ async function askDeviceNames() {
 // ---------- Ventana flotante ----------
 let floating = null;
 
+// En teléfonos y tabletas los subtítulos ocupan toda la pantalla dentro de la misma página.
+function openStage() {
+  if (floating) return;
+  const root = $('stage');
+  root.innerHTML = $('float-template').innerHTML;
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'float-btn float-close';
+  close.textContent = 'Cerrar';
+  close.setAttribute('aria-label', 'Cerrar los subtítulos');
+  root.querySelector('.float-bar').append(close);
+  root.hidden = false;
+  const view = new CaptionsView(root.querySelector('#float-captions'), transcript, settings);
+  views.add(view);
+  floating = { win: null, doc: document, root, view, status: root.querySelector('#float-status') };
+  floating.status.textContent = $('status').textContent;
+  applyFloatLook();
+  root.querySelector('#float-toggle').addEventListener('click', () => (running ? stop() : (capture.prime(), start())));
+  close.addEventListener('click', () => {
+    if (running) stop();
+    views.delete(view); view.destroy();
+    root.hidden = true; root.replaceChildren();
+    floating = null;
+    document.body.dataset.floating = 'false';
+  });
+  renderMeters(capture.levels(), running);
+  syncToggle();
+  document.body.dataset.floating = 'true';
+}
+
 async function openFloating() {
+  if (MOBILE) { openStage(); return; }
   if (floating) { try { floating.win.focus(); } catch (e) { /* */ } return; }
   let win;
   const w = settings.winWidth, h = settings.winHeight;
@@ -507,11 +592,11 @@ async function openFloating() {
     win = await window.documentPictureInPicture.requestWindow({ width: w, height: h });
   } else {
     win = window.open('', 'ip-subtitulos', `popup=yes,width=${w},height=${h}`);
-    if (!win) { setStatus('El navegador bloqueó la ventana. Permite las ventanas emergentes para esta página.', 'error'); return; }
+    if (!win) { setStatus('El navegador bloqueó la ventana. Permita las ventanas emergentes para este sitio.', 'error'); return; }
     win.document.open();
     win.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Subtítulos</title></head><body></body></html>');
     win.document.close();
-    showNote('Tu navegador no permite ventanas siempre visibles. Se abrió una ventana normal que puedes mover y cambiar de tamaño.');
+    showNote('Este navegador no admite ventanas siempre visibles. Se abrió una ventana convencional que puede moverse y cambiar de tamaño.');
   }
   const doc = win.document;
   doc.title = 'Subtítulos · Interpreter Pro';
@@ -527,7 +612,7 @@ async function openFloating() {
   floating = { win, doc, view, status: doc.getElementById('float-status') };
   floating.status.textContent = $('status').textContent;
   applyFloatLook();
-  doc.getElementById('float-toggle').addEventListener('click', () => (running ? stop() : start()));
+  doc.getElementById('float-toggle').addEventListener('click', () => (running ? stop() : (capture.prime(), start())));
   renderMeters(capture.levels(), running);
   syncToggle();
   const onClose = () => { views.delete(view); view.destroy(); floating = null; document.body.dataset.floating = 'false'; };
@@ -539,9 +624,22 @@ async function openFloating() {
 // El fondo de la ventana sigue al color elegido, y en la ventana discreta la barra solo aparece al pasar el ratón.
 function applyFloatLook() {
   if (!floating) return;
+  if (floating.root) { floating.root.style.background = settings.bgColor; return; }
   floating.doc.body.style.background = settings.bgColor;
   floating.doc.body.classList.toggle('compact', !!settings.floatCompact);
 }
+
+// Mantiene la pantalla encendida mientras se transcribe (importante en teléfonos).
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && !wakeLock && navigator.wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (e) { /* no disponible */ }
+}
+document.addEventListener('visibilitychange', () => { if (running && document.visibilityState === 'visible') keepAwake(true); });
 
 // ---------- Utilidades ----------
 const mb = (b) => (b / 1048576).toFixed(0) + ' MB';
@@ -570,10 +668,12 @@ if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator
 // Compartir pantalla necesita su propio clic, así que en ese caso se empieza desde la ventana.
 $('start').addEventListener('click', async () => {
   if (running) { stop(); return; }
+  // El audio debe activarse dentro del mismo clic: Safari en iPhone y iPad no lo permite después.
+  capture.prime();
   try { await openFloating(); } catch (e) { console.warn('Sin ventana flotante:', e); }
   if (running) return;
   const needsShare = settings.source !== 'mic' && resolveSysDevice() === DISPLAY;
-  if (needsShare && floating) setStatus('Pulsa Empezar en la ventana de subtítulos y elige qué compartir.');
+  if (needsShare && floating) setStatus('Pulse Empezar en la ventana de subtítulos y seleccione qué desea compartir.');
   else start();
 });
 
@@ -608,7 +708,7 @@ $('clear').addEventListener('click', () => {
   const b = $('clear');
   if (b.dataset.confirm === 'true') { transcript.clear(); b.dataset.confirm = 'false'; b.textContent = 'Borrar historial'; return; }
   b.dataset.confirm = 'true';
-  b.textContent = '¿Seguro? Pulsa otra vez';
+  b.textContent = 'Pulse de nuevo para confirmar';
   setTimeout(() => { b.dataset.confirm = 'false'; b.textContent = 'Borrar historial'; }, 4000);
 });
 const showCount = () => { $('count').textContent = transcript.lines.length ? `· ${transcript.lines.length}` : ''; };
@@ -616,17 +716,17 @@ transcript.subscribe(showCount);
 showCount();
 applyFloatLook();
 
-if (!('documentPictureInPicture' in window)) $('float-hint').hidden = false;
+if (!('documentPictureInPicture' in window) && !MOBILE) $('float-hint').hidden = false;
 // Primera vez (o al pasar a esta versión): con tarjeta gráfica se usa "Rápido y preciso" con Whisper turbo;
 // sin ella, solo Moonshine, que va bien con CPU.
 async function chooseDefaultEngine() {
   if (!settings.needsEngineDefault) return;
   delete settings.needsEngineDefault;
   let gpu = false;
-  try { gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch (e) { /* sin WebGPU */ }
+  try { gpu = !MOBILE && !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch (e) { /* sin WebGPU */ }
   settings.engine = gpu ? 'hybrid' : 'moonshine';
   if (gpu) settings.model = 'turbo';
-  settings.settingsVersion = 4;
+  settings.settingsVersion = 5;
   saveSettings();
   ['engine', 'model'].forEach(showSetting);
   showEngine();
@@ -634,11 +734,14 @@ async function chooseDefaultEngine() {
 const engineDefaultReady = chooseDefaultEngine();
 
 // Con GPU disponible, el modelo turbo es el más preciso y va rápido.
-if (navigator.gpu && settings.engine === 'whisper' && settings.model !== 'turbo') {
+if (!MOBILE && navigator.gpu && settings.engine === 'whisper' && settings.model !== 'turbo') {
   navigator.gpu.requestAdapter().then((a) => { if (a && settings.model !== 'turbo') $('turbo-hint').hidden = false; }).catch(() => {});
 }
-if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) $('system-hint').hidden = false;
-setStatus('Listo. Pulsa Empezar.');
+if (!MOBILE && (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia)) $('system-hint').hidden = false;
+setStatus('Listo. Pulse Empezar.');
+if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+  setStatus(window.isSecureContext ? 'Este navegador no permite capturar audio.' : 'La captura de audio requiere abrir la página con https://.', 'error');
+}
 
 // Para pruebas automáticas.
-window.__ip = { transcript, settings, asr, segmenter, capture, onSamples, onResult, openFloating };
+window.__ip = { transcript, settings, asr, segmenter, capture, onSamples, onResult, openFloating, MOBILE };

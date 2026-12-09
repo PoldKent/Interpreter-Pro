@@ -35,7 +35,7 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 2. En **Ajustes**, seleccione la fuente de audio: micrófono, audio del sistema o ambos.
 3. Pulse **Empezar**. La primera vez se descargan los modelos; las siguientes veces el inicio es inmediato.
 
-> **Dispositivos predeterminados:** el micrófono que se utiliza es el configurado en Windows como *predeterminado para comunicaciones*. Puede cambiarse en Ajustes → Más opciones → Dispositivos.
+> **Dispositivos predeterminados:** el micrófono que se utiliza es el configurado en Windows como *predeterminado para comunicaciones*. Puede cambiarse directamente en Ajustes, en la sección «Fuente de audio».
 >
 > **Audio del sistema sin compartir la pantalla:** la aplicación detecta automáticamente un cable virtual (VB-Cable, VoiceMeeter) o la *Mezcla estéreo* de Windows. Configuración recomendada con [VB-Cable](https://vb-audio.com/Cable/):
 >

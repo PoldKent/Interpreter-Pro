@@ -77,7 +77,14 @@
         <button type="button" data-value="system" class="desktop-only">Audio del sistema</button>
         <button type="button" data-value="both" class="desktop-only">Micrófono y sistema</button>
       </div>
-      <p id="mic-found" class="hint" data-when-source="mic both"></p>
+      <div class="pair devices">
+        <label data-when-source="mic both">🎤 Micrófono
+          <select id="mic-device" data-setting="micDeviceId"><option value="">Predeterminado para comunicaciones</option></select>
+        </label>
+        <label data-when-source="system both" class="desktop-only">🔊 Audio del sistema
+          <select id="sys-device" data-setting="sysDeviceId"><option value="">Automático (recomendado)</option></select>
+        </label>
+      </div>
       <p id="sys-found" class="hint" data-when-source="system both"></p>
       <p class="hint mobile-only">En teléfonos y tabletas, el navegador solo permite capturar el micrófono. El audio de otras aplicaciones y de las llamadas no está disponible.</p>
       <button id="dev-permission" type="button" class="ghost small-btn" hidden>Mostrar los nombres de los dispositivos</button>
@@ -139,17 +146,6 @@
   </div>
 
   <div class="screen-body" data-panel="more" hidden>
-    <section class="card">
-      <h3>Dispositivos</h3>
-      <label data-when-source="mic both">Micrófono
-        <select id="mic-device" data-setting="micDeviceId"><option value="">Predeterminado para comunicaciones</option></select>
-      </label>
-      <label data-when-source="system both" class="desktop-only">Audio del sistema
-        <select id="sys-device" data-setting="sysDeviceId"><option value="">Automático (recomendado)</option></select>
-      </label>
-      <p class="hint">De forma predeterminada se utiliza el micrófono configurado en el sistema como predeterminado para comunicaciones.</p>
-    </section>
-
     <section class="card">
       <h3>Segmentación de frases</h3>
       <div class="choice" data-choice="vadPreset">

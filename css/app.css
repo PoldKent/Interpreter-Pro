@@ -106,3 +106,5 @@ button.close { min-height: 40px; min-width: 40px; padding: 0; border-radius: 50%
 details.advanced > summary { cursor: pointer; font-weight: 700; font-size: 15px; }
 details.advanced[open] > summary { margin-bottom: 10px; }
 .advanced h4 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 10px; }
+button.small-btn { min-height: 38px; padding: 6px 12px; font-size: 14px; }
+.callout code, .callout kbd { font: 600 13px/1 Consolas, monospace; padding: 2px 5px; border-radius: 4px; background: rgba(127, 127, 127, .18); }

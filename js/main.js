@@ -1,4 +1,4 @@
-import { AudioCapture, Segmenter } from './audio.js';
+import { AudioCapture, Segmenter, DISPLAY, loopbackRank } from './audio.js';
 import { Transcript } from './transcript.js';
 import { CaptionsView } from './captions-view.js';
 
@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 
 // ---------- Ajustes ----------
 const DEFAULTS = {
-  source: 'mic', micDeviceId: '', lang: 'auto', engine: 'moonshine', settingsVersion: 0, mModel: 'base', model: 'base', device: 'auto', live: true,
+  source: 'mic', micDeviceId: '', sysDeviceId: '', lang: 'auto', engine: 'moonshine', settingsVersion: 0, mModel: 'base', model: 'base', device: 'auto', live: true,
   vadPreset: 'conversation', sensitivity: 5, silenceMs: 600, maxSeconds: 8, floatCompact: false,
   fontSize: 28, lineHeight: 1.35, fontFamily: 'system-ui, "Segoe UI", Roboto, Arial, sans-serif', bold: false,
   textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, showLangTags: true, showTimes: false,
@@ -131,6 +131,7 @@ function onSettingChanged(key) {
   if ((key === 'winWidth' || key === 'winHeight') && floating && floating.win.resizeTo) {
     try { floating.win.resizeTo(settings.winWidth, settings.winHeight); } catch (e) { /* algunos navegadores no lo permiten */ }
   }
+  if (['source', 'micDeviceId', 'sysDeviceId'].includes(key)) showSysChoice();
   if (key === 'source' && running) setStatus('La fuente nueva se usará al volver a empezar.');
 }
 
@@ -358,8 +359,8 @@ async function start() {
       if (alive) { showNote(`Se cortó ${name}. Sigo escuchando la otra fuente.`); setStatus(listeningText(), 'on'); }
       else { stop(); setStatus(`Se cortó ${name} y no queda ninguna fuente. Pulsa Empezar para volver a escuchar.`, 'error'); }
     };
-    await capture.start(settings.source, settings.micDeviceId);
-    listMics();
+    await capture.start(settings.source, settings.micDeviceId, settings.source === 'mic' ? '' : resolveSysDevice());
+    listDevices();
     running = true;
     document.body.dataset.running = 'true';
     syncToggle();
@@ -389,7 +390,8 @@ function syncToggle() {
 
 function listeningText() {
   const mic = capture.micLabel ? `el micrófono (${capture.micLabel})` : 'el micrófono';
-  return { mic: `Escuchando ${mic}`, system: 'Escuchando el audio del sistema', both: `Escuchando ${mic} y el sistema` }[settings.source];
+  const sys = capture.sysLabel ? `la computadora (${capture.sysLabel})` : 'el audio de la computadora';
+  return { mic: `Escuchando ${mic}`, system: `Escuchando ${sys}`, both: `Escuchando ${mic} y ${sys}` }[settings.source];
 }
 
 function friendlyError(err) {
@@ -399,18 +401,80 @@ function friendlyError(err) {
   return (err && err.message) || String(err);
 }
 
-// Lista de entradas de audio. Sirve para elegir, por ejemplo, la salida de VB-Cable con el audio ya limpio de ruido.
-async function listMics() {
+// Dispositivos de audio. Los altavoces no se pueden abrir directamente desde el navegador, pero Windows los
+// ofrece como una entrada más: Mezcla estéreo, o la salida de un cable virtual (VB-Cable, VoiceMeeter).
+// Esa entrada se elige sola; compartir pantalla queda como último recurso.
+let inputs = [];
+async function listDevices() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
-  const sel = $('mic-device');
-  const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
-  const keep = settings.micDeviceId;
-  sel.replaceChildren(new Option('El de siempre (predeterminado)', ''));
-  devices.forEach((d, i) => {
-    if (d.deviceId === 'default' || d.deviceId === 'communications') return;
-    sel.append(new Option(d.label || `Entrada de audio ${i + 1} (los nombres aparecen tras dar permiso)`, d.deviceId));
-  });
-  sel.value = devices.some((d) => d.deviceId === keep) ? keep : '';
+  inputs = (await navigator.mediaDevices.enumerateDevices())
+    .filter((d) => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
+  const named = inputs.some((d) => d.label);
+  $('dev-permission').hidden = named || !inputs.length;
+
+  const mic = $('mic-device');
+  mic.replaceChildren(new Option('El de siempre (predeterminado)', ''));
+  inputs.forEach((d, i) => mic.append(new Option(d.label || `Entrada de audio ${i + 1}`, d.deviceId)));
+  mic.value = inputs.some((d) => d.deviceId === settings.micDeviceId) ? settings.micDeviceId : '';
+
+  const sys = $('sys-device');
+  const loops = loopbacks();
+  sys.replaceChildren(new Option('Automático (recomendado)', ''));
+  if (loops.length) {
+    const g = document.createElement('optgroup');
+    g.label = 'Sonido de la computadora';
+    loops.forEach((d) => g.append(new Option(d.label, d.deviceId)));
+    sys.append(g);
+  }
+  const others = inputs.filter((d) => !loops.includes(d));
+  if (others.length) {
+    const g = document.createElement('optgroup');
+    g.label = 'Otras entradas';
+    others.forEach((d, i) => g.append(new Option(d.label || `Entrada de audio ${i + 1}`, d.deviceId)));
+    sys.append(g);
+  }
+  const share = new Option('Compartir pantalla o pestaña (último recurso)', DISPLAY);
+  if (!navigator.mediaDevices.getDisplayMedia) share.disabled = true;
+  sys.append(share);
+  const keep = settings.sysDeviceId;
+  sys.value = keep === DISPLAY || inputs.some((d) => d.deviceId === keep) ? keep : '';
+  showSysChoice();
+}
+
+// Entradas que traen el sonido de la computadora, de la mejor a la peor, sin la que se usa como micrófono
+// (por ejemplo, el VB-Cable de NoiseClear).
+function loopbacks() {
+  const micId = settings.micDeviceId;
+  return inputs
+    .filter((d) => loopbackRank(d.label) >= 0 && !(settings.source === 'both' && d.deviceId === micId))
+    .sort((a, b) => loopbackRank(a.label) - loopbackRank(b.label));
+}
+
+function resolveSysDevice() {
+  if (settings.sysDeviceId) return settings.sysDeviceId;
+  const best = loopbacks()[0];
+  return best ? best.deviceId : DISPLAY;
+}
+
+function showSysChoice() {
+  const wantsSys = settings.source !== 'mic';
+  const id = resolveSysDevice();
+  const dev = inputs.find((d) => d.deviceId === id);
+  const named = inputs.some((d) => d.label);
+  $('sys-found').textContent = !wantsSys ? ''
+    : dev ? `Se escuchará: ${dev.label || 'la entrada elegida'}.`
+    : !named ? 'Pulsa el botón de abajo para buscar la Mezcla estéreo o un cable virtual.'
+    : 'No encontré la Mezcla estéreo ni un cable virtual.';
+  $('sys-help').hidden = !(wantsSys && named && !loopbacks().length);
+  $('display-note').hidden = !(wantsSys && id === DISPLAY);
+}
+
+async function askDeviceNames() {
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+    s.getTracks().forEach((t) => t.stop());
+  } catch (e) { setStatus(friendlyError(e), 'error'); }
+  await listDevices();
 }
 
 // ---------- Ventana flotante ----------
@@ -485,8 +549,8 @@ function download(name, text) {
 
 // ---------- Eventos ----------
 bindSettings();
-listMics();
-if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', listMics);
+listDevices();
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', listDevices);
 $('start').addEventListener('click', () => (running ? stop() : start()));
 // El botón principal abre la ventana flotante y empieza a escuchar.
 // Compartir el audio del sistema necesita su propio clic, así que en ese caso se empieza desde la ventana.
@@ -495,6 +559,7 @@ $('open-float').addEventListener('click', async () => {
     await openFloating();
     if (!floating || running) return;
     if (settings.source === 'mic') start();
+    else if (resolveSysDevice() !== DISPLAY) start();
     else setStatus('Pulsa Empezar en la ventana de subtítulos y elige qué compartir.');
   } catch (e) { setStatus(friendlyError(e), 'error'); }
 });
@@ -505,7 +570,9 @@ function openDialog(id) {
   if (d.showModal) d.showModal(); else d.setAttribute('open', '');
   if (id === 'history-dlg') pageView.toBottom && pageView.toBottom();
 }
-$('open-settings').addEventListener('click', () => openDialog('settings-dlg'));
+$('open-settings').addEventListener('click', () => { openDialog('settings-dlg'); listDevices(); });
+$('dev-permission').addEventListener('click', askDeviceNames);
+$('sys-rescan').addEventListener('click', askDeviceNames);
 $('open-history').addEventListener('click', () => openDialog('history-dlg'));
 for (const d of document.querySelectorAll('dialog')) {
   d.addEventListener('click', (e) => {
@@ -549,10 +616,7 @@ const engineDefaultReady = chooseDefaultEngine();
 if (navigator.gpu && settings.engine === 'whisper' && settings.model !== 'turbo') {
   navigator.gpu.requestAdapter().then((a) => { if (a && settings.model !== 'turbo') $('turbo-hint').hidden = false; }).catch(() => {});
 }
-if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-  for (const o of document.querySelectorAll('[data-needs="display"]')) o.disabled = true;
-  $('system-hint').hidden = false;
-}
+if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) $('system-hint').hidden = false;
 setStatus('Listo. Pulsa Abrir subtítulos para empezar.');
 
 // Para pruebas automáticas.

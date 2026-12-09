@@ -59,14 +59,29 @@
       <h3>¿Qué quieres escuchar?</h3>
       <div class="choice stack" data-choice="source">
         <button type="button" data-value="mic"><strong>Mi micrófono</strong><span>Lo que digo yo</span></button>
-        <button type="button" data-value="system" data-needs="display"><strong>El sonido de la computadora</strong><span>Videos, llamadas, reuniones</span></button>
-        <button type="button" data-value="both" data-needs="display"><strong>Los dos</strong><span>Mi voz y la de la otra persona</span></button>
+        <button type="button" data-value="system"><strong>El sonido de la computadora</strong><span>Videos, llamadas, reuniones</span></button>
+        <button type="button" data-value="both"><strong>Los dos</strong><span>Mi voz y la de la otra persona</span></button>
       </div>
-      <p id="system-hint" class="muted small" hidden>Este navegador solo puede escuchar el micrófono.</p>
-      <p class="muted small" data-when-source="system both">Al empezar, el navegador te preguntará qué compartir: elige la pantalla y activa "Compartir audio".</p>
-      <label data-when-source="mic both">¿Qué micrófono?
+      <label data-when-source="mic both">Tu voz (micrófono)
         <select id="mic-device" data-setting="micDeviceId"><option value="">El de siempre</option></select>
       </label>
+      <label data-when-source="system both">Audio de la computadora (altavoces)
+        <select id="sys-device" data-setting="sysDeviceId"><option value="">Automático</option></select>
+      </label>
+      <p id="sys-found" class="muted small" data-when-source="system both"></p>
+      <button id="dev-permission" type="button" class="ghost small-btn" hidden>Mostrar los nombres de mis dispositivos</button>
+      <div id="sys-help" class="callout" hidden>
+        <p><strong>Para escuchar los altavoces sin compartir pantalla</strong>, activa una sola vez la <em>Mezcla estéreo</em> de Windows:</p>
+        <ol>
+          <li>Pulsa <kbd>Windows</kbd> + <kbd>R</kbd>, escribe <code>mmsys.cpl</code> y pulsa Enter.</li>
+          <li>En la pestaña <strong>Grabar</strong>, haz clic derecho en un espacio vacío y marca <strong>Mostrar dispositivos deshabilitados</strong>.</li>
+          <li>Clic derecho en <strong>Mezcla estéreo</strong> → <strong>Habilitar</strong>. Vuelve aquí y pulsa Buscar otra vez.</li>
+        </ol>
+        <p>¿No aparece Mezcla estéreo? Instala gratis <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable A+B</a> (tu VB-Cable normal sigue para NoiseClear). Pon <strong>CABLE-A Input</strong> como salida de sonido de Windows y, en Grabar → CABLE-A Output → Propiedades → Escuchar, marca <strong>Escuchar este dispositivo</strong> para seguir oyendo por tus altavoces.</p>
+        <p><button id="sys-rescan" type="button" class="ghost small-btn">Buscar otra vez</button></p>
+      </div>
+      <p id="display-note" class="muted small" hidden>Al empezar, el navegador te preguntará qué compartir: elige la pantalla y activa "Compartir audio".</p>
+      <p id="system-hint" class="muted small" hidden>Este navegador no puede compartir pantalla; usa Mezcla estéreo o un cable virtual.</p>
     </section>
 
     <section class="panel">
@@ -210,10 +225,6 @@
       <label class="check"><input type="checkbox" data-setting="showTimes"> Mostrar la hora de cada frase</label>
       <p class="muted small">Las etiquetas y la hora no se copian al seleccionar el texto.</p>
       <h4>Audio</h4>
-      <details class="tip">
-        <summary>¿Sin compartir pantalla? Captura el sistema como si fuera un micrófono</summary>
-        <p>En Windows puedes activar <strong>Mezcla estéreo</strong> (Configuración de sonido → Más opciones de sonido → Grabar → clic derecho → Mostrar dispositivos deshabilitados → Habilitar) o enviar la salida de sonido a un cable virtual (VB-Cable, VoiceMeeter). Después elige <em>Fuente: Micrófono</em> y, en <em>Entrada de micrófono</em>, ese dispositivo. Si ya usas VB-Cable para NoiseClear, usa un segundo cable (VB-Cable A+B) o VoiceMeeter para el sistema.</p>
-      </details>
       <details class="tip">
         <summary>Recomendado: quitar el ruido antes de transcribir</summary>
         <p>Usa <strong>NoiseClear v0.2.1</strong> (esa versión, no la última) junto con <strong>VB-Cable</strong>. NoiseClear limpia el micrófono y envía el audio limpio a VB-Cable. Luego elige "CABLE Output (VB-Audio Virtual Cable)" en <em>Entrada de micrófono</em>. La cancelación de ruido integrada llegará más adelante.</p>

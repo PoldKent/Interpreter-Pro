@@ -200,8 +200,8 @@ class Engine {
   key() {
     return this.kind === 'whisper'
       ? `whisper|${settings.model}|${settings.device}`
-      // Moonshine carga los modelos según el idioma: cambiar de idioma puede requerir otro modelo.
-      : `moonshine|${settings.mModel}|${settings.lang}`;
+      // Moonshine carga siempre los dos idiomas (inglés y español en paralelo).
+      : `moonshine|${settings.mModel}`;
   }
   stale() { return this.loadedKey && this.loadedKey !== this.key(); }
   stop() { if (this.worker) this.worker.terminate(); this.worker = null; this.ready = false; this.loading = null; this.loadedKey = ''; }

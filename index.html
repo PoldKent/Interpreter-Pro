@@ -61,6 +61,10 @@
       </label>
       <p id="system-hint" class="muted small" hidden>Este navegador no permite capturar el audio del sistema (por ejemplo en Android). Solo funciona el micrófono.</p>
       <p class="muted small">Para el audio del sistema, el navegador te pedirá compartir la pantalla o una pestaña: marca "Compartir audio".</p>
+      <details class="tip">
+        <summary>¿Sin compartir pantalla? Captura el sistema como si fuera un micrófono</summary>
+        <p>En Windows puedes activar <strong>Mezcla estéreo</strong> (Configuración de sonido → Más opciones de sonido → Grabar → clic derecho → Mostrar dispositivos deshabilitados → Habilitar) o enviar la salida de sonido a un cable virtual (VB-Cable, VoiceMeeter). Después elige <em>Fuente: Micrófono</em> y, en <em>Entrada de micrófono</em>, ese dispositivo. Si ya usas VB-Cable para NoiseClear, usa un segundo cable (VB-Cable A+B) o VoiceMeeter para el sistema.</p>
+      </details>
       <label>Entrada de micrófono
         <select id="mic-device" data-setting="micDeviceId"><option value="">Micrófono predeterminado</option></select>
       </label>
@@ -82,9 +86,9 @@
       <label>Modelo
         <select data-setting="model">
           <option value="tiny">Whisper tiny · el más rápido, ~40 MB</option>
-          <option value="base">Whisper base · equilibrado, ~80 MB</option>
+          <option value="base">Whisper base · equilibrado, ~80 MB (CPU)</option>
           <option value="small">Whisper small · más preciso, ~250 MB</option>
-          <option value="turbo">Whisper large-v3-turbo · el más preciso, ~1 GB, necesita GPU</option>
+          <option value="turbo">Whisper large-v3-turbo · el más preciso, ~1 GB, recomendado con GPU</option>
         </select>
       </label>
       <label>Procesador

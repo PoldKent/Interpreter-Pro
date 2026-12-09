@@ -148,9 +148,34 @@ const norm = (t) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').rep
 
 function clean(text) {
   // Quita anotaciones tipo [Música] o (risas) y frases que Whisper inventa en silencio.
-  const t = text.replace(/\[[^\]]*\]|\([^)]*\)|♪+/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!t || HALLUCINATIONS.includes(norm(t))) return '';
-  return t;
+  let t = text.replace(/\[[^\]]*\]|\([^)]*\)|♪+/g, ' ').replace(/\s+/g, ' ').trim();
+  // Sin ninguna letra (solo ".", ",", "...") no es una frase.
+  if (!/[A-Za-zÀ-ÿ]/.test(t)) return '';
+  if (HALLUCINATIONS.includes(norm(t))) return '';
+  // Si casi todo son las mismas palabras repetidas, es un bucle del modelo, no voz real.
+  const words = norm(t).split(' ').filter(Boolean);
+  if (words.length >= 8 && new Set(words).size / words.length < 0.3) return '';
+  return collapseRepeats(t);
+}
+
+// Recorta repeticiones seguidas de una palabra o frase corta: "no no no no no no" -> "no no".
+function collapseRepeats(t) {
+  const w = t.split(' ');
+  for (let n = 1; n <= 4; n++) {
+    const out = [];
+    for (let i = 0; i < w.length; i++) {
+      out.push(w[i]);
+      const k = out.length;
+      if (k >= n * 3) {
+        const a = out.slice(k - n).join(' ').toLowerCase();
+        const b = out.slice(k - 2 * n, k - n).join(' ').toLowerCase();
+        const c = out.slice(k - 3 * n, k - 2 * n).join(' ').toLowerCase();
+        if (a === b && b === c) out.splice(k - n, n);
+      }
+    }
+    w.splice(0, w.length, ...out);
+  }
+  return w.join(' ');
 }
 
 let liveSeg = 0;
@@ -179,7 +204,9 @@ function onSamples(samples) {
   renderMeters(capture.levels(), running);
   for (const ev of segmenter.push(samples)) {
     if (ev.type === 'start') lastLiveLen = 0;
-    if (ev.type === 'end') asr.submitFinal(ev.seg, Segmenter.audioOf(ev.seg));
+    // Menos de ~0,3 s de voz suele ser un golpe o un ruido: no se transcribe.
+    if (ev.type === 'end' && ev.seg.voiced >= 10) asr.submitFinal(ev.seg, Segmenter.audioOf(ev.seg));
+    else if (ev.type === 'end' && liveSeg === ev.seg.id) transcript.setLive('', '');
     if (ev.type === 'grow' && settings.live) {
       // Recalcula la línea en vivo cada ~0,6 s de audio nuevo, si el motor está libre.
       if (ev.seg.length - lastLiveLen >= 9600 && ev.seg.voiced > 6) {

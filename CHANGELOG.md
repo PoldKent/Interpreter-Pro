@@ -2,6 +2,20 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.0.0-rc.2] - 2026-12-09
+
+### Precisión
+- Nuevo motor de reconocimiento en el ordenador: Parakeet TDT 0.6B v3 (NVIDIA). En una llamada real reduce el error de 18–20 % (Moonshine) a 10,6 %. Reconoce inglés y español con un solo modelo.
+- Modo de frases predeterminado: «Frases completas» (4–15 s), el más preciso con el nuevo motor.
+- Margen de silencio alrededor de cada frase para no perder la primera ni la última palabra.
+- Las frases que cambian de idioma sin pausa se dividen y se transcriben por partes.
+
+### Rendimiento y compatibilidad
+- Uso de varios núcleos de la CPU mediante aislamiento de origen (service worker `coi-sw.js`).
+- El modelo (unos 670 MB) se descarga una sola vez y se guarda en la caché del navegador.
+- Si el modelo no puede cargarse, se usa automáticamente el modelo ligero.
+- En teléfonos y tabletas se mantiene Moonshine.
+
 ## [1.0.0-rc.1] - 2026-12-09
 
 Primera versión candidata.

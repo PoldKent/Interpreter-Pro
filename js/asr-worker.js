@@ -10,7 +10,7 @@ import {
   Tensor,
   env,
 } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
-import { meanLogProb, pickBest, disposeOutputs } from './score.js';
+import { meanLogProb, pickBest, disposeOutputs, shouldCheckSplit, splitByLanguage } from './score.js';
 
 env.allowLocalModels = false;
 
@@ -121,6 +121,23 @@ async function decode(input_features, encoder_outputs, language, seconds, withSc
 }
 
 async function transcribe({ audio, lang, kind }) {
+  if (kind !== 'final') return transcribeOnce(audio, lang, kind);
+  const both = await transcribeOnce(audio, lang, kind);
+  let r = both.best;
+  // Si la frase parece contener los dos idiomas, se transcribe cada parte por separado.
+  if (shouldCheckSplit(both.best, both.other, audio.length)) {
+    const parts = await splitByLanguage(audio, (a) => transcribeOnce(a, lang, 'final'));
+    if (parts) r = { ...parts[0], parts };
+  }
+  // Con un solo idioma elegido, lo que se diga en el otro se omite.
+  if (lang === 'en' || lang === 'es') {
+    if (r.parts) { const keep = r.parts.find((p) => p.lang === lang); return keep ? { text: keep.text, lang } : { text: '', lang: r.lang }; }
+    if (r.lang !== lang) return { text: '', lang: r.lang };
+  }
+  return r;
+}
+
+async function transcribeOnce(audio, lang, kind) {
   const inputs = await processor(audio);
   const input_features = inputs.input_features;
 
@@ -139,12 +156,10 @@ async function transcribe({ audio, lang, kind }) {
     const language = lang === 'auto' ? await detectLang(encoder_outputs, input_features) : lang;
     return decode(input_features, encoder_outputs, language, seconds, false);
   }
-  const best = pickBest([
-    await decode(input_features, encoder_outputs, 'en', seconds, true),
-    await decode(input_features, encoder_outputs, 'es', seconds, true),
-  ]);
-  if ((lang === 'en' || lang === 'es') && best.lang !== lang) return { text: '', lang: best.lang };
-  return best;
+  const en = await decode(input_features, encoder_outputs, 'en', seconds, true);
+  const es = await decode(input_features, encoder_outputs, 'es', seconds, true);
+  const best = pickBest([en, es]);
+  return { best, other: best === en ? es : en };
 }
 
 let busy = false;
@@ -159,7 +174,7 @@ self.onmessage = async (e) => {
       const t0 = performance.now();
       const r = await transcribe(msg);
       busy = false;
-      self.postMessage({ type: 'result', id: msg.id, kind: msg.kind, segment: msg.segment, text: r.text, lang: r.lang, ms: Math.round(performance.now() - t0), seconds: msg.audio.length / 16000 });
+      self.postMessage({ type: 'result', id: msg.id, kind: msg.kind, segment: msg.segment, text: r.text, lang: r.lang, parts: r.parts ? r.parts.map((p) => ({ text: p.text, lang: p.lang })) : undefined, ms: Math.round(performance.now() - t0), seconds: msg.audio.length / 16000 });
     }
   } catch (err) {
     busy = false;

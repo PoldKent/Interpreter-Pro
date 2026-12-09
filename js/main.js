@@ -335,14 +335,20 @@ const MIN_VOICED = 15;
 function onResult(m, kind) {
   const text = clean(m.text);
   if (m.kind === 'final') {
+    // Una frase que cambió de idioma llega en partes: cada idioma va en su propia línea.
+    const parts = (m.parts && m.parts.length > 1 ? m.parts : [{ text: m.text, lang: m.lang }])
+      .map((p) => ({ text: clean(p.text), lang: p.lang })).filter((p) => p.text);
+    const first = parts[0] || { text: '', lang: m.lang };
     const pending = transcript.findPending(m.segment);
-    if (pending) transcript.resolve(pending, text, m.lang);
+    let line = null;
+    if (pending) { transcript.resolve(pending, first.text, first.lang); if (first.text) line = pending; }
     else {
       // Solo se borra la línea en vivo si era de esta misma frase (puede haber empezado otra).
       const sameSeg = !segmenter.seg || liveSeg === m.segment;
-      if (text) transcript.add(text, m.lang, sameSeg);
+      if (first.text) line = transcript.add(first.text, first.lang, sameSeg);
       else if (sameSeg) transcript.setLive('', '');
     }
+    for (const p of parts.slice(1)) if (line) line = transcript.insertAfter(line, p.text, p.lang);
     const rtf = m.seconds ? m.ms / 1000 / m.seconds : 0;
     $('speed').textContent = `Última frase: ${m.seconds.toFixed(1)} s de audio procesados en ${(m.ms / 1000).toFixed(1)} s${rtf > 1 ? ' (más lento que el habla; se recomienda un modelo más ligero)' : ''}`;
   } else if (m.kind === 'live' && segmenter.seg && segmenter.seg.id === m.segment) {

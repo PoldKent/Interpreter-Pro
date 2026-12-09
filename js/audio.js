@@ -361,7 +361,9 @@ export class Segmenter {
 
   static audioOf(seg, trimSilence = true) {
     let n = seg.chunks.length;
-    if (trimSilence) n = Math.max(1, n - Math.max(0, seg.silence - 5));
+    // Se conservan hasta 600 ms después de la última voz detectada: la última palabra suele ser más suave
+    // ("it", "urgente") y con ruido de fondo queda por debajo del umbral; cortarla hacía que se perdiera.
+    if (trimSilence) n = Math.max(1, n - Math.max(0, seg.silence - 20));
     const out = new Float32Array(n * FRAME);
     for (let k = 0; k < n; k++) out.set(seg.chunks[k], k * FRAME);
     return out;

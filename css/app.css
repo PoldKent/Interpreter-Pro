@@ -165,3 +165,19 @@ dialog.screen[open] { animation: ip-fade .15s ease-out; }
 .howto a { color: var(--accent); font-weight: 600; }
 .howto code, .howto kbd { font: 600 13px/1 Consolas, monospace; padding: 2px 5px; border-radius: 4px; background: rgba(127, 127, 127, .18); }
 .screen-body[hidden] { display: none; }
+
+/* Pantallas pequeñas: la portada fluye en columna y nada se superpone. */
+.cover { min-height: 100vh; min-height: 100dvh; padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
+dialog.screen, dialog.drawer { height: 100dvh; max-height: 100dvh; }
+@media (max-width: 640px), (max-height: 560px) {
+  .cover { justify-content: flex-start; padding-top: 64px; gap: 24px; }
+  .cover-menu { top: max(10px, env(safe-area-inset-top)); right: 8px; }
+  .cover-foot { position: static; margin-top: auto; padding-bottom: env(safe-area-inset-bottom); }
+  .tagline { font-size: 16px; }
+  .screen-head { gap: 10px; padding: 10px 12px; }
+  .screen-head h2 { font-size: 18px; }
+  .screen-head .done { min-width: 80px; }
+  .screen-body { padding: 12px 12px 24px; grid-template-columns: 1fr; }
+  .page-captions { height: 60vh; height: 60dvh; }
+  .themes { grid-template-columns: 1fr; }
+}

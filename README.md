@@ -2,9 +2,9 @@
 
 # Interpreter Pro
 
-### Subtítulos en vivo en inglés y español, en tu navegador.
+### Subtítulos en vivo en inglés y español, directamente en el navegador.
 
-Gratis, sin anuncios, sin cuentas y sin conexión después de la primera visita.
+Sin costo, sin anuncios, sin registro y sin conexión a internet después de la primera visita.
 
 [**▶ Abrir Interpreter Pro**](https://poldkent.github.io/Interpreter-Pro/) · [**♥ Apoyar el proyecto**](SUPPORT.md) · [Reportar un problema](https://github.com/PoldKent/Interpreter-Pro/issues)
 
@@ -12,42 +12,50 @@ Gratis, sin anuncios, sin cuentas y sin conexión después de la primera visita.
 
 </div>
 
-## ¿Qué hace?
+## Descripción
 
-Escucha tu micrófono, el sonido de la computadora o los dos, y escribe lo que se dice **en inglés y en español en la misma ventana flotante**, siempre encima de tus otras apps, como los subtítulos en directo de Windows.
+Interpreter Pro transcribe en tiempo real el micrófono, el audio del sistema o ambos, y muestra el texto **en inglés y en español en una misma ventana flotante**, visible sobre las demás aplicaciones, de forma similar a los subtítulos en directo de Windows.
 
-El texto se selecciona y se copia como cualquier texto (sin botones especiales), así que puedes pegarlo en DeepL, Google Translate o donde quieras.
+El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones adicionales, para pegarlo en DeepL, Google Translate u otra aplicación.
 
 | | |
 | --- | --- |
-| ⚡ **Rápido y preciso** | Moonshine escribe mientras hablan y Whisper large-v3-turbo corrige cada frase al terminarla, en tu tarjeta gráfica. |
-| 🌎 **Inglés y español juntos** | Detecta el idioma de cada frase. No hay que cambiar nada a mano. |
-| 🪟 **Ventana flotante** | Siempre visible y discreta: solo el texto, con el tamaño de letra que elijas. |
-| 📋 **Texto que se copia** | Selecciónalo y pulsa Ctrl+C. Lo nuevo no mueve la vista mientras seleccionas. |
-| 💾 **Historial que no se pierde** | Todo queda guardado en tu navegador y se descarga en .txt o .srt. |
-| 🔒 **Privado** | El audio no sale de tu computadora. Los modelos se descargan una vez y funcionan sin internet. |
-| 💻 **Equipos modestos** | Sin tarjeta gráfica usa solo Moonshine, que va bien con la CPU. |
+| ⚡ **Rápido y preciso** | Moonshine transcribe mientras se habla y Whisper large-v3-turbo corrige cada frase completa en la tarjeta gráfica. |
+| 🌎 **Inglés y español** | El idioma de cada frase se detecta automáticamente. |
+| 🪟 **Ventana flotante** | Siempre visible y discreta, con el tamaño de letra y los colores que se elijan. |
+| 📋 **Texto seleccionable** | Se copia con Ctrl+C. El texto nuevo no desplaza la vista mientras hay una selección activa. |
+| 💾 **Historial permanente** | Todo el texto se guarda en el navegador y puede descargarse en formato .txt o .srt. |
+| 🔒 **Privacidad** | El audio no sale del equipo. Los modelos se descargan una sola vez y funcionan sin conexión. |
+| 💻 **Equipos modestos** | Sin tarjeta gráfica se utiliza solo Moonshine, que funciona correctamente en la CPU. |
+| 📱 **Teléfonos y tabletas** | Subtítulos a pantalla completa con el micrófono en Chrome para Android y Safari para iPhone y iPad. |
 
-## Cómo se usa
+## Uso
 
-1. Abre **[poldkent.github.io/Interpreter-Pro](https://poldkent.github.io/Interpreter-Pro/)** en Chrome o Edge.
-2. En **Ajustes**, elige qué quieres escuchar: tu voz, la computadora o las dos.
-3. Pulsa **Empezar**. La primera vez descarga los modelos; después todo es inmediato.
+1. Abra **[poldkent.github.io/Interpreter-Pro](https://poldkent.github.io/Interpreter-Pro/)** en Chrome o Edge.
+2. En **Ajustes**, seleccione la fuente de audio: micrófono, audio del sistema o ambos.
+3. Pulse **Empezar**. La primera vez se descargan los modelos; las siguientes veces el inicio es inmediato.
 
-> **Sonido de la computadora sin compartir pantalla:** la app busca sola la *Mezcla estéreo* de Windows o un cable virtual (VB-Cable A/B, VoiceMeeter) y lo usa para escuchar los altavoces. Si no hay ninguno, Ajustes te explica cómo activar la Mezcla estéreo en tres pasos. Compartir pantalla queda como último recurso.
+> **Dispositivos predeterminados:** el micrófono que se utiliza es el configurado en Windows como *predeterminado para comunicaciones*. Puede cambiarse en Ajustes → Más opciones → Dispositivos.
+>
+> **Audio del sistema sin compartir la pantalla:** la aplicación busca automáticamente la *Mezcla estéreo* de Windows o un cable virtual (VB-Cable A/B, VoiceMeeter). Si no encuentra ninguno, Ajustes indica cómo habilitar la Mezcla estéreo en tres pasos. Compartir la pantalla se reserva como último recurso. «CABLE Output» nunca se selecciona automáticamente, porque normalmente es el micrófono de NoiseClear.
 
-### Consejos
+### Teléfonos y tabletas
 
-- **Menos ruido, mejor texto:** usa **[NoiseClear v0.2.1](https://getnoiseclear.com/NoiseClear-Setup-0.2.1.exe)** (esa versión, no la última) con **VB-Cable**, y elige "CABLE Output" como micrófono.
-- **Computadora lenta:** en Ajustes → Modo, elige *Lo más rápido*.
+En Chrome para Android y Safari para iPhone y iPad, los subtítulos se muestran a pantalla completa y la pantalla permanece encendida mientras se transcribe. Los navegadores móviles solo permiten capturar el micrófono: el audio de otras aplicaciones y de las llamadas no está disponible. En estos dispositivos se recomienda el modo *Máxima velocidad*.
 
-## ♥ Apoya Interpreter Pro
+### Recomendaciones
 
-Interpreter Pro es gratis y lo seguirá siendo. Si te ayuda en tu trabajo como intérprete, en tus clases o en tus reuniones, puedes apoyar al desarrollador de forma voluntaria para que siga mejorando: traducción integrada, cancelación de ruido y una versión para el Zenbook con Windows 7.
+- **Reducción de ruido:** utilice **[NoiseClear v0.2.1](https://getnoiseclear.com/NoiseClear-Setup-0.2.1.exe)** (se recomienda esta versión, no la más reciente) junto con **VB-Cable**, y configure «CABLE Output» como micrófono predeterminado para comunicaciones.
+- **Llamadas:** el modo *Frases completas* (predeterminado) agrupa el habla en frases de al menos 4 segundos para que Whisper disponga de contexto suficiente.
+- **Equipos lentos:** en Ajustes → Modo de transcripción, seleccione *Máxima velocidad*.
+
+## ♥ Apoyar Interpreter Pro
+
+Interpreter Pro es y seguirá siendo gratuito. Si le resulta útil en su trabajo de interpretación, en clases o en reuniones, puede apoyar voluntariamente al desarrollador para continuar con las mejoras previstas: traducción integrada, cancelación de ruido y una versión para equipos con Windows 7.
 
 **[Ver cómo apoyar →](SUPPORT.md)**
 
-Los aportes no desbloquean funciones ni dan prioridad. También ayuda mucho [reportar problemas](https://github.com/PoldKent/Interpreter-Pro/issues) y compartir la app.
+Los aportes no desbloquean funciones ni otorgan prioridad. También es de gran ayuda [reportar problemas](https://github.com/PoldKent/Interpreter-Pro/issues) y recomendar la aplicación.
 
 ---
 
@@ -56,44 +64,48 @@ Los aportes no desbloquean funciones ni dan prioridad. También ayuda mucho [rep
 
 ### Probar en local
 
-Hay que servir la página por HTTP; con doble clic no funciona porque usa Web Workers.
+La página debe servirse por HTTP; al abrirla directamente desde el disco no funciona, porque utiliza Web Workers.
 
 ```
 python -m http.server 8000
 ```
 
-Después abre http://localhost:8000. GitHub Pages publica la rama `main`.
+A continuación, abra http://localhost:8000. GitHub Pages publica la rama `main`.
 
 ### Motores
 
-- **Rápido y preciso** (predeterminado con tarjeta gráfica): Moonshine escribe el texto provisional al instante. Cuando la frase termina, Whisper (large-v3-turbo en la GPU) la vuelve a transcribir y la corrige en su sitio.
-- **Lo más rápido** (predeterminado sin GPU): solo Moonshine. Inglés con tiny o base, español con base es ([izaaku16/moonshine-base-es-ONNX](https://huggingface.co/izaaku16/moonshine-base-es-ONNX)) y Whisper tiny para detectar el idioma.
-- **Solo Whisper** (en Avanzado): más lento, por frases.
+- **Rápido y preciso** (predeterminado con tarjeta gráfica): Moonshine genera el texto provisional al instante. Al finalizar la frase, Whisper (large-v3-turbo en la GPU) la transcribe de nuevo y la corrige en su lugar.
+- **Máxima velocidad** (predeterminado sin GPU y en teléfonos): solo Moonshine. Inglés con tiny o base, español con base es ([izaaku16/moonshine-base-es-ONNX](https://huggingface.co/izaaku16/moonshine-base-es-ONNX)) y Whisper tiny para detectar el idioma.
+- **Solo Whisper**: más lento, por frases.
 
-### Corte de frases
+### Segmentación de frases
 
-Detector de voz por energía con un nivel de ruido de fondo que se mide también mientras se habla. Modos en Ajustes → Avanzado: Conversación (5 / 600 ms / 8 s), Video o fondo (3 / 500 ms / 6 s), Lo más rápido (6 / 400 ms / 5 s) o Personalizado.
+Detector de voz por energía con un nivel de ruido de fondo que se recalcula de forma continua. Una pausa corta solo cierra la frase cuando esta ya dura el mínimo establecido; una pausa larga la cierra siempre. Modos en Ajustes → Más opciones (sensibilidad / pausa / mínimo / pausa larga / máximo):
+
+- Frases completas: 5 / 700 ms / 4 s / 1,4 s / 15 s (predeterminado)
+- Llamadas y ruido: 3 / 700 ms / 4 s / 1,4 s / 12 s
+- Respuesta inmediata: 6 / 400 ms / 1,5 s / 0,9 s / 6 s
 
 ### Estructura
 
 | Archivo | Qué hace |
 | --- | --- |
-| `index.html` | Portada, menús de Ajustes e Historial y plantilla de la ventana flotante |
-| `js/main.js` | Ajustes, arranque y parada, motores y ventana flotante |
-| `js/audio.js` | Captura de audio a 16 kHz, medidores por fuente y corte en frases |
+| `index.html` | Portada, Ajustes, Historial, vista a pantalla completa para móviles y plantilla de la ventana flotante |
+| `js/main.js` | Ajustes, dispositivos, inicio y detención, motores y ventana flotante |
+| `js/audio.js` | Captura de audio a 16 kHz, medidores por fuente y segmentación de frases |
 | `js/moonshine-worker.js` | Moonshine con Transformers.js en un Web Worker |
 | `js/asr-worker.js` | Whisper con Transformers.js en un Web Worker; detecta inglés o español |
-| `js/captions-view.js` | Dibuja los subtítulos sin romper la selección |
+| `js/captions-view.js` | Representa los subtítulos sin interrumpir la selección |
 | `js/transcript.js` | Historial guardado en el navegador y exportación |
-| `css/` | Estilos de la portada y de la ventana flotante |
+| `css/` | Estilos de la portada, los ajustes y la ventana flotante |
 
 ### Hoja de ruta
 
 1. Traducción inglés ↔ español sin conexión (Opus-MT).
 2. Cancelación de ruido integrada.
-3. Modo PWA sin conexión con los modelos en caché.
-4. Medir y ajustar en el Zenbook (Windows 7, Chrome 109, 4 GB).
-5. Servidor local opcional para PCs potentes.
+3. Aplicación instalable (PWA) sin conexión, con los modelos en caché.
+4. Medición y ajuste en equipos con Windows 7, Chrome 109 y 4 GB de RAM.
+5. Servidor local opcional para equipos de alto rendimiento.
 
 </details>
 

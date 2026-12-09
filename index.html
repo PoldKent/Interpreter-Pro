@@ -2,9 +2,10 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
 <title>Interpreter Pro · Subtítulos en vivo</title>
-<meta name="description" content="Subtítulos en vivo en inglés y español con Whisper, dentro del navegador y sin conexión. Ventana flotante con texto que se puede seleccionar y copiar.">
+<meta name="description" content="Subtítulos en vivo en inglés y español, en el navegador y sin conexión. Ventana flotante con texto seleccionable y copiable.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 rx=%273%27 fill=%27%232f7cf6%27/%3E%3Crect x=%273%27 y=%279%27 width=%2710%27 height=%272%27 fill=%27white%27/%3E%3Crect x=%273%27 y=%275%27 width=%277%27 height=%272%27 fill=%27white%27/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/captions.css">
 <link rel="stylesheet" href="css/app.css">
@@ -15,13 +16,13 @@
   <div class="cover-inner">
     <div class="logo" aria-hidden="true"><span></span><span></span></div>
     <h1>Interpreter Pro</h1>
-    <p class="tagline">Subtítulos en vivo en inglés y español.<br>En tu navegador, gratis y sin conexión.</p>
+    <p class="tagline">Subtítulos en vivo en inglés y español.<br>En el navegador, sin costo y sin conexión.</p>
     <div class="cover-actions">
       <button id="start" type="button" class="primary big"><span class="when-off">Empezar</span><span class="when-on">Detener</span></button>
     </div>
     <div class="meters" aria-label="Fuentes de audio">
       <span class="meter" data-meter="mic" data-on="false"><span class="dot"></span>Micrófono<span class="bar"><i></i></span></span>
-      <span class="meter" data-meter="system" data-on="false"><span class="dot"></span>Sistema<span class="bar"><i></i></span></span>
+      <span class="meter desktop-only" data-meter="system" data-on="false"><span class="dot"></span>Sistema<span class="bar"><i></i></span></span>
     </div>
     <p class="status-line"><span id="status" role="status">Cargando…</span></p>
     <progress id="progress" max="1" value="0" hidden></progress>
@@ -41,12 +42,15 @@
   </footer>
 </main>
 
+<!-- Subtítulos a pantalla completa (teléfonos y tabletas, donde no existen las ventanas flotantes). -->
+<section id="stage" class="stage" aria-label="Subtítulos" hidden></section>
+
 <dialog id="history-dlg" class="drawer wide" aria-label="Historial">
   <div class="drawer-head">
     <h2>Historial</h2>
     <button type="button" class="close" data-close aria-label="Cerrar">✕</button>
   </div>
-  <p class="muted small">Todo lo escuchado se guarda aquí. Selecciónalo y cópialo como cualquier texto (Ctrl+C).</p>
+  <p class="muted small">El historial conserva todo el texto transcrito. Puede seleccionarlo y copiarlo como cualquier otro texto.</p>
   <div id="page-captions" class="page-captions"></div>
   <div class="row">
     <button id="dl-txt" type="button" class="ghost">Descargar .txt</button>
@@ -67,34 +71,28 @@
 
   <div class="screen-body" data-panel="basic">
     <section class="card wide-card">
-      <h3><span class="num">1</span> ¿Qué quieres escuchar?</h3>
+      <h3><span class="num">1</span> Fuente de audio</h3>
       <div class="choice" data-choice="source">
-        <button type="button" data-value="mic">Mi voz</button>
-        <button type="button" data-value="system">La computadora</button>
-        <button type="button" data-value="both">Las dos</button>
+        <button type="button" data-value="mic">Micrófono</button>
+        <button type="button" data-value="system" class="desktop-only">Audio del sistema</button>
+        <button type="button" data-value="both" class="desktop-only">Micrófono y sistema</button>
       </div>
-      <div class="pair">
-        <label data-when-source="mic both">🎤 Mi voz sale de
-          <select id="mic-device" data-setting="micDeviceId"><option value="">El micrófono de siempre</option></select>
-        </label>
-        <label data-when-source="system both">🔊 El sonido de la computadora sale de
-          <select id="sys-device" data-setting="sysDeviceId"><option value="">Automático</option></select>
-        </label>
-      </div>
+      <p id="mic-found" class="hint" data-when-source="mic both"></p>
       <p id="sys-found" class="hint" data-when-source="system both"></p>
-      <button id="dev-permission" type="button" class="ghost small-btn" hidden>Ver los nombres de mis dispositivos</button>
+      <p class="hint mobile-only">En teléfonos y tabletas, el navegador solo permite capturar el micrófono. El audio de otras aplicaciones y de las llamadas no está disponible.</p>
+      <button id="dev-permission" type="button" class="ghost small-btn" hidden>Mostrar los nombres de los dispositivos</button>
       <details id="sys-help" class="howto" hidden>
-        <summary>¿Cómo escucho la computadora sin compartir pantalla?</summary>
+        <summary>Cómo capturar el audio del sistema sin compartir la pantalla</summary>
         <ol>
-          <li>Pulsa <kbd>Windows</kbd> + <kbd>R</kbd>, escribe <code>mmsys.cpl</code> y pulsa Enter.</li>
-          <li>Pestaña <strong>Grabar</strong> → clic derecho en un espacio vacío → <strong>Mostrar dispositivos deshabilitados</strong>.</li>
-          <li>Clic derecho en <strong>Mezcla estéreo</strong> → <strong>Habilitar</strong>.</li>
+          <li>Presione <kbd>Windows</kbd> + <kbd>R</kbd>, escriba <code>mmsys.cpl</code> y presione <kbd>Entrar</kbd>.</li>
+          <li>En la pestaña <strong>Grabar</strong>, haga clic derecho en un espacio vacío y seleccione <strong>Mostrar dispositivos deshabilitados</strong>.</li>
+          <li>Haga clic derecho en <strong>Mezcla estéreo</strong> y seleccione <strong>Habilitar</strong>.</li>
         </ol>
-        <p>¿No aparece? Instala <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable A+B</a>, pon <strong>CABLE-A Input</strong> como salida de Windows y marca <strong>Escuchar este dispositivo</strong> en CABLE-A Output.</p>
-        <button id="sys-rescan" type="button" class="ghost small-btn">Buscar otra vez</button>
+        <p>Si Mezcla estéreo no aparece, instale <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable A+B</a>, configure <strong>CABLE-A Input</strong> como dispositivo de salida de Windows y active <strong>Escuchar este dispositivo</strong> en CABLE-A Output.</p>
+        <button id="sys-rescan" type="button" class="ghost small-btn">Buscar de nuevo</button>
       </details>
-      <p id="display-note" class="hint" hidden>Al empezar, el navegador te pedirá compartir la pantalla: activa "Compartir audio".</p>
-      <p id="system-hint" class="hint" hidden>Este navegador no puede compartir pantalla; usa Mezcla estéreo o un cable virtual.</p>
+      <p id="display-note" class="hint" hidden>Al iniciar, el navegador solicitará compartir la pantalla. Active la opción «Compartir audio».</p>
+      <p id="system-hint" class="hint desktop-only" hidden>Este navegador no permite compartir la pantalla. Utilice Mezcla estéreo o un cable virtual.</p>
     </section>
 
     <section class="card">
@@ -104,35 +102,35 @@
         <button type="button" data-value="en">Inglés</button>
         <button type="button" data-value="es">Español</button>
       </div>
-      <p class="hint">Con "Inglés y español" detecta el idioma de cada frase.</p>
+      <p class="hint">Con «Inglés y español», el idioma de cada frase se detecta automáticamente.</p>
     </section>
 
     <section class="card">
-      <h3><span class="num">3</span> Velocidad</h3>
+      <h3><span class="num">3</span> Modo de transcripción</h3>
       <div class="choice" data-choice="engine">
         <button type="button" data-value="hybrid">Rápido y preciso</button>
-        <button type="button" data-value="moonshine">Lo más rápido</button>
+        <button type="button" data-value="moonshine">Máxima velocidad</button>
       </div>
-      <p class="hint" data-when-engine="hybrid">El texto sale al instante y se corrige al terminar cada frase. Ideal con tarjeta gráfica.</p>
-      <p class="hint" data-when-engine="moonshine whisper">Para computadoras sin tarjeta gráfica o lentas.</p>
+      <p class="hint" data-when-engine="hybrid">El texto aparece al instante y se corrige al finalizar cada frase. Recomendado para equipos con tarjeta gráfica.</p>
+      <p class="hint" data-when-engine="moonshine whisper">Recomendado para equipos sin tarjeta gráfica, equipos antiguos y teléfonos.</p>
     </section>
 
     <section class="card">
-      <h3><span class="num">4</span> Cómo se ven los subtítulos</h3>
-      <div class="choice" data-choice="fontSize">
+      <h3><span class="num">4</span> Apariencia de los subtítulos</h3>
+      <div class="choice" data-choice="fontSize" aria-label="Tamaño de letra">
         <button type="button" data-value="20">Aa</button>
         <button type="button" data-value="28" class="fs-m">Aa</button>
         <button type="button" data-value="36" class="fs-l">Aa</button>
         <button type="button" data-value="48" class="fs-xl">Aa</button>
       </div>
-      <div class="choice themes" data-choice="theme">
+      <div class="choice themes" data-choice="theme" aria-label="Colores">
         <button type="button" data-value="dark" class="t-dark">Blanco sobre negro</button>
         <button type="button" data-value="yellow" class="t-yellow">Amarillo sobre negro</button>
         <button type="button" data-value="light" class="t-light">Negro sobre blanco</button>
       </div>
-      <div class="choice" data-choice="floatCompact">
-        <button type="button" data-value="true" title="Solo el texto; los botones aparecen al pasar el ratón">Ventana discreta</button>
-        <button type="button" data-value="false" title="Botones e indicadores siempre a la vista">Con barra</button>
+      <div class="choice desktop-only" data-choice="floatCompact" aria-label="Estilo de la ventana">
+        <button type="button" data-value="true" title="Solo se muestra el texto; los controles aparecen al pasar el puntero">Ventana discreta</button>
+        <button type="button" data-value="false" title="Controles e indicadores siempre visibles">Ventana con barra</button>
       </div>
     </section>
 
@@ -140,54 +138,65 @@
 
   <div class="screen-body" data-panel="more" hidden>
     <section class="card">
-      <h3>Cuándo se escribe cada frase</h3>
+      <h3>Dispositivos</h3>
+      <label data-when-source="mic both">Micrófono
+        <select id="mic-device" data-setting="micDeviceId"><option value="">Predeterminado para comunicaciones</option></select>
+      </label>
+      <label data-when-source="system both" class="desktop-only">Audio del sistema
+        <select id="sys-device" data-setting="sysDeviceId"><option value="">Automático (recomendado)</option></select>
+      </label>
+      <p class="hint">De forma predeterminada se utiliza el micrófono configurado en el sistema como predeterminado para comunicaciones.</p>
+    </section>
+
+    <section class="card">
+      <h3>Segmentación de frases</h3>
       <div class="choice" data-choice="vadPreset">
-        <button type="button" data-value="conversation">Normal</button>
-        <button type="button" data-value="noisy">Con ruido de fondo</button>
-        <button type="button" data-value="fast">Frases cortas</button>
+        <button type="button" data-value="conversation">Frases completas</button>
+        <button type="button" data-value="noisy">Llamadas y ruido</button>
+        <button type="button" data-value="fast">Respuesta inmediata</button>
       </div>
       <p id="preset-help" class="hint"></p>
     </section>
 
     <section class="card">
-      <h3>Qué se ve en los subtítulos</h3>
-      <label class="check"><input type="checkbox" data-setting="live"> El texto mientras hablan (no solo al terminar)</label>
-      <label class="check"><input type="checkbox" data-setting="showLangTags"> La marca EN / ES de cada frase</label>
-      <label class="check"><input type="checkbox" data-setting="showTimes"> La hora de cada frase</label>
-      <p class="hint">Las marcas y la hora no se copian con el texto.</p>
+      <h3>Contenido de los subtítulos</h3>
+      <label class="check"><input type="checkbox" data-setting="live"> Mostrar el texto provisional mientras se habla</label>
+      <label class="check"><input type="checkbox" data-setting="showLangTags"> Mostrar la etiqueta de idioma (EN / ES)</label>
+      <label class="check"><input type="checkbox" data-setting="showTimes"> Mostrar la hora de cada frase</label>
+      <p class="hint">Las etiquetas y la hora no se incluyen al copiar el texto.</p>
     </section>
 
-    <section class="card">
-      <h3>Tamaño de la ventana al abrirla</h3>
+    <section class="card desktop-only">
+      <h3>Tamaño inicial de la ventana</h3>
       <div class="pair">
         <label>Ancho <input type="number" min="240" max="2400" step="10" data-setting="winWidth"></label>
         <label>Alto <input type="number" min="120" max="1600" step="10" data-setting="winHeight"></label>
       </div>
-      <p id="float-hint" class="hint" hidden>Tu navegador no permite ventanas siempre visibles (desde Chrome y Edge 116). Se abrirá una ventana normal.</p>
+      <p id="float-hint" class="hint" hidden>Este navegador no admite ventanas siempre visibles (disponibles en Chrome y Edge 116 o posterior). Se abrirá una ventana convencional.</p>
     </section>
 
     <section class="card">
-      <h3>Modelos de voz</h3>
-      <label>Escritura en vivo (Moonshine)
+      <h3>Modelos de reconocimiento</h3>
+      <label>Transcripción en vivo (Moonshine)
         <select data-setting="mModel">
           <option value="base">Preciso (~65 MB)</option>
-          <option value="tiny">Ligero, para equipos muy lentos (~30 MB)</option>
+          <option value="tiny">Ligero, para equipos de bajo rendimiento (~30 MB)</option>
         </select>
       </label>
-      <label data-when-engine="hybrid whisper">Corrección de cada frase (Whisper)
+      <label data-when-engine="hybrid whisper">Corrección de frases (Whisper)
         <select data-setting="model">
-          <option value="turbo">Máxima precisión, con tarjeta gráfica (~1 GB)</option>
+          <option value="turbo">Máxima precisión, requiere tarjeta gráfica (~1 GB)</option>
           <option value="small">Alta (~250 MB)</option>
           <option value="base">Media (~80 MB)</option>
           <option value="tiny">Básica (~40 MB)</option>
         </select>
       </label>
-      <p id="turbo-hint" class="hint" hidden>Tu equipo tiene tarjeta gráfica: elige "Máxima precisión".</p>
+      <p id="turbo-hint" class="hint" hidden>Se detectó una tarjeta gráfica. Se recomienda «Máxima precisión».</p>
     </section>
 
-    <section class="card">
-      <h3>Menos ruido en tu micrófono</h3>
-      <p class="hint">Instala <a href="https://getnoiseclear.com/NoiseClear-Setup-0.2.1.exe">NoiseClear v0.2.1</a> (esa versión, no la última) con <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable</a>. Después, en Básico, elige "CABLE Output" como tu voz.</p>
+    <section class="card desktop-only">
+      <h3>Reducción de ruido del micrófono</h3>
+      <p class="hint">Instale <a href="https://getnoiseclear.com/NoiseClear-Setup-0.2.1.exe">NoiseClear v0.2.1</a> (se recomienda esta versión, no la más reciente) junto con <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable</a>. Después, configure «CABLE Output» como micrófono predeterminado para comunicaciones de Windows o selecciónelo en Dispositivos.</p>
     </section>
   </div>
 </dialog>
@@ -195,8 +204,8 @@
 <template id="float-template">
   <div class="float-wrap">
     <div class="float-bar">
-      <span class="meter" data-meter="mic" data-on="false"><span class="dot"></span>Mic<span class="bar"><i></i></span></span>
-      <span class="meter" data-meter="system" data-on="false"><span class="dot"></span>Sistema<span class="bar"><i></i></span></span>
+      <span class="meter" data-meter="mic" data-on="false"><span class="dot"></span>Micrófono<span class="bar"><i></i></span></span>
+      <span class="meter desktop-only" data-meter="system" data-on="false"><span class="dot"></span>Sistema<span class="bar"><i></i></span></span>
       <span id="float-status" class="float-status"></span>
       <button id="float-toggle" type="button" class="float-btn">Empezar</button>
     </div>

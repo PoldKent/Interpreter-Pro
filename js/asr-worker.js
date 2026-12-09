@@ -35,7 +35,7 @@ async function pickDevice(pref) {
       if (adapter) { hasF16 = adapter.features.has('shader-f16'); return 'webgpu'; }
     } catch (e) { /* sin WebGPU */ }
   }
-  if (pref === 'webgpu') self.postMessage({ type: 'warn', message: 'WebGPU no está disponible en este navegador; se usa WebAssembly (CPU).' });
+  if (pref === 'webgpu') self.postMessage({ type: 'warn', message: 'WebGPU no está disponible en este navegador; se utilizará WebAssembly (CPU).' });
   return 'wasm';
 }
 
@@ -45,10 +45,10 @@ async function load({ modelKey, devicePref }) {
   // En GPU: codificador en fp16 (o fp32) y decodificador en q4. En CPU: todo en q8.
   // large-v3-turbo en fp32 pesa ~2,5 GB, así que en GPU solo se usa en fp16.
   if (device === 'webgpu' && modelKey === 'turbo' && !hasF16) {
-    self.postMessage({ type: 'warn', message: 'Tu GPU no admite fp16; large-v3-turbo será muy pesado. Prueba "small".' });
+    self.postMessage({ type: 'warn', message: 'La tarjeta gráfica no admite fp16; el modelo large-v3-turbo será muy exigente. Se recomienda la opción «Alta».' });
   }
   if (device === 'wasm' && modelKey === 'turbo') {
-    self.postMessage({ type: 'warn', message: 'large-v3-turbo sin GPU será muy lento. En CPU conviene "tiny" o "base".' });
+    self.postMessage({ type: 'warn', message: 'Sin tarjeta gráfica, el modelo large-v3-turbo será muy lento. En CPU se recomiendan las opciones «Básica» o «Media».' });
   }
   // El codificador de Whisper en fp16 sobre WebGPU puede dar texto basura ("." o "no no no…"),
   // así que tiny, base y small van en fp32. Solo turbo usa fp16, porque en fp32 pesa ~2,5 GB.

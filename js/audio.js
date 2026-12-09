@@ -11,6 +11,10 @@ const LOOPBACK = [
   /cable-[a-d] output|cable [a-d] output/i,
   /cable output|vb-audio|virtual cable/i,
 ];
+// "CABLE Output" a secas puede ser los altavoces o la voz limpia de NoiseClear: no se elige solo nunca.
+export function isSharedCable(label) {
+  return loopbackRank(label) === LOOPBACK.length - 1;
+}
 export function loopbackRank(label) {
   const i = LOOPBACK.findIndex((re) => re.test(label || ''));
   return i < 0 ? -1 : i;
@@ -45,6 +49,16 @@ export class AudioCapture {
     this.meters = {}; // { mic: AnalyserNode, system: AnalyserNode }
     this.micLabel = '';
     this._buf = new Float32Array(512);
+  }
+
+  // Crea y activa el contexto de audio dentro del clic del usuario. Safari en iPhone y iPad solo permite
+  // activar el audio durante el gesto; después de descargar el modelo ya sería tarde.
+  prime() {
+    if (this.primed && this.primed.state !== 'closed') { this.primed.resume().catch(() => {}); return; }
+    try { this.primed = new AudioContext({ sampleRate: SR }); } catch (e) {
+      try { this.primed = new AudioContext(); } catch (e2) { this.primed = null; return; }
+    }
+    this.primed.resume().catch(() => {});
   }
 
   // Nivel actual (0..1) de cada fuente, para mostrar que se está escuchando.
@@ -85,7 +99,7 @@ export class AudioCapture {
     this.sysLabel = '';
     if ((source === 'system' || source === 'both') && sysDeviceId && sysDeviceId !== DISPLAY) {
       if (source === 'both' && sysDeviceId === micDeviceId) {
-        throw new Error('El micrófono y el audio de la computadora son el mismo dispositivo. Elige otro en Ajustes.');
+        throw new Error('El micrófono y el audio del sistema corresponden al mismo dispositivo. Seleccione otro en Ajustes.');
       }
       const s = await navigator.mediaDevices.getUserMedia({
         audio: { deviceId: { exact: sysDeviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
@@ -94,7 +108,7 @@ export class AudioCapture {
       streams.push({ kind: 'system', stream: s });
     } else if (source === 'system' || source === 'both') {
       if (!navigator.mediaDevices.getDisplayMedia) {
-        throw new Error('Este navegador no permite capturar el audio del sistema. Usa el micrófono.');
+        throw new Error('Este navegador no permite capturar el audio del sistema. Utilice el micrófono.');
       }
       const s = await navigator.mediaDevices.getDisplayMedia({
         video: true,
@@ -103,7 +117,7 @@ export class AudioCapture {
       });
       if (!s.getAudioTracks().length) {
         s.getTracks().forEach((t) => t.stop());
-        throw new Error('No se compartió audio. Al elegir la pantalla o la pestaña, activa "Compartir audio".');
+        throw new Error('No se compartió audio. Al seleccionar la pantalla o la pestaña, active «Compartir audio».');
       }
       streams.push({ kind: 'system', stream: s });
     }
@@ -121,7 +135,13 @@ export class AudioCapture {
   }
 
   async build(streams, rate) {
-    this.ctx = rate ? new AudioContext({ sampleRate: rate }) : new AudioContext();
+    const p = this.primed;
+    this.primed = null;
+    if (p && p.state !== 'closed' && (!rate || p.sampleRate === rate)) this.ctx = p;
+    else {
+      if (p && p.state !== 'closed') p.close();
+      this.ctx = rate ? new AudioContext({ sampleRate: rate }) : new AudioContext();
+    }
     const ratio = this.ctx.sampleRate / SR;
     const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
     await this.ctx.audioWorklet.addModule(url);
@@ -183,9 +203,11 @@ export class Segmenter {
     this.n = 0;
   }
 
-  set({ silenceMs = 600, maxSeconds = 8, sensitivity = 5 } = {}) {
+  set({ silenceMs = 700, minSeconds = 4, longPauseMs = 1400, maxSeconds = 15, sensitivity = 5 } = {}) {
     this.silenceFrames = Math.max(5, Math.round(silenceMs / 30));
-    this.maxFrames = Math.round((maxSeconds * SR) / FRAME);
+    this.longPauseFrames = Math.max(this.silenceFrames, Math.round(longPauseMs / 30));
+    this.minFrames = Math.round((minSeconds * SR) / FRAME);
+    this.maxFrames = Math.max(this.minFrames + 1, Math.round((maxSeconds * SR) / FRAME));
     // Sensibilidad 1..10: más alta = detecta voz más baja.
     this.ratio = 6 - sensitivity * 0.45; // 1..10 -> 5.55..1.5
     this.minAbs = 0.012 - sensitivity * 0.001; // 0.011..0.002
@@ -240,7 +262,9 @@ export class Segmenter {
         s.chunks.push(copy); s.rms.push(rms);
         s.length += FRAME;
         if (voiced) { s.silence = 0; s.voiced++; s.peak = Math.max(s.peak, rms); } else s.silence++;
-        if (s.silence >= this.silenceFrames) {
+        // Una pausa corta cierra la frase solo si ya dura lo mínimo; una pausa larga la cierra siempre.
+        const enough = s.chunks.length - s.silence >= this.minFrames;
+        if (s.silence >= this.longPauseFrames || (enough && s.silence >= this.silenceFrames)) {
           events.push({ type: 'end', seg: s, reason: 'pause' });
           this.seg = null;
         } else if (s.chunks.length >= this.maxFrames) {

@@ -10,7 +10,7 @@ const DEFAULTS = {
   vadPreset: 'conversation', sensitivity: 5, silenceMs: 600, maxSeconds: 8, floatCompact: false,
   fontSize: 28, lineHeight: 1.35, fontFamily: 'system-ui, "Segoe UI", Roboto, Arial, sans-serif', bold: false,
   textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, showLangTags: true, showTimes: false,
-  winWidth: 720, winHeight: 260,
+  winWidth: 720, winHeight: 260, winOpacity: 100,
 };
 const SKEY = 'ip.settings.v1';
 // Modos de corte de frases: sensibilidad (1-10), pausa en ms y duración máxima en s.
@@ -362,6 +362,7 @@ async function openFloating() {
   }
   const doc = win.document;
   doc.title = 'Subtítulos · Interpreter Pro';
+  doc.documentElement.lang = 'es';
   const link = doc.createElement('link');
   link.rel = 'stylesheet';
   link.href = new URL('../css/captions.css', import.meta.url).href;
@@ -383,8 +384,12 @@ async function openFloating() {
 }
 
 // El fondo de la ventana sigue al color elegido, y en modo compacto la barra solo aparece al pasar el ratón.
+// La opacidad de la ventana la aplica Windows: la página la anuncia en el título y el ayudante de AutoHotkey la usa.
 function applyFloatLook() {
+  const mark = settings.winOpacity < 100 ? ` · opacidad ${settings.winOpacity}%` : '';
+  document.title = 'Interpreter Pro' + mark;
   if (!floating) return;
+  floating.doc.title = 'Subtítulos · Interpreter Pro' + mark;
   floating.doc.body.style.background = settings.bgColor;
   floating.doc.body.classList.toggle('compact', !!settings.floatCompact);
 }
@@ -413,7 +418,32 @@ bindSettings();
 listMics();
 if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', listMics);
 $('start').addEventListener('click', () => (running ? stop() : start()));
-$('open-float').addEventListener('click', () => openFloating().catch((e) => setStatus(friendlyError(e), 'error')));
+// El botón principal abre la ventana flotante y empieza a escuchar.
+// Compartir el audio del sistema necesita su propio clic, así que en ese caso se empieza desde la ventana.
+$('open-float').addEventListener('click', async () => {
+  try {
+    await openFloating();
+    if (!floating || running) return;
+    if (settings.source === 'mic') start();
+    else setStatus('Pulsa Empezar en la ventana de subtítulos y elige qué compartir.');
+  } catch (e) { setStatus(friendlyError(e), 'error'); }
+});
+
+// Menús de Historial y Ajustes.
+function openDialog(id) {
+  const d = $(id);
+  if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  if (id === 'history-dlg') pageView.toBottom && pageView.toBottom();
+}
+$('open-settings').addEventListener('click', () => openDialog('settings-dlg'));
+$('open-history').addEventListener('click', () => openDialog('history-dlg'));
+for (const d of document.querySelectorAll('dialog')) {
+  d.addEventListener('click', (e) => {
+    const r = d.getBoundingClientRect();
+    const outside = e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+    if (outside || e.target.closest('[data-close]')) { if (d.close) d.close(); else d.removeAttribute('open'); }
+  });
+}
 $('dl-txt').addEventListener('click', () => download('subtitulos.txt', transcript.asText()));
 $('dl-srt').addEventListener('click', () => download('subtitulos.srt', transcript.asSrt()));
 $('clear').addEventListener('click', () => {
@@ -423,8 +453,10 @@ $('clear').addEventListener('click', () => {
   b.textContent = '¿Seguro? Pulsa otra vez';
   setTimeout(() => { b.dataset.confirm = 'false'; b.textContent = 'Borrar historial'; }, 4000);
 });
-transcript.subscribe(() => { $('count').textContent = `${transcript.lines.length} frases guardadas`; });
-$('count').textContent = `${transcript.lines.length} frases guardadas`;
+const showCount = () => { $('count').textContent = transcript.lines.length ? `· ${transcript.lines.length}` : ''; };
+transcript.subscribe(showCount);
+showCount();
+applyFloatLook();
 
 if (!('documentPictureInPicture' in window)) $('float-hint').hidden = false;
 // Con GPU disponible, el modelo turbo es el más preciso y va rápido.
@@ -435,7 +467,7 @@ if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
   for (const o of document.querySelectorAll('option[data-needs="display"]')) o.disabled = true;
   $('system-hint').hidden = false;
 }
-setStatus(`Listo. Pulsa Empezar.${transcript.lines.length ? ' Tu historial anterior sigue aquí.' : ''}`);
+setStatus('Listo. Pulsa Abrir subtítulos para empezar.');
 
 // Para pruebas automáticas.
 window.__ip = { transcript, settings, asr, segmenter, capture, onSamples, onResult, openFloating };

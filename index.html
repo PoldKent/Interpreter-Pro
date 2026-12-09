@@ -11,47 +11,93 @@
 </head>
 <body data-running="false" data-floating="false">
 
-<header class="top">
-  <div class="brand">
+<main class="cover">
+  <div class="cover-inner">
+    <div class="logo" aria-hidden="true"><span></span><span></span></div>
     <h1>Interpreter Pro</h1>
-    <p>Subtítulos en vivo en inglés y español, dentro de tu navegador.</p>
-  </div>
-  <div class="actions">
+    <p class="tagline">Subtítulos en vivo en inglés y español.<br>En tu navegador, gratis y sin conexión.</p>
+    <div class="cover-actions">
+      <button id="open-float" type="button" class="primary big">Abrir subtítulos</button>
+      <button id="start" type="button" class="ghost-light"><span class="when-off">Empezar sin ventana</span><span class="when-on">Detener</span></button>
+    </div>
     <div class="meters" aria-label="Fuentes de audio">
       <span class="meter" data-meter="mic" data-on="false"><span class="dot"></span>Micrófono<span class="bar"><i></i></span></span>
       <span class="meter" data-meter="system" data-on="false"><span class="dot"></span>Sistema<span class="bar"><i></i></span></span>
     </div>
-    <button id="start" class="primary" type="button"><span class="when-off">Empezar</span><span class="when-on">Detener</span></button>
-    <button id="open-float" type="button">Abrir subtítulos flotantes</button>
+    <p class="status-line"><span id="status" role="status">Cargando…</span></p>
+    <progress id="progress" max="1" value="0" hidden></progress>
+    <p id="note" class="note" hidden></p>
   </div>
-</header>
+  <nav class="cover-menu" aria-label="Menú">
+    <button id="open-history" type="button" class="link">Historial <span id="count" class="muted"></span></button>
+    <button id="open-settings" type="button" class="link">Ajustes</button>
+  </nav>
+  <p class="cover-foot muted"><span id="engine-info"></span> <span id="speed"></span></p>
+</main>
 
-<div class="statusbar">
-  <span id="status" role="status">Cargando…</span>
-  <progress id="progress" max="1" value="0" hidden></progress>
-  <span id="engine-info" class="muted"></span>
-  <span id="speed" class="muted"></span>
-</div>
-<p id="note" class="note" hidden></p>
+<dialog id="history-dlg" class="drawer wide" aria-label="Historial">
+  <div class="drawer-head">
+    <h2>Historial</h2>
+    <button type="button" class="close" data-close aria-label="Cerrar">✕</button>
+  </div>
+  <p class="muted small">Todo lo escuchado se guarda aquí. Selecciónalo y cópialo como cualquier texto (Ctrl+C).</p>
+  <div id="page-captions" class="page-captions"></div>
+  <div class="row">
+    <button id="dl-txt" type="button" class="ghost">Descargar .txt</button>
+    <button id="dl-srt" type="button" class="ghost">Descargar .srt</button>
+    <button id="clear" type="button" class="ghost danger" data-confirm="false">Borrar historial</button>
+  </div>
+</dialog>
 
-<main class="layout">
-  <section class="panel transcript-panel" aria-label="Subtítulos">
-    <div class="panel-head">
-      <h2>Subtítulos</h2>
-      <span id="count" class="muted"></span>
-    </div>
-    <p class="muted small">Selecciona el texto con el ratón o el dedo y cópialo como cualquier texto (Ctrl+C). Mientras haya algo seleccionado, el texto nuevo no mueve la vista.</p>
-    <div id="page-captions" class="page-captions"></div>
-    <div class="row">
-      <button id="dl-txt" type="button" class="ghost">Descargar .txt</button>
-      <button id="dl-srt" type="button" class="ghost">Descargar .srt</button>
-      <button id="clear" type="button" class="ghost danger" data-confirm="false">Borrar historial</button>
-    </div>
-  </section>
-
-  <aside class="settings">
+<dialog id="settings-dlg" class="drawer" aria-label="Ajustes">
+  <div class="drawer-head">
+    <h2>Ajustes</h2>
+    <button type="button" class="close" data-close aria-label="Cerrar">✕</button>
+  </div>
+  <div class="settings">
     <section class="panel">
-      <h2>Escuchar</h2>
+      <h3>Ventana flotante</h3>
+      <p id="float-hint" class="muted small" hidden>Tu navegador no permite ventanas siempre visibles (llegaron en Chrome y Edge 116). Se abrirá una ventana normal.</p>
+      <div class="grid2">
+        <label>Ancho (px) <input type="number" min="240" max="2400" step="10" data-setting="winWidth"></label>
+        <label>Alto (px) <input type="number" min="120" max="1600" step="10" data-setting="winHeight"></label>
+      </div>
+      <label>Tamaño de letra <output data-out="fontSize"></output>
+        <input type="range" min="12" max="72" step="1" data-setting="fontSize">
+      </label>
+      <label>Interlineado <output data-out="lineHeight"></output>
+        <input type="range" min="1" max="2" step="0.05" data-setting="lineHeight">
+      </label>
+      <label>Letra
+        <select data-setting="fontFamily">
+          <option value='system-ui, "Segoe UI", Roboto, Arial, sans-serif'>Sistema</option>
+          <option value='Verdana, Tahoma, sans-serif'>Verdana (muy legible)</option>
+          <option value='Georgia, "Times New Roman", serif'>Georgia</option>
+          <option value='Consolas, "Courier New", monospace'>Monoespaciada</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" data-setting="bold"> Letra en negrita</label>
+      <div class="grid2">
+        <label>Color de texto <input type="color" data-setting="textColor"></label>
+        <label>Color de fondo <input type="color" data-setting="bgColor"></label>
+      </div>
+      <label>Opacidad del fondo de los subtítulos (%) <output data-out="bgOpacity"></output>
+        <input type="range" min="0" max="100" step="1" data-setting="bgOpacity">
+      </label>
+      <label class="check"><input type="checkbox" data-setting="floatCompact"> Modo compacto: ocultar la barra de arriba (aparece al pasar el ratón)</label>
+      <label>Opacidad de la ventana (%) <output data-out="winOpacity"></output>
+        <input type="range" min="20" max="100" step="5" data-setting="winOpacity">
+      </label>
+      <details class="tip" id="opacity-tip">
+        <summary>Para ver lo que hay detrás, activa el ayudante de Windows (una vez)</summary>
+        <p>El navegador no deja que una página haga transparente su ventana; eso lo hace Windows. Instala gratis <a href="https://www.autohotkey.com/" target="_blank" rel="noopener">AutoHotkey v2</a> y abre nuestro <a href="tools/transparencia.ahk" download>ayudante de transparencia</a>. Con el ayudante abierto, este control cambia la opacidad de la ventana de subtítulos al momento. Funciona en Windows 7, 10 y 11, y el texto se sigue pudiendo seleccionar.</p>
+      </details>
+      <label class="check"><input type="checkbox" data-setting="showLangTags"> Mostrar EN / ES junto a cada frase</label>
+      <label class="check"><input type="checkbox" data-setting="showTimes"> Mostrar la hora de cada frase</label>
+      <p class="muted small">Las etiquetas y la hora no se copian al seleccionar el texto.</p>
+    </section>
+    <section class="panel">
+      <h3>Escuchar</h3>
       <label>Fuente de audio
         <select data-setting="source">
           <option value="mic">Micrófono</option>
@@ -82,7 +128,7 @@
     </section>
 
     <section class="panel">
-      <h2>Motor</h2>
+      <h3>Motor</h3>
       <label>Motor de reconocimiento
         <select data-setting="engine">
           <option value="moonshine">Moonshine · rápido, el texto sale mientras hablan (recomendado)</option>
@@ -144,46 +190,8 @@
       </details>
     </section>
 
-    <section class="panel">
-      <h2>Ventana flotante</h2>
-      <p id="float-hint" class="muted small" hidden>Tu navegador no permite ventanas siempre visibles (llegaron en Chrome y Edge 116). Se abrirá una ventana normal.</p>
-      <div class="grid2">
-        <label>Ancho (px) <input type="number" min="240" max="2400" step="10" data-setting="winWidth"></label>
-        <label>Alto (px) <input type="number" min="120" max="1600" step="10" data-setting="winHeight"></label>
-      </div>
-      <label>Tamaño de letra <output data-out="fontSize"></output>
-        <input type="range" min="12" max="72" step="1" data-setting="fontSize">
-      </label>
-      <label>Interlineado <output data-out="lineHeight"></output>
-        <input type="range" min="1" max="2" step="0.05" data-setting="lineHeight">
-      </label>
-      <label>Letra
-        <select data-setting="fontFamily">
-          <option value='system-ui, "Segoe UI", Roboto, Arial, sans-serif'>Sistema</option>
-          <option value='Verdana, Tahoma, sans-serif'>Verdana (muy legible)</option>
-          <option value='Georgia, "Times New Roman", serif'>Georgia</option>
-          <option value='Consolas, "Courier New", monospace'>Monoespaciada</option>
-        </select>
-      </label>
-      <label class="check"><input type="checkbox" data-setting="bold"> Letra en negrita</label>
-      <div class="grid2">
-        <label>Color de texto <input type="color" data-setting="textColor"></label>
-        <label>Color de fondo <input type="color" data-setting="bgColor"></label>
-      </div>
-      <label>Opacidad del fondo de los subtítulos (%) <output data-out="bgOpacity"></output>
-        <input type="range" min="0" max="100" step="1" data-setting="bgOpacity">
-      </label>
-      <label class="check"><input type="checkbox" data-setting="floatCompact"> Modo compacto: ocultar la barra de arriba (aparece al pasar el ratón)</label>
-      <details class="tip">
-        <summary>Transparencia real de la ventana (ver lo que hay detrás)</summary>
-        <p>Un navegador no puede hacer transparente su propia ventana: lo decide el sistema. En Windows 7, 10 y 11 se logra gratis con <strong>AutoHotkey v2</strong> y nuestro script <a href="tools/transparencia.ahk" download>transparencia.ahk</a>. Ábrelo, haz clic en la ventana de subtítulos y pulsa <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↓</kbd> para hacerla más transparente, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↑</kbd> para menos y <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>0</kbd> para volverla opaca. El texto se sigue pudiendo seleccionar.</p>
-      </details>
-      <label class="check"><input type="checkbox" data-setting="showLangTags"> Mostrar EN / ES junto a cada frase</label>
-      <label class="check"><input type="checkbox" data-setting="showTimes"> Mostrar la hora de cada frase</label>
-      <p class="muted small">Las etiquetas y la hora no se copian al seleccionar el texto.</p>
-    </section>
-  </aside>
-</main>
+  </div>
+</dialog>
 
 <template id="float-template">
   <div class="float-wrap">

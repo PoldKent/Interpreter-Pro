@@ -38,6 +38,17 @@ Grabación de una llamada de atención al cliente en inglés (audio telefónico,
 - Memoria: la pestaña ocupa unos 2,2 GB con el modelo cargado (ONNX Runtime necesita unas dos veces el tamaño del modelo).
 - Con el audio sintético de `sentences.json`: llamada 1,4 %, mezcla de idiomas 1,2 %, voces de fondo a 3 dB 68 %.
 
+Tres llamadas más (referencia: transcripciones de Vibe; sin contar muletillas ni palabras repetidas). Parakeet con penalización de 0,5 al símbolo «blank»:
+
+| Llamada | Parakeet (sin penalización) | Parakeet 0,5 | Moonshine base |
+| --- | --- | --- | --- |
+| Español, 13 min | 19,4 % | 18,4 % | 20,3 % |
+| Inglés, 3 min | 20,9 % | 16,6 % | 19,9 % |
+| Inglés con acento, 5 min | 32,3 % | 32,3 % | 35,9 % |
+| Primera llamada (70 s) | 10,1 % | 10,7 % | 17,4 % |
+
+La mayoría de los errores restantes son turnos cortos omitidos cuando hablan dos personas casi a la vez, nombres propios y palabras de una persona con acento. Whisper large-v3-turbo, que es la referencia, no se puede medir en este banco (requiere GPU).
+
 Reproducir: copie los archivos de [sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8) en `models/parakeet/`, corte las frases con `WAV=llamada.wav DUMP=data/seg-llamada node real.mjs conversation x`, transcriba con `PHRASE=1 THREADS=4 node pk.mjs data/seg-llamada resultado.json` (añada `WASM=1` para WebAssembly) y puntúe con `python3 score-real.py referencia.txt resultado.json`.
 
 ## Prueba de extremo a extremo con los ajustes predeterminados

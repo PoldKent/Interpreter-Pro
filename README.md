@@ -6,7 +6,7 @@
 
 Sin costo, sin anuncios y sin registro. El reconocimiento de voz se realiza en su propio equipo.
 
-**Versión candidata v1.0.0-rc.2** · [Cambios](CHANGELOG.md)
+**Versión candidata v1.0.0-rc.3** · [Cambios](CHANGELOG.md)
 
 [**▶ Abrir Interpreter Pro**](https://poldkent.github.io/Interpreter-Pro/) · [**♥ Apoyar el proyecto**](SUPPORT.md) · [Reportar un problema](https://github.com/PoldKent/Interpreter-Pro/issues)
 
@@ -91,6 +91,16 @@ En Chrome para Android y Safari para iPhone y iPad, los subtítulos se muestran 
 
 Parte de la diferencia con Live Captions son muletillas y repeticiones que Vibe omite y Parakeet escribe («I I», «uh»), y frases en las que la propia referencia probablemente se equivoca.
 
+**Otras tres llamadas reales** (referencia: Vibe; sin contar muletillas ni palabras repetidas):
+
+| Llamada | Parakeet v3 | Moonshine base |
+| --- | --- | --- |
+| En español, 13 min | 18,4 % | 20,3 % |
+| En inglés, 3 min (incluye la anterior) | 16,6 % | 19,9 % |
+| En inglés con acento y voces superpuestas, 5 min | 32,3 % | 35,9 % |
+
+Con audio telefónico real, los modelos que funcionan en la CPU quedan lejos de Whisper large-v3-turbo (el modelo de Vibe). Por eso, en un ordenador con tarjeta gráfica la frase final se transcribe con ese mismo modelo (ver Motores).
+
 **Audio sintético** (frases de atención telefónica en inglés y español):
 
 | Condición | Parakeet v3 | Moonshine base |
@@ -142,7 +152,8 @@ A continuación, abra http://localhost:8000. GitHub Pages publica la rama `main`
 
 La configuración está calibrada y no se elige en la interfaz:
 
-- **Ordenador:** [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) de NVIDIA (CC-BY-4.0), exportación int8 de [sherpa-onnx](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8), ejecutado con ONNX Runtime Web 1.22 en WebAssembly. El preprocesado (espectrograma mel de 128 bandas) y la decodificación voraz TDT están en `js/parakeet.js`. El modelo se guarda en la caché del navegador tras la primera descarga.
+- **Perfil por equipo:** en un ordenador con tarjeta gráfica real (WebGPU) y más de 4 GB de memoria, la aplicación usa *Rápido y preciso*: Parakeet escribe el texto provisional y [Whisper large-v3-turbo](https://huggingface.co/onnx-community/whisper-large-v3-turbo) en fp16 en la GPU transcribe cada frase final. Si la GPU no está disponible, usa Parakeet solo. En los demás equipos (por ejemplo, el Zenbook), Parakeet en la CPU.
+- **Ordenador sin tarjeta gráfica:** [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) de NVIDIA (CC-BY-4.0), exportación int8 de [sherpa-onnx](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8), ejecutado con ONNX Runtime Web 1.22 en WebAssembly. El preprocesado (espectrograma mel de 128 bandas) y la decodificación voraz TDT están en `js/parakeet.js`. El modelo se guarda en la caché del navegador tras la primera descarga.
 - **Varios núcleos:** `coi-sw.js` es un service worker que añade las cabeceras COOP/COEP (GitHub Pages no permite configurarlas). Con el aislamiento de origen, ONNX Runtime usa hasta 8 hilos (todos los núcleos menos uno).
 - **Frases con los dos idiomas:** si una frase tiene poco texto para su duración, se corta en la pausa interna más larga y cada parte se transcribe por separado (`js/score.js`). Si las partes están en idiomas distintos, cada una va en su propia línea. El idioma de cada línea se deduce del texto.
 - **Texto provisional:** se recalcula cada segundo de audio nuevo solo si el equipo procesa la frase en menos del 30 % de su duración; en equipos lentos la CPU se reserva para el texto final.

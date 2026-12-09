@@ -1,0 +1,59 @@
+/* Subtítulos: compartido por la página y la ventana flotante. */
+.cap {
+  --cap-size: 28px; --cap-line: 1.35; --cap-font: system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  --cap-fg: #fff; --cap-bg: rgba(16, 20, 24, .88); --cap-weight: 400;
+  position: relative; display: flex; flex-direction: column; min-height: 0;
+  background: var(--cap-bg); color: var(--cap-fg); border-radius: 10px;
+}
+.cap-scroll {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px 16px 16px;
+  font: var(--cap-weight) var(--cap-size)/var(--cap-line) var(--cap-font);
+  user-select: text; -webkit-user-select: text; cursor: text;
+  scrollbar-width: thin; overscroll-behavior: contain;
+}
+.cap-lines { display: block; }
+.cap-line { margin: 0 0 .25em; overflow-wrap: anywhere; }
+.cap-meta {
+  user-select: none; -webkit-user-select: none; display: inline-flex; gap: .35em; margin-right: .45em;
+  vertical-align: .18em; font: 600 max(11px, calc(var(--cap-size) * .42))/1 system-ui, sans-serif; opacity: .75;
+}
+.cap-tag { padding: .22em .4em; border-radius: 4px; background: rgba(255, 255, 255, .16); letter-spacing: .02em; }
+.cap-line[data-lang="en"] .cap-tag { background: rgba(80, 160, 255, .32); }
+.cap-line[data-lang="es"] .cap-tag { background: rgba(255, 170, 60, .34); }
+.cap-hide-tags .cap-tag, .cap-hide-time .cap-time { display: none; }
+.cap-hide-tags.cap-hide-time .cap-meta { display: none; }
+.cap-time { padding: .22em 0; }
+.cap-live { min-height: 1em; opacity: .62; font-style: italic; overflow-wrap: anywhere; }
+.cap-live:empty::before { content: "\200b"; }
+.cap-jump {
+  position: absolute; right: 12px; bottom: 10px; border: 0; border-radius: 999px; padding: 6px 12px;
+  font: 600 13px/1 system-ui, sans-serif; background: #2f7cf6; color: #fff; cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .35); user-select: none;
+}
+.cap ::selection { background: #2f7cf6; color: #fff; }
+
+/* Indicadores de escucha (página y ventana flotante). */
+.meter {
+  --lvl: 0; display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 999px;
+  font: 600 12px/1 system-ui, sans-serif; background: rgba(127, 127, 127, .14); color: inherit; opacity: .55;
+  user-select: none; -webkit-user-select: none; white-space: nowrap;
+}
+.meter .dot { width: 8px; height: 8px; border-radius: 50%; background: #8a9099; }
+.meter .bar { width: 34px; height: 6px; border-radius: 3px; background: rgba(127, 127, 127, .3); overflow: hidden; }
+.meter .bar i { display: block; height: 100%; width: calc(var(--lvl) * 100%); background: #2ecc71; transition: width .08s linear; }
+.meter[data-on="true"] { opacity: 1; }
+.meter[data-on="true"] .dot { background: #2ecc71; animation: ip-pulse 1.4s ease-in-out infinite; }
+@keyframes ip-pulse { 50% { box-shadow: 0 0 0 4px rgba(46, 204, 113, .25); } }
+@media (prefers-reduced-motion: reduce) { .meter[data-on="true"] .dot { animation: none; } .meter .bar i { transition: none; } }
+
+/* Ventana flotante. */
+.float-body { margin: 0; height: 100vh; background: #0b0e11; color: #e9edf1; font-family: system-ui, "Segoe UI", sans-serif; }
+.float-wrap { display: flex; flex-direction: column; height: 100vh; }
+.float-bar {
+  display: flex; align-items: center; gap: 6px; padding: 6px 8px; flex: none; flex-wrap: wrap;
+  background: #151a20; border-bottom: 1px solid #222a33; user-select: none; -webkit-user-select: none;
+}
+.float-bar .meter { background: rgba(255, 255, 255, .08); }
+.float-status { flex: 1 1 auto; min-width: 0; font-size: 12px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.float-btn { border: 0; border-radius: 6px; padding: 6px 10px; font: 600 12px/1 system-ui, sans-serif; background: #2f7cf6; color: #fff; cursor: pointer; }
+.float-captions { flex: 1 1 auto; min-height: 0; border-radius: 0; }

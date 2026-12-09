@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interpreter Pro · Subtítulos en vivo</title>
+<meta name="description" content="Subtítulos en vivo en inglés y español con Whisper, dentro del navegador y sin conexión. Ventana flotante con texto que se puede seleccionar y copiar.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 rx=%273%27 fill=%27%232f7cf6%27/%3E%3Crect x=%273%27 y=%279%27 width=%2710%27 height=%272%27 fill=%27white%27/%3E%3Crect x=%273%27 y=%275%27 width=%277%27 height=%272%27 fill=%27white%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/captions.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body data-running="false" data-floating="false">
+
+<header class="top">
+  <div class="brand">
+    <h1>Interpreter Pro</h1>
+    <p>Subtítulos en vivo en inglés y español, dentro de tu navegador.</p>
+  </div>
+  <div class="actions">
+    <div class="meters" aria-label="Fuentes de audio">
+      <span class="meter" data-meter="mic" data-on="false"><span class="dot"></span>Micrófono<span class="bar"><i></i></span></span>
+      <span class="meter" data-meter="system" data-on="false"><span class="dot"></span>Sistema<span class="bar"><i></i></span></span>
+    </div>
+    <button id="start" class="primary" type="button"><span class="when-off">Empezar</span><span class="when-on">Detener</span></button>
+    <button id="open-float" type="button">Abrir subtítulos flotantes</button>
+  </div>
+</header>
+
+<div class="statusbar">
+  <span id="status" role="status">Cargando…</span>
+  <progress id="progress" max="1" value="0" hidden></progress>
+  <span id="engine-info" class="muted"></span>
+  <span id="speed" class="muted"></span>
+</div>
+<p id="note" class="note" hidden></p>
+
+<main class="layout">
+  <section class="panel transcript-panel" aria-label="Subtítulos">
+    <div class="panel-head">
+      <h2>Subtítulos</h2>
+      <span id="count" class="muted"></span>
+    </div>
+    <p class="muted small">Selecciona el texto con el ratón o el dedo y cópialo como cualquier texto (Ctrl+C). Mientras haya algo seleccionado, el texto nuevo no mueve la vista.</p>
+    <div id="page-captions" class="page-captions"></div>
+    <div class="row">
+      <button id="dl-txt" type="button" class="ghost">Descargar .txt</button>
+      <button id="dl-srt" type="button" class="ghost">Descargar .srt</button>
+      <button id="clear" type="button" class="ghost danger" data-confirm="false">Borrar historial</button>
+    </div>
+  </section>
+
+  <aside class="settings">
+    <section class="panel">
+      <h2>Escuchar</h2>
+      <label>Fuente de audio
+        <select data-setting="source">
+          <option value="mic">Micrófono</option>
+          <option value="system" data-needs="display">Audio del sistema o de una pestaña</option>
+          <option value="both" data-needs="display">Micrófono y sistema a la vez</option>
+        </select>
+      </label>
+      <p id="system-hint" class="muted small" hidden>Este navegador no permite capturar el audio del sistema (por ejemplo en Android). Solo funciona el micrófono.</p>
+      <p class="muted small">Para el audio del sistema, el navegador te pedirá compartir la pantalla o una pestaña: marca "Compartir audio".</p>
+      <label>Entrada de micrófono
+        <select id="mic-device" data-setting="micDeviceId"><option value="">Micrófono predeterminado</option></select>
+      </label>
+      <label>Idioma
+        <select data-setting="lang">
+          <option value="auto">Inglés y español (detecta cada frase)</option>
+          <option value="en">Solo inglés</option>
+          <option value="es">Solo español</option>
+        </select>
+      </label>
+      <details class="tip">
+        <summary>Recomendado: quitar el ruido antes de transcribir</summary>
+        <p>Usa <strong>NoiseClear v0.2.1</strong> (esa versión, no la última) junto con <strong>VB-Cable</strong>. NoiseClear limpia el micrófono y envía el audio limpio a VB-Cable. Luego elige "CABLE Output (VB-Audio Virtual Cable)" en <em>Entrada de micrófono</em>. La cancelación de ruido integrada llegará más adelante.</p>
+      </details>
+    </section>
+
+    <section class="panel">
+      <h2>Motor</h2>
+      <label>Modelo
+        <select data-setting="model">
+          <option value="tiny">Whisper tiny · el más rápido, ~40 MB</option>
+          <option value="base">Whisper base · equilibrado, ~80 MB</option>
+          <option value="small">Whisper small · más preciso, ~250 MB</option>
+          <option value="turbo">Whisper large-v3-turbo · el más preciso, ~1 GB, necesita GPU</option>
+        </select>
+      </label>
+      <label>Procesador
+        <select data-setting="device">
+          <option value="auto">Automático (GPU si está disponible)</option>
+          <option value="webgpu">GPU (WebGPU)</option>
+          <option value="wasm">CPU (WebAssembly)</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" data-setting="live"> Mostrar texto provisional mientras hablan</label>
+      <p class="muted small">En equipos lentos, desactívalo: la frase aparece al terminar de hablar y el motor va más holgado.</p>
+      <label>Sensibilidad a la voz <output data-out="sensitivity"></output>
+        <input type="range" min="1" max="10" step="1" data-setting="sensitivity">
+      </label>
+      <label>Pausa para cerrar una frase (ms) <output data-out="silenceMs"></output>
+        <input type="range" min="300" max="1500" step="50" data-setting="silenceMs">
+      </label>
+      <label>Duración máxima de una frase (s) <output data-out="maxSeconds"></output>
+        <input type="range" min="4" max="25" step="1" data-setting="maxSeconds">
+      </label>
+    </section>
+
+    <section class="panel">
+      <h2>Ventana flotante</h2>
+      <p id="float-hint" class="muted small" hidden>Tu navegador no permite ventanas siempre visibles (llegaron en Chrome y Edge 116). Se abrirá una ventana normal.</p>
+      <div class="grid2">
+        <label>Ancho (px) <input type="number" min="240" max="2400" step="10" data-setting="winWidth"></label>
+        <label>Alto (px) <input type="number" min="120" max="1600" step="10" data-setting="winHeight"></label>
+      </div>
+      <label>Tamaño de letra <output data-out="fontSize"></output>
+        <input type="range" min="12" max="72" step="1" data-setting="fontSize">
+      </label>
+      <label>Interlineado <output data-out="lineHeight"></output>
+        <input type="range" min="1" max="2" step="0.05" data-setting="lineHeight">
+      </label>
+      <label>Letra
+        <select data-setting="fontFamily">
+          <option value='system-ui, "Segoe UI", Roboto, Arial, sans-serif'>Sistema</option>
+          <option value='Verdana, Tahoma, sans-serif'>Verdana (muy legible)</option>
+          <option value='Georgia, "Times New Roman", serif'>Georgia</option>
+          <option value='Consolas, "Courier New", monospace'>Monoespaciada</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" data-setting="bold"> Letra en negrita</label>
+      <div class="grid2">
+        <label>Color de texto <input type="color" data-setting="textColor"></label>
+        <label>Color de fondo <input type="color" data-setting="bgColor"></label>
+      </div>
+      <label>Opacidad del fondo (%) <output data-out="bgOpacity"></output>
+        <input type="range" min="0" max="100" step="1" data-setting="bgOpacity">
+      </label>
+      <label class="check"><input type="checkbox" data-setting="showLangTags"> Mostrar EN / ES junto a cada frase</label>
+      <label class="check"><input type="checkbox" data-setting="showTimes"> Mostrar la hora de cada frase</label>
+      <p class="muted small">Las etiquetas y la hora no se copian al seleccionar el texto.</p>
+    </section>
+  </aside>
+</main>
+
+<template id="float-template">
+  <div class="float-wrap">
+    <div class="float-bar">
+      <span class="meter" data-meter="mic" data-on="false"><span class="dot"></span>Mic<span class="bar"><i></i></span></span>
+      <span class="meter" data-meter="system" data-on="false"><span class="dot"></span>Sistema<span class="bar"><i></i></span></span>
+      <span id="float-status" class="float-status"></span>
+      <button id="float-toggle" type="button" class="float-btn">Empezar</button>
+    </div>
+    <div id="float-captions" class="float-captions"></div>
+  </div>
+</template>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

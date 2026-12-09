@@ -1,0 +1,336 @@
+import { AudioCapture, Segmenter } from './audio.js';
+import { Transcript } from './transcript.js';
+import { CaptionsView } from './captions-view.js';
+
+const $ = (id) => document.getElementById(id);
+
+// ---------- Ajustes ----------
+const DEFAULTS = {
+  source: 'mic', micDeviceId: '', lang: 'auto', model: 'base', device: 'auto', live: true,
+  sensitivity: 5, silenceMs: 700, maxSeconds: 12,
+  fontSize: 28, lineHeight: 1.35, fontFamily: 'system-ui, "Segoe UI", Roboto, Arial, sans-serif', bold: false,
+  textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, showLangTags: true, showTimes: false,
+  winWidth: 720, winHeight: 260,
+};
+const SKEY = 'ip.settings.v1';
+let settings = { ...DEFAULTS };
+try { settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SKEY) || '{}') }; } catch (e) { /* sin almacenamiento */ }
+const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) { /* */ } };
+
+const transcript = new Transcript();
+const views = new Set();
+const pageView = new CaptionsView($('page-captions'), transcript, settings);
+views.add(pageView);
+
+function bindSettings() {
+  for (const el of document.querySelectorAll('[data-setting]')) {
+    const key = el.dataset.setting;
+    const v = settings[key];
+    if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
+    const out = document.querySelector(`[data-out="${key}"]`);
+    if (out) out.textContent = v;
+    el.addEventListener('input', () => {
+      let val = el.type === 'checkbox' ? el.checked : el.value;
+      if (el.type === 'range' || el.type === 'number') val = Number(val);
+      settings[key] = val;
+      if (out) out.textContent = val;
+      saveSettings();
+      onSettingChanged(key);
+    });
+  }
+}
+
+function onSettingChanged(key) {
+  views.forEach((v) => v.applySettings(settings));
+  if (['sensitivity', 'silenceMs', 'maxSeconds'].includes(key)) segmenter.set(settings);
+  if (key === 'model' || key === 'device') asr.markStale();
+  if ((key === 'winWidth' || key === 'winHeight') && floating && floating.win.resizeTo) {
+    try { floating.win.resizeTo(settings.winWidth, settings.winHeight); } catch (e) { /* algunos navegadores no lo permiten */ }
+  }
+  if (key === 'source' && running) setStatus('La fuente nueva se usará al volver a empezar.');
+}
+
+// ---------- Estado y medidores ----------
+function setStatus(msg, kind = '') {
+  const s = $('status');
+  s.textContent = msg;
+  s.dataset.kind = kind;
+  if (floating) floating.status.textContent = msg;
+}
+
+function renderMeters(levels, active) {
+  const targets = [document];
+  if (floating) targets.push(floating.doc);
+  for (const d of targets) {
+    for (const kind of ['mic', 'system']) {
+      const box = d.querySelector(`[data-meter="${kind}"]`);
+      if (!box) continue;
+      const on = active && kind in levels;
+      box.dataset.on = on ? 'true' : 'false';
+      box.style.setProperty('--lvl', on ? levels[kind].toFixed(3) : '0');
+      box.title = on ? (kind === 'mic' ? 'Escuchando el micrófono' : 'Escuchando el audio del sistema') : 'Sin escuchar';
+    }
+  }
+}
+
+// ---------- Motor de reconocimiento ----------
+const asr = {
+  worker: null, ready: false, loading: null, loadedKey: '', busy: false, queue: [], files: {},
+  markStale() { if (this.loadedKey && this.loadedKey !== settings.model + '|' + settings.device) setStatus('El modelo nuevo se cargará al empezar.'); },
+  load() {
+    const key = settings.model + '|' + settings.device;
+    if (this.ready && this.loadedKey === key) return Promise.resolve();
+    if (this.loading && this.loadingKey === key) return this.loading;
+    if (this.worker) this.worker.terminate();
+    this.ready = false; this.busy = false; this.queue = []; this.files = {};
+    this.worker = new Worker(new URL('./asr-worker.js', import.meta.url), { type: 'module' });
+    this.loadingKey = key;
+    this.loading = new Promise((resolve, reject) => {
+      this.worker.onmessage = (e) => {
+        const m = e.data;
+        if (m.type === 'progress') {
+          if (m.file) this.files[m.file] = { loaded: m.loaded, total: m.total };
+          const all = Object.values(this.files);
+          const loaded = all.reduce((a, f) => a + f.loaded, 0);
+          const total = all.reduce((a, f) => a + f.total, 0);
+          setStatus(`Descargando el modelo: ${mb(loaded)} de ${mb(total)}. Solo la primera vez.`, 'busy');
+          $('progress').hidden = false;
+          $('progress').value = total ? loaded / total : 0;
+        } else if (m.type === 'status') {
+          setStatus(m.message, 'busy');
+        } else if (m.type === 'warn') {
+          showNote(m.message);
+        } else if (m.type === 'ready') {
+          this.ready = true; this.loadedKey = key; this.loading = null;
+          $('progress').hidden = true;
+          $('engine-info').textContent = `Modelo ${labelOf(m.model)} en ${m.device === 'webgpu' ? 'GPU (WebGPU)' : 'CPU (WebAssembly)'}`;
+          resolve();
+        } else if (m.type === 'result' || m.type === 'error') {
+          this.busy = false;
+          if (m.type === 'error') { console.error(m.message); showNote('Error al transcribir: ' + m.message); }
+          else onResult(m);
+          this.pump();
+        }
+      };
+      this.worker.onerror = (e) => { this.loading = null; reject(new Error(e.message || 'No se pudo iniciar el motor.')); };
+    });
+    this.worker.postMessage({ type: 'load', modelKey: settings.model, devicePref: settings.device });
+    return this.loading;
+  },
+  // Las frases cerradas tienen prioridad; la línea en vivo solo se calcula si no hay nada pendiente.
+  submitFinal(seg, audio) {
+    this.queue = this.queue.filter((j) => !(j.kind === 'live' && j.segment === seg.id));
+    this.queue.push({ kind: 'final', segment: seg.id, audio, peak: seg.peak, voiced: seg.voiced });
+    this.pump();
+  },
+  submitLive(seg, audio) {
+    if (this.busy || this.queue.length) return false;
+    this.queue.push({ kind: 'live', segment: seg.id, audio });
+    this.pump();
+    return true;
+  },
+  pump() {
+    if (!this.ready || this.busy || !this.queue.length) return;
+    const job = this.queue.shift();
+    this.busy = true;
+    this.current = job;
+    const audio = job.audio;
+    this.worker.postMessage({ type: 'transcribe', kind: job.kind, segment: job.segment, audio, lang: settings.lang }, [audio.buffer]);
+  },
+};
+
+const HALLUCINATIONS = [
+  'gracias por ver el video', 'gracias por ver', 'subtitulos realizados por la comunidad de amaraorg',
+  'subtitulado por la comunidad de amaraorg', 'suscribete', 'thanks for watching', 'thank you for watching',
+  'please subscribe', 'you', 'musica', 'music', 'aplausos', 'applause',
+];
+const norm = (t) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+
+function clean(text) {
+  // Quita anotaciones tipo [Música] o (risas) y frases que Whisper inventa en silencio.
+  const t = text.replace(/\[[^\]]*\]|\([^)]*\)|♪+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t || HALLUCINATIONS.includes(norm(t))) return '';
+  return t;
+}
+
+let liveSeg = 0;
+function onResult(m) {
+  const text = clean(m.text);
+  if (m.kind === 'final') {
+    // Solo se borra la línea en vivo si era de esta misma frase (puede haber empezado otra).
+    const sameSeg = !segmenter.seg || liveSeg === m.segment;
+    if (text) transcript.add(text, m.lang, sameSeg);
+    else if (sameSeg) transcript.setLive('', '');
+    const rtf = m.seconds ? m.ms / 1000 / m.seconds : 0;
+    $('speed').textContent = `Última frase: ${m.seconds.toFixed(1)} s de audio en ${(m.ms / 1000).toFixed(1)} s${rtf > 1 ? ' (más lento que el habla; prueba un modelo más pequeño)' : ''}`;
+  } else if (m.kind === 'live' && segmenter.seg && segmenter.seg.id === m.segment) {
+    liveSeg = m.segment;
+    transcript.setLive(text, m.lang);
+  }
+}
+
+// ---------- Captura ----------
+const capture = new AudioCapture(onSamples);
+const segmenter = new Segmenter(settings);
+let running = false;
+let lastLiveLen = 0;
+
+function onSamples(samples) {
+  renderMeters(capture.levels(), running);
+  for (const ev of segmenter.push(samples)) {
+    if (ev.type === 'start') lastLiveLen = 0;
+    if (ev.type === 'end') asr.submitFinal(ev.seg, Segmenter.audioOf(ev.seg));
+    if (ev.type === 'grow' && settings.live) {
+      // Recalcula la línea en vivo cada ~0,6 s de audio nuevo, si el motor está libre.
+      if (ev.seg.length - lastLiveLen >= 9600 && ev.seg.voiced > 6) {
+        if (asr.submitLive(ev.seg, Segmenter.audioOf(ev.seg, false))) lastLiveLen = ev.seg.length;
+      }
+    }
+  }
+}
+
+async function start() {
+  $('start').disabled = true;
+  try {
+    setStatus('Cargando el modelo…', 'busy');
+    await asr.load();
+    setStatus('Pidiendo permiso para escuchar…', 'busy');
+    capture.onEnded = () => { if (running) { stop(); setStatus('Se dejó de compartir el audio.'); } };
+    await capture.start(settings.source, settings.micDeviceId);
+    listMics();
+    running = true;
+    document.body.dataset.running = 'true';
+    syncToggle();
+    setStatus(listeningText(), 'on');
+  } catch (err) {
+    capture.stop();
+    setStatus(friendlyError(err), 'error');
+  } finally {
+    $('start').disabled = false;
+  }
+}
+
+function stop() {
+  const seg = segmenter.flush();
+  if (seg && seg.voiced > 6) asr.submitFinal(seg, Segmenter.audioOf(seg));
+  capture.stop();
+  running = false;
+  document.body.dataset.running = 'false';
+  syncToggle();
+  renderMeters({}, false);
+  setStatus('Detenido. El historial se conserva.');
+}
+
+function syncToggle() {
+  if (floating) floating.doc.getElementById('float-toggle').textContent = running ? 'Detener' : 'Empezar';
+}
+
+function listeningText() {
+  return { mic: 'Escuchando el micrófono', system: 'Escuchando el audio del sistema', both: 'Escuchando el micrófono y el sistema' }[settings.source];
+}
+
+function friendlyError(err) {
+  const n = err && err.name;
+  if (n === 'NotAllowedError') return 'No se dio permiso para escuchar. Vuelve a pulsar Empezar y acepta el permiso.';
+  if (n === 'NotFoundError') return 'No se encontró ningún micrófono.';
+  return (err && err.message) || String(err);
+}
+
+// Lista de entradas de audio. Sirve para elegir, por ejemplo, la salida de VB-Cable con el audio ya limpio de ruido.
+async function listMics() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+  const sel = $('mic-device');
+  const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
+  const keep = settings.micDeviceId;
+  sel.replaceChildren(new Option('Micrófono predeterminado', ''));
+  devices.forEach((d, i) => {
+    if (d.deviceId === 'default' || d.deviceId === 'communications') return;
+    sel.append(new Option(d.label || `Entrada de audio ${i + 1} (los nombres aparecen tras dar permiso)`, d.deviceId));
+  });
+  sel.value = devices.some((d) => d.deviceId === keep) ? keep : '';
+}
+
+// ---------- Ventana flotante ----------
+let floating = null;
+
+async function openFloating() {
+  if (floating) { try { floating.win.focus(); } catch (e) { /* */ } return; }
+  let win;
+  const w = settings.winWidth, h = settings.winHeight;
+  if ('documentPictureInPicture' in window) {
+    win = await window.documentPictureInPicture.requestWindow({ width: w, height: h });
+  } else {
+    win = window.open('', 'ip-subtitulos', `popup=yes,width=${w},height=${h}`);
+    if (!win) { setStatus('El navegador bloqueó la ventana. Permite las ventanas emergentes para esta página.', 'error'); return; }
+    win.document.open();
+    win.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Subtítulos</title></head><body></body></html>');
+    win.document.close();
+    showNote('Tu navegador no permite ventanas siempre visibles. Se abrió una ventana normal que puedes mover y cambiar de tamaño.');
+  }
+  const doc = win.document;
+  doc.title = 'Subtítulos · Interpreter Pro';
+  const link = doc.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = new URL('../css/captions.css', import.meta.url).href;
+  doc.head.append(link);
+  doc.body.className = 'float-body';
+  doc.body.innerHTML = $('float-template').innerHTML;
+  const view = new CaptionsView(doc.getElementById('float-captions'), transcript, settings);
+  views.add(view);
+  floating = { win, doc, view, status: doc.getElementById('float-status') };
+  floating.status.textContent = $('status').textContent;
+  doc.getElementById('float-toggle').addEventListener('click', () => (running ? stop() : start()));
+  renderMeters(capture.levels(), running);
+  syncToggle();
+  const onClose = () => { views.delete(view); view.destroy(); floating = null; document.body.dataset.floating = 'false'; };
+  win.addEventListener('pagehide', onClose);
+  win.addEventListener('unload', onClose);
+  document.body.dataset.floating = 'true';
+}
+
+// ---------- Utilidades ----------
+const mb = (b) => (b / 1048576).toFixed(0) + ' MB';
+const labelOf = (k) => ({ tiny: 'Whisper tiny', base: 'Whisper base', small: 'Whisper small', turbo: 'Whisper large-v3-turbo' }[k] || k);
+
+function showNote(msg) {
+  const n = $('note');
+  n.textContent = msg;
+  n.hidden = false;
+}
+
+function download(name, text) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+// ---------- Eventos ----------
+bindSettings();
+listMics();
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', listMics);
+$('start').addEventListener('click', () => (running ? stop() : start()));
+$('open-float').addEventListener('click', () => openFloating().catch((e) => setStatus(friendlyError(e), 'error')));
+$('dl-txt').addEventListener('click', () => download('subtitulos.txt', transcript.asText()));
+$('dl-srt').addEventListener('click', () => download('subtitulos.srt', transcript.asSrt()));
+$('clear').addEventListener('click', () => {
+  const b = $('clear');
+  if (b.dataset.confirm === 'true') { transcript.clear(); b.dataset.confirm = 'false'; b.textContent = 'Borrar historial'; return; }
+  b.dataset.confirm = 'true';
+  b.textContent = '¿Seguro? Pulsa otra vez';
+  setTimeout(() => { b.dataset.confirm = 'false'; b.textContent = 'Borrar historial'; }, 4000);
+});
+transcript.subscribe(() => { $('count').textContent = `${transcript.lines.length} frases guardadas`; });
+$('count').textContent = `${transcript.lines.length} frases guardadas`;
+
+if (!('documentPictureInPicture' in window)) $('float-hint').hidden = false;
+if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+  for (const o of document.querySelectorAll('option[data-needs="display"]')) o.disabled = true;
+  $('system-hint').hidden = false;
+}
+setStatus(`Listo. Pulsa Empezar.${transcript.lines.length ? ' Tu historial anterior sigue aquí.' : ''}`);
+
+// Para pruebas automáticas.
+window.__ip = { transcript, settings, asr, segmenter, onSamples, onResult, openFloating };

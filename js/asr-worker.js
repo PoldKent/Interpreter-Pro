@@ -1,0 +1,140 @@
+// Web Worker: reconocimiento de voz con Whisper (Transformers.js).
+// Recibe trozos de audio a 16 kHz y devuelve el texto y el idioma detectado (inglés o español).
+
+import {
+  AutoTokenizer,
+  AutoProcessor,
+  WhisperForConditionalGeneration,
+  Tensor,
+  env,
+} from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
+
+env.allowLocalModels = false;
+
+const MODELS = {
+  tiny: 'onnx-community/whisper-tiny',
+  base: 'onnx-community/whisper-base',
+  small: 'onnx-community/whisper-small',
+  turbo: 'onnx-community/whisper-large-v3-turbo',
+};
+
+let model = null;
+let tokenizer = null;
+let processor = null;
+let langIds = null; // { en: id, es: id }
+let sotId = null;
+
+let hasF16 = false;
+
+async function pickDevice(pref) {
+  if (pref === 'wasm') return 'wasm';
+  const hasGpu = typeof navigator !== 'undefined' && navigator.gpu;
+  if (hasGpu) {
+    try {
+      const adapter = await navigator.gpu.requestAdapter();
+      if (adapter) { hasF16 = adapter.features.has('shader-f16'); return 'webgpu'; }
+    } catch (e) { /* sin WebGPU */ }
+  }
+  if (pref === 'webgpu') self.postMessage({ type: 'warn', message: 'WebGPU no está disponible en este navegador; se usa WebAssembly (CPU).' });
+  return 'wasm';
+}
+
+async function load({ modelKey, devicePref }) {
+  const id = MODELS[modelKey] || MODELS.base;
+  const device = await pickDevice(devicePref);
+  // En GPU: codificador en fp16 (o fp32) y decodificador en q4. En CPU: todo en q8.
+  // large-v3-turbo en fp32 pesa ~2,5 GB, así que en GPU solo se usa en fp16.
+  if (device === 'webgpu' && modelKey === 'turbo' && !hasF16) {
+    self.postMessage({ type: 'warn', message: 'Tu GPU no admite fp16; large-v3-turbo será muy pesado. Prueba "small".' });
+  }
+  if (device === 'wasm' && modelKey === 'turbo') {
+    self.postMessage({ type: 'warn', message: 'large-v3-turbo sin GPU será muy lento. En CPU conviene "tiny" o "base".' });
+  }
+  const dtype = device === 'webgpu'
+    ? { encoder_model: hasF16 ? 'fp16' : 'fp32', decoder_model_merged: 'q4' }
+    : { encoder_model: 'q8', decoder_model_merged: 'q8' };
+
+  const progress_callback = (p) => {
+    if (p.status === 'progress' || p.status === 'initiate' || p.status === 'done') {
+      self.postMessage({ type: 'progress', file: p.file, loaded: p.loaded || 0, total: p.total || 0, status: p.status });
+    }
+  };
+
+  tokenizer = await AutoTokenizer.from_pretrained(id, { progress_callback });
+  processor = await AutoProcessor.from_pretrained(id, { progress_callback });
+  model = await WhisperForConditionalGeneration.from_pretrained(id, { dtype, device, progress_callback });
+
+  const gc = model.generation_config;
+  sotId = gc.decoder_start_token_id;
+  langIds = { en: gc.lang_to_id['<|en|>'], es: gc.lang_to_id['<|es|>'] };
+
+  // Calentamiento: la primera ejecución compila los kernels y tarda más.
+  self.postMessage({ type: 'status', message: 'Preparando el modelo…' });
+  await transcribe({ audio: new Float32Array(16000), lang: 'en' });
+
+  self.postMessage({ type: 'ready', device, model: modelKey });
+}
+
+// Detecta inglés o español mirando solo esos dos tokens de idioma en el primer paso del decodificador.
+async function detectLang(encoder_outputs, input_features) {
+  const decoder_input_ids = new Tensor('int64', BigInt64Array.from([BigInt(sotId)]), [1, 1]);
+  const out = await model({ input_features, encoder_outputs, decoder_input_ids });
+  const logits = out.logits; // [1, 1, vocab]
+  const vocab = logits.dims.at(-1);
+  const data = logits.data;
+  const base = data.length - vocab;
+  const lang = data[base + langIds.es] > data[base + langIds.en] ? 'es' : 'en';
+  // Libera la caché de este paso (en GPU no se libera sola).
+  for (const [k, t] of Object.entries(out)) {
+    if (k !== 'logits' && t && typeof t.dispose === 'function') t.dispose();
+  }
+  return lang;
+}
+
+async function transcribe({ audio, lang }) {
+  const inputs = await processor(audio);
+  const input_features = inputs.input_features;
+
+  // El codificador se ejecuta una sola vez y se reutiliza para detectar el idioma y para transcribir.
+  const prepared = await model._prepare_encoder_decoder_kwargs_for_generation({
+    inputs_tensor: input_features,
+    model_inputs: { input_features },
+    model_input_name: 'input_features',
+    generation_config: model.generation_config,
+  });
+  const encoder_outputs = prepared.encoder_outputs;
+
+  const language = lang === 'auto' ? await detectLang(encoder_outputs, input_features) : lang;
+  const seconds = audio.length / 16000;
+
+  const ids = await model.generate({
+    inputs: input_features,
+    encoder_outputs,
+    language,
+    task: 'transcribe',
+    max_new_tokens: Math.min(224, Math.ceil(seconds * 10) + 16),
+    no_repeat_ngram_size: 0,
+  });
+  const text = tokenizer.batch_decode(ids, { skip_special_tokens: true })[0] || '';
+  return { text: text.trim(), lang: language };
+}
+
+let busy = false;
+self.onmessage = async (e) => {
+  const msg = e.data;
+  try {
+    if (msg.type === 'load') {
+      await load(msg);
+    } else if (msg.type === 'transcribe') {
+      if (!model) return;
+      busy = true;
+      const t0 = performance.now();
+      const r = await transcribe(msg);
+      busy = false;
+      self.postMessage({ type: 'result', id: msg.id, kind: msg.kind, segment: msg.segment, text: r.text, lang: r.lang, ms: Math.round(performance.now() - t0), seconds: msg.audio.length / 16000 });
+    }
+  } catch (err) {
+    busy = false;
+    self.postMessage({ type: 'error', id: msg.id, kind: msg.kind, segment: msg.segment, message: String(err && err.message || err) });
+  }
+};

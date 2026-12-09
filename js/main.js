@@ -532,8 +532,6 @@ function showSysChoice() {
   const id = resolveSysDevice();
   const dev = inputs.find((d) => d.deviceId === id);
   const named = inputs.some((d) => d.label);
-  const mic = settings.micDeviceId ? inputs.find((d) => d.deviceId === settings.micDeviceId) : null;
-  $('mic-found').textContent = `Micrófono: ${mic ? mic.label : micDefaultText()}. Puede cambiarse en Más opciones.`;
   $('sys-found').textContent = !wantsSys ? ''
     : dev && isCable(dev.label) ? `Audio del sistema: ${dev.label}. Para que funcione, «CABLE Input» debe ser el dispositivo de reproducción predeterminado de Windows (vea los pasos a continuación).`
     : dev ? `Audio del sistema: ${dev.label || 'entrada seleccionada'}.`

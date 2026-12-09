@@ -181,3 +181,7 @@ dialog.screen, dialog.drawer { height: 100dvh; max-height: 100dvh; }
   .page-captions { height: 60vh; height: 60dvh; }
   .themes { grid-template-columns: 1fr; }
 }
+/* La muestra de colores conserva su fondo también cuando está seleccionada. */
+.themes .t-dark[aria-pressed="true"] { background: #101418; color: #fff; }
+.themes .t-yellow[aria-pressed="true"] { background: #000; color: #ffd84d; }
+.themes .t-light[aria-pressed="true"] { background: #f6f6f1; color: #111418; }

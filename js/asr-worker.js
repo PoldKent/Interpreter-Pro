@@ -34,8 +34,11 @@ async function pickDevice(pref) {
   const hasGpu = typeof navigator !== 'undefined' && navigator.gpu;
   if (hasGpu) {
     try {
-      const adapter = await navigator.gpu.requestAdapter();
-      if (adapter) { hasF16 = adapter.features.has('shader-f16'); return 'webgpu'; }
+      // Algunos controladores antiguos tardan o no responden: se espera 3 s como máximo.
+      const adapter = await Promise.race([navigator.gpu.requestAdapter(), new Promise((r) => setTimeout(() => r(null), 3000))]);
+      // Un adaptador «de reserva» es la GPU emulada por la CPU: sería mucho más lento que WebAssembly.
+      const fallback = adapter && (adapter.isFallbackAdapter || (adapter.info && adapter.info.isFallbackAdapter));
+      if (adapter && !fallback) { hasF16 = adapter.features.has('shader-f16'); return 'webgpu'; }
     } catch (e) { /* sin WebGPU */ }
   }
   if (pref === 'webgpu') self.postMessage({ type: 'warn', message: 'WebGPU no está disponible en este navegador; se utilizará WebAssembly (CPU).' });

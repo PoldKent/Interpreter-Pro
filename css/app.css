@@ -202,3 +202,6 @@ dialog.screen, dialog.drawer { height: 100dvh; max-height: 100dvh; }
 .rec-empty { color: var(--muted); font-size: 14px; }
 .rec-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #d6453d; margin-right: 6px; animation: recblink 1.2s infinite; }
 @keyframes recblink { 50% { opacity: .25; } }
+
+/* Selectores de motor y modelo: solo en el modo de pruebas (?pruebas en la dirección). */
+body:not([data-test="true"]) .test-only { display: none !important; }

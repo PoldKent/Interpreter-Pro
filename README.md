@@ -57,8 +57,8 @@ En pruebas con frases de atención telefónica en inglés y español ([bench/](b
 ### Recomendaciones
 
 - **Reducción de ruido externa (opcional):** además de la reducción integrada, puede utilizar **[NoiseClear v0.2.1](https://getnoiseclear.com/NoiseClear-Setup-0.2.1.exe)** (se recomienda esta versión, no la más reciente) junto con **VB-Cable**, y configurar «CABLE Output» como micrófono predeterminado para comunicaciones. En ese caso, desactive la reducción integrada para no procesar la voz dos veces. Mientras VB-Cable esté ocupado por NoiseClear, la aplicación no lo usa como audio del sistema; para los altavoces utilice Mezcla estéreo, otro cable virtual o «Compartir audio del sistema».
-- **Llamadas:** el modo *Frases completas* (predeterminado) agrupa el habla en frases de al menos 4 segundos para que Whisper disponga de contexto suficiente.
-- **Equipos lentos:** en Ajustes → Modo de transcripción, seleccione *Máxima velocidad*.
+- **Valores predeterminados:** *Máxima velocidad* y *Respuesta inmediata*, en todos los equipos.
+- **Llamadas con mucho contexto:** en Ajustes → Más opciones, *Frases completas* agrupa el habla en frases de al menos 4 segundos, lo que puede mejorar la precisión a cambio de mostrar el texto final más tarde.
 
 ## ♥ Apoyar Interpreter Pro
 
@@ -85,8 +85,8 @@ A continuación, abra http://localhost:8000. GitHub Pages publica la rama `main`
 
 ### Motores
 
-- **Rápido y preciso** (predeterminado con tarjeta gráfica): Moonshine genera el texto provisional al instante. Al finalizar la frase, Whisper (large-v3-turbo en la GPU) la transcribe de nuevo y la corrige en su lugar.
-- **Máxima velocidad** (predeterminado sin GPU y en teléfonos): solo Moonshine. Inglés con tiny o base y español con base es ([izaaku16/moonshine-base-es-ONNX](https://huggingface.co/izaaku16/moonshine-base-es-ONNX)).
+- **Rápido y preciso** (opcional, para equipos con tarjeta gráfica): Moonshine genera el texto provisional al instante. Al finalizar la frase, Whisper (large-v3-turbo en la GPU) la transcribe de nuevo y la corrige en su lugar.
+- **Máxima velocidad** (predeterminado en todos los equipos): solo Moonshine. Inglés con tiny o base y español con base es ([izaaku16/moonshine-base-es-ONNX](https://huggingface.co/izaaku16/moonshine-base-es-ONNX)).
 - **Solo Whisper**: más lento, por frases.
 
 ### Inglés y español en paralelo
@@ -97,9 +97,9 @@ Cada frase se transcribe con dos motores a la vez: uno forzado a inglés y otro 
 
 Detector de voz por energía con un nivel de ruido de fondo que se recalcula de forma continua. Una pausa corta solo cierra la frase cuando esta ya dura el mínimo establecido; una pausa larga la cierra siempre. Modos en Ajustes → Más opciones (sensibilidad / pausa / mínimo / pausa larga / máximo):
 
-- Frases completas: 5 / 700 ms / 4 s / 1,4 s / 15 s (predeterminado)
+- Frases completas: 5 / 700 ms / 4 s / 1,4 s / 15 s
 - Llamadas y ruido: 3 / 700 ms / 4 s / 1,4 s / 12 s
-- Respuesta inmediata: 6 / 400 ms / 1,5 s / 0,9 s / 6 s
+- Respuesta inmediata: 6 / 400 ms / 1,5 s / 0,9 s / 6 s (predeterminado)
 
 ### Estructura
 

@@ -6,7 +6,7 @@
 
 Sin costo, sin anuncios y sin registro. El reconocimiento de voz se realiza en su propio equipo.
 
-**Versión candidata v1.0.0-rc.1** · [Cambios](CHANGELOG.md)
+**Versión candidata v1.0.0-rc.2** · [Cambios](CHANGELOG.md)
 
 [**▶ Abrir Interpreter Pro**](https://poldkent.github.io/Interpreter-Pro/) · [**♥ Apoyar el proyecto**](SUPPORT.md) · [Reportar un problema](https://github.com/PoldKent/Interpreter-Pro/issues)
 
@@ -22,8 +22,8 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 
 | | |
 | --- | --- |
-| 🌎 **Inglés y español a la vez** | Cada frase se transcribe con un motor en inglés y otro en español, y se conserva la versión más probable. Si una frase contiene los dos idiomas, se divide y cada parte aparece en su propia línea. |
-| ⚡ **Tiempo real en equipos modestos** | Funciona en la CPU, sin tarjeta gráfica, incluso en portátiles de 2012 con 4 GB de memoria. |
+| 🌎 **Inglés y español a la vez** | Parakeet v3 (NVIDIA) reconoce los dos idiomas con un solo modelo, sin elegir el idioma. Si una frase contiene los dos idiomas, se divide y cada parte aparece en su propia línea. |
+| ⚡ **Sin tarjeta gráfica** | Funciona en la CPU y aprovecha todos sus núcleos. En un ordenador actual el texto llega en 1 o 2 segundos; en un portátil de 2012 con 4 GB tarda más, pero conserva la misma precisión. |
 | 🪟 **Ventana flotante** | Discreta, con el tamaño de letra, los colores y el tamaño de ventana que se elijan. |
 | 📋 **Texto seleccionable** | Se copia con Ctrl+C. El texto nuevo no interrumpe una selección activa. |
 | 💾 **Historial** | Automático (un historial continuo) o Manual con grabación (cada llamada por separado, con su texto y una copia del audio). |
@@ -36,12 +36,13 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 | | Mínimo | Recomendado |
 | --- | --- | --- |
 | Navegador | Chrome o Edge 109 (Windows 7 o posterior), Chrome para Android, Safari 15.4 o posterior | Chrome o Edge 116 o posterior (ventana siempre visible) |
-| Procesador | 2 núcleos con SSE4.1, por ejemplo Intel Core i5 de 3.ª generación | 4 núcleos o más |
+| Procesador | 2 núcleos con SSE4.1, por ejemplo Intel Core i5 de 3.ª generación | 6 núcleos o más |
 | Memoria | 4 GB | 8 GB |
-| Conexión | Necesaria para abrir la página y, la primera vez, para descargar los modelos (unos 130 MB) | — |
+| Conexión | Necesaria para abrir la página y, la primera vez, para descargar el modelo (unos 670 MB) | — |
 | Tarjeta gráfica | No se necesita | — |
 
-- La aplicación usa unos 0,9 GB de memoria con los dos motores cargados.
+- La pestaña de la aplicación usa unos 2,2 GB de memoria con el modelo cargado. Con 4 GB conviene cerrar otras pestañas y programas. Si el modelo no puede cargarse, la aplicación usa automáticamente el modelo ligero (Moonshine) y lo indica.
+- En teléfonos y tabletas se usa el modelo ligero (Moonshine, unos 130 MB).
 - En Chrome 109 (Windows 7) no existen las ventanas siempre visibles: los subtítulos se abren en una ventana convencional.
 - La página debe abrirse por `https://` (GitHub Pages) para poder usar el micrófono.
 
@@ -78,21 +79,32 @@ En Chrome para Android y Safari para iPhone y iPad, los subtítulos se muestran 
 
 ### Precisión medida
 
-Pruebas con frases de atención telefónica en inglés y español, con la configuración predeterminada ([detalles](bench/README.md)):
+**Llamada real** (atención al cliente en inglés, audio telefónico de 70 s, [detalles](bench/README.md)). Referencia: la transcripción de Vibe (Whisper large-v3-turbo) de la misma grabación. Error por palabra:
 
-| Condición | Error por palabra |
+| Sistema | Error |
 | --- | --- |
-| Audio de llamada con ruido de oficina | 0,6 % |
-| Frases que cambian de inglés a español sin pausa | 0,8 % |
-| Voces de fondo 10 dB más bajas que la voz principal | 6,1 % |
-| Voces de fondo casi tan fuertes como la voz principal (3 dB) | 40 % |
+| Windows Live Captions (tramo que muestra su ventana) | 7,1 % |
+| **Interpreter Pro con Parakeet v3** (mismo tramo / llamada completa) | **11,4 % / 10,6 %** |
+| Moonshine base (motor anterior) | 18–20 % |
+| Whisper small | 19 % |
+| Whisper base | 25 % |
 
-El audio de prueba es sintético. Con voces de fondo casi tan fuertes como la principal, ningún modelo que funcione en tiempo real en una CPU antigua es fiable.
+Parte de la diferencia con Live Captions son muletillas y repeticiones que Vibe omite y Parakeet escribe («I I», «uh»), y frases en las que la propia referencia probablemente se equivoca.
+
+**Audio sintético** (frases de atención telefónica en inglés y español):
+
+| Condición | Parakeet v3 | Moonshine base |
+| --- | --- | --- |
+| Audio de llamada con ruido de oficina | 1,4 % | 0,8 % |
+| Frases que cambian de inglés a español sin pausa | 1,2 % | 0,8 % |
+| Voces de fondo casi tan fuertes como la voz principal (3 dB) | 68 % | 40 % |
+
+En el audio sintético los dos motores son casi perfectos; en la llamada real, que es lo que importa, Parakeet comete la mitad de errores. Con voces de fondo casi tan fuertes como la principal, ningún modelo que funcione en una CPU es fiable.
 
 ### Recomendaciones
 
 - **Reducción de ruido externa (opcional):** además de la reducción integrada, puede utilizar **[NoiseClear v0.2.1](https://getnoiseclear.com/NoiseClear-Setup-0.2.1.exe)** (se recomienda esta versión, no la más reciente) junto con **VB-Cable**, y configurar «CABLE Output» como micrófono predeterminado para comunicaciones. En ese caso, desactive la reducción integrada para no procesar la voz dos veces. Mientras VB-Cable esté ocupado por NoiseClear, la aplicación no lo usa como audio del sistema; para los altavoces utilice Mezcla estéreo, otro cable virtual o «Compartir audio del sistema».
-- **Segmentación:** el modo predeterminado, *Respuesta inmediata*, muestra cada frase casi al instante. En Ajustes → Más opciones, *Frases completas* agrupa el habla en frases de al menos 4 segundos, lo que puede mejorar la precisión en frases largas a cambio de mostrar el texto final más tarde.
+- **Segmentación:** el modo predeterminado, *Frases completas*, agrupa el habla en frases de al menos 4 segundos, que es lo más preciso; mientras la persona habla se muestra un texto provisional (en equipos con margen de CPU). *Respuesta inmediata* muestra el texto final antes, con más errores.
 
 ### Solución de problemas
 
@@ -128,19 +140,21 @@ A continuación, abra http://localhost:8000. GitHub Pages publica la rama `main`
 
 ### Motores
 
-La configuración está calibrada y no se elige en la interfaz: Moonshine base en inglés ([onnx-community/moonshine-base-ONNX](https://huggingface.co/onnx-community/moonshine-base-ONNX)) y Moonshine base en español ([izaaku16/moonshine-base-es-ONNX](https://huggingface.co/izaaku16/moonshine-base-es-ONNX)), cuantizados en q8, con Transformers.js 3.8.1 en WebAssembly (CPU). No se usa la tarjeta gráfica.
+La configuración está calibrada y no se elige en la interfaz:
 
-- **Inglés y español en paralelo:** cada frase se transcribe con los dos motores. Para cada versión se calcula la log-probabilidad media de sus tokens y se conserva la más probable. Con un solo idioma elegido, lo que se diga en el otro se omite. El texto provisional usa solo el motor del idioma ya decidido para esa frase.
-- **Frases con los dos idiomas:** si una frase tiene poco texto para su duración o los dos idiomas quedan casi empatados, se corta en la pausa interna más larga y cada parte se transcribe por separado (`js/score.js`).
-- **Segunda pasada:** las frases con confianza baja se decodifican de nuevo con búsqueda en haz de 3 hipótesis (`js/beam.js`), porque Transformers.js solo ofrece decodificación voraz.
-- **Modo de pruebas:** con `?pruebas` en la dirección vuelven a aparecer los selectores de motor y de modelo (Moonshine más Whisper, solo Moonshine, solo Whisper). La tarjeta gráfica solo se usa con un adaptador WebGPU real que responda en menos de 3 s, y nunca con 4 GB de memoria o menos.
+- **Ordenador:** [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) de NVIDIA (CC-BY-4.0), exportación int8 de [sherpa-onnx](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8), ejecutado con ONNX Runtime Web 1.22 en WebAssembly. El preprocesado (espectrograma mel de 128 bandas) y la decodificación voraz TDT están en `js/parakeet.js`. El modelo se guarda en la caché del navegador tras la primera descarga.
+- **Varios núcleos:** `coi-sw.js` es un service worker que añade las cabeceras COOP/COEP (GitHub Pages no permite configurarlas). Con el aislamiento de origen, ONNX Runtime usa hasta 8 hilos (todos los núcleos menos uno).
+- **Frases con los dos idiomas:** si una frase tiene poco texto para su duración, se corta en la pausa interna más larga y cada parte se transcribe por separado (`js/score.js`). Si las partes están en idiomas distintos, cada una va en su propia línea. El idioma de cada línea se deduce del texto.
+- **Texto provisional:** se recalcula cada segundo de audio nuevo solo si el equipo procesa la frase en menos del 30 % de su duración; en equipos lentos la CPU se reserva para el texto final.
+- **Teléfonos y modelo de respaldo:** Moonshine base en inglés y en español con Transformers.js 3.8.1 (`js/moonshine-worker.js`), cada frase con los dos motores y la versión más probable.
+- **Modo de pruebas:** con `?pruebas` en la dirección vuelven a aparecer los selectores de motor y de modelo (Parakeet, Moonshine más Whisper, Moonshine). La tarjeta gráfica solo se usa con Whisper, con un adaptador WebGPU real que responda en menos de 3 s, y nunca con 4 GB de memoria o menos.
 
 ### Segmentación de frases
 
 Detector de voz por energía con un nivel de ruido de fondo que se recalcula de forma continua. Una pausa corta solo cierra la frase cuando esta ya dura el mínimo establecido; una pausa larga la cierra siempre. Se conservan 600 ms después de la última voz para no cortar la última palabra. Modos (sensibilidad / pausa / mínimo / pausa larga / máximo):
 
-- Respuesta inmediata: 6 / 400 ms / 1,5 s / 0,9 s / 6 s (predeterminado)
-- Frases completas: 5 / 700 ms / 4 s / 1,4 s / 15 s
+- Frases completas: 5 / 700 ms / 4 s / 1,4 s / 15 s (predeterminado)
+- Respuesta inmediata: 6 / 400 ms / 1,5 s / 0,9 s / 6 s
 - Llamadas y ruido: 3 / 700 ms / 4 s / 1,4 s / 12 s
 
 ### Estructura
@@ -150,7 +164,10 @@ Detector de voz por energía con un nivel de ruido de fondo que se recalcula de 
 | `index.html` | Portada, Ajustes, Historial, vista de grabación, vista a pantalla completa para móviles y plantilla de la ventana flotante |
 | `js/main.js` | Ajustes, dispositivos, inicio y detención, motores, ventana flotante y modo Manual |
 | `js/audio.js` | Captura a 16 kHz, reducción de ruido, medidores por fuente, audio para la grabación y segmentación de frases |
-| `js/moonshine-worker.js` | Moonshine (inglés y español) con Transformers.js en un Web Worker |
+| `js/parakeet.js` | Parakeet v3: espectrograma mel, decodificación TDT, idioma del texto y división de frases |
+| `js/parakeet-worker.js` | Descarga, caché y ejecución de Parakeet en un Web Worker |
+| `coi-sw.js` | Service worker de aislamiento de origen (varios núcleos) |
+| `js/moonshine-worker.js` | Moonshine (inglés y español) con Transformers.js, para teléfonos y como respaldo |
 | `js/asr-worker.js` | Whisper con Transformers.js en un Web Worker (solo en el modo de pruebas) |
 | `js/score.js` | Elección del idioma por probabilidad y división de frases con los dos idiomas |
 | `js/beam.js` | Búsqueda en haz para la segunda pasada |
@@ -164,7 +181,7 @@ Detector de voz por energía con un nivel de ruido de fondo que se recalcula de 
 
 ### Hoja de ruta
 
-1. Usar los dos núcleos del procesador: motores de inglés y español en paralelo y WebAssembly multihilo.
+1. Reducir la memoria del modelo (formato ORT con los pesos sin duplicar) para equipos de 4 GB.
 2. Traducción inglés ↔ español sin conexión (Opus-MT).
 3. Aplicación instalable (PWA) que funcione sin conexión.
 4. Volver a transcribir una grabación con un modelo más preciso.

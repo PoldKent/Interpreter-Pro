@@ -8,8 +8,8 @@ const $ = (id) => document.getElementById(id);
 
 // ---------- Ajustes ----------
 const DEFAULTS = {
-  source: 'mic', micDeviceId: '', denoise: true, sysDeviceId: '', lang: 'auto', engine: 'moonshine', settingsVersion: 0, mModel: 'base', model: 'base', device: 'auto', live: true,
-  vadPreset: 'fast', sensitivity: 6, silenceMs: 400, minSeconds: 1.5, longPauseMs: 900, maxSeconds: 6, floatCompact: true,
+  source: 'mic', micDeviceId: '', denoise: true, sysDeviceId: '', lang: 'auto', engine: 'parakeet', settingsVersion: 0, mModel: 'base', model: 'base', device: 'auto', live: true,
+  vadPreset: 'conversation', sensitivity: 5, silenceMs: 700, minSeconds: 4, longPauseMs: 1400, maxSeconds: 15, floatCompact: true,
   fontSize: 28, lineHeight: 1.35, fontFamily: 'system-ui, "Segoe UI", Roboto, Arial, sans-serif', bold: false,
   theme: 'dark', textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, showLangTags: true, showTimes: false,
   winWidth: 720, winHeight: 260, historyMode: 'auto', recDays: 0,
@@ -22,11 +22,11 @@ let lastRecording = null; // la última, que aún recibe la frase final tras Det
 // en trozos de 2 palabras y Whisper recibe la frase entera, con contexto. Una pausa larga (longPauseMs) la cierra siempre.
 const PRESETS = {
   conversation: { sensitivity: 5, silenceMs: 700, minSeconds: 4, longPauseMs: 1400, maxSeconds: 15,
-    help: 'Agrupa el habla en frases completas para mejorar la precisión. El texto provisional se muestra mientras la persona habla.' },
+    help: 'Predeterminado. Agrupa el habla en frases completas: es lo más preciso. El texto provisional se muestra mientras la persona habla.' },
   noisy: { sensitivity: 3, silenceMs: 700, minSeconds: 4, longPauseMs: 1400, maxSeconds: 12,
     help: 'Para llamadas, videos o entornos con ruido de fondo. Ignora mejor el ruido y también agrupa frases completas.' },
   fast: { sensitivity: 6, silenceMs: 400, minSeconds: 1.5, longPauseMs: 900, maxSeconds: 6,
-    help: 'Predeterminado. Muestra cada frase casi al instante. Si necesita más precisión en frases largas, elija «Frases completas».' },
+    help: 'Muestra cada frase casi al instante, pero con menos precisión: las frases cortas tienen poco contexto.' },
   custom: { help: 'Se están utilizando valores personalizados. Seleccione una opción para restablecer los valores recomendados.' },
 };
 const VAD_KEYS = ['sensitivity', 'silenceMs', 'minSeconds', 'longPauseMs', 'maxSeconds'];
@@ -61,6 +61,12 @@ try {
     Object.assign(settings, { engine: 'moonshine', vadPreset: 'fast' }, pick(PRESETS.fast, VAD_KEYS));
     settings.settingsVersion = 6;
   }
+  // Versión 7: con la llamada real del usuario, Parakeet v3 con frases completas cometió la mitad de errores
+  // que Moonshine con frases cortas (10 % frente a 18-20 %). Pasa a ser el motor y el modo predeterminados.
+  if ((saved.settingsVersion || 0) < 7) {
+    Object.assign(settings, { engine: 'parakeet', vadPreset: 'conversation' }, pick(PRESETS.conversation, VAD_KEYS));
+    settings.settingsVersion = 7;
+  }
   // Se descartan los ajustes de versiones anteriores que ya no existen (transparencia, etc.).
   for (const k of Object.keys(settings)) if (!(k in DEFAULTS)) delete settings[k];
 } catch (e) { /* sin almacenamiento */ }
@@ -69,11 +75,12 @@ const saveSettings = () => {
   try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) { /* */ }
 };
 saveSettings();
-// Configuración calibrada (decisión del usuario): Moonshine base en inglés y español, sin selector de modelos.
+// Configuración calibrada (decisión del usuario), sin selector de modelos: Parakeet v3 en el ordenador
+// (inglés y español con un solo modelo) y Moonshine base en el teléfono, donde Parakeet (670 MB) no cabe.
 // Para pruebas, abrir la página con ?pruebas muestra de nuevo los selectores de motor y modelo.
 const TEST_MODE = new URLSearchParams(location.search).has('pruebas');
 document.body.dataset.test = String(TEST_MODE);
-if (!TEST_MODE) { settings.engine = 'moonshine'; settings.mModel = 'base'; saveSettings(); }
+if (!TEST_MODE) { settings.engine = MOBILE ? 'moonshine' : 'parakeet'; settings.mModel = 'base'; saveSettings(); }
 // Tarjeta gráfica útil para Whisper: WebGPU con un adaptador real (no emulado por la CPU) y respuesta en 3 s.
 // Equipos como el Zenbook UX32 (GeForce GT 620M, Windows 7, Chrome 109) no tienen WebGPU: nunca se intenta.
 const LOW_MEMORY = !!(navigator.deviceMemory && navigator.deviceMemory <= 4);
@@ -234,6 +241,7 @@ const engineInfo = {};
 class Engine {
   constructor(kind) { this.kind = kind; this.worker = null; this.ready = false; this.loading = null; this.loadedKey = ''; this.busy = false; this.queue = []; }
   key() {
+    if (this.kind === 'parakeet') return 'parakeet';
     return this.kind === 'whisper'
       ? `whisper|${settings.model}|${settings.device}`
       // Moonshine carga siempre los dos idiomas (inglés y español en paralelo).
@@ -247,7 +255,7 @@ class Engine {
     if (this.loading && this.loadingKey === key) return this.loading;
     if (this.worker) this.worker.terminate();
     this.ready = false; this.busy = false; this.queue = [];
-    const file = this.kind === 'whisper' ? './asr-worker.js' : './moonshine-worker.js';
+    const file = { whisper: './asr-worker.js', moonshine: './moonshine-worker.js', parakeet: './parakeet-worker.js' }[this.kind];
     this.worker = new Worker(new URL(file, import.meta.url), { type: 'module' });
     this.loadingKey = key;
     this.loading = new Promise((resolve, reject) => {
@@ -267,19 +275,26 @@ class Engine {
           showNote(m.message);
         } else if (m.type === 'ready') {
           this.ready = true; this.loadedKey = key; this.loading = null;
-          engineInfo[this.kind] = `${labelOf(m.model)} en ${m.device === 'webgpu' ? 'GPU' : 'CPU'}`;
+          engineInfo[this.kind] = `${labelOf(m.model)} en ${m.device === 'webgpu' ? 'GPU' : 'CPU'}${m.threads > 1 ? ` (${m.threads} hilos)` : ''}`;
           resolve();
+        } else if (m.type === 'error' && !this.ready) {
+          // Error al cargar (por ejemplo, sin memoria suficiente para el modelo).
+          this.loading = null; this.worker.terminate(); this.worker = null;
+          reject(new Error(m.message));
         } else if (m.type === 'result' || m.type === 'error') {
           this.busy = false;
+          if (m.type === 'result' && m.seconds > 1) this.rtf = this.rtf == null ? m.ms / 1000 / m.seconds : 0.7 * this.rtf + 0.3 * (m.ms / 1000 / m.seconds);
           if (m.type === 'error') { console.error(m.message); showNote('Error de transcripción: ' + m.message); }
           else onResult(m, this.kind);
           this.pump();
         }
       };
-      this.worker.onerror = (e) => { this.loading = null; reject(new Error(e.message || 'No se pudo iniciar el motor de reconocimiento.')); };
+      this.worker.onerror = (e) => { if (this.ready) return; this.loading = null; reject(new Error(e.message || 'No se pudo iniciar el motor de reconocimiento.')); };
     });
     this.worker.postMessage({
       type: 'load', lang: settings.lang, devicePref: settings.device,
+      // Deja un núcleo libre para el audio y la página; más de 8 hilos apenas acelera.
+      threads: Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 2) - 1)),
       modelKey: this.kind === 'whisper' ? settings.model : settings.mModel,
     });
     return this.loading;
@@ -304,13 +319,24 @@ class Engine {
   }
 }
 
-const engines = { moonshine: new Engine('moonshine'), whisper: new Engine('whisper') };
+const engines = { moonshine: new Engine('moonshine'), whisper: new Engine('whisper'), parakeet: new Engine('parakeet') };
 const asr = {
   // Qué motor escribe el texto provisional y cuál la frase final, según el modo elegido.
-  live() { return engines[settings.engine === 'whisper' ? 'whisper' : 'moonshine']; },
-  final() { return engines[settings.engine === 'moonshine' ? 'moonshine' : 'whisper']; },
+  live() { return engines[settings.engine === 'parakeet' ? 'parakeet' : settings.engine === 'whisper' ? 'whisper' : 'moonshine']; },
+  final() { return engines[settings.engine === 'parakeet' ? 'parakeet' : settings.engine === 'moonshine' ? 'moonshine' : 'whisper']; },
   markStale() { if (this.live().stale() || this.final().stale()) setStatus('El nuevo modelo se cargará al iniciar.'); },
   async load() {
+    try { await this.loadNeeded(); } catch (e) {
+      if (settings.engine !== 'parakeet') throw e;
+      // Si Parakeet no puede cargarse (memoria insuficiente, navegador sin soporte), se usa Moonshine,
+      // más ligero, en esta sesión. La próxima vez se vuelve a intentar con Parakeet.
+      console.warn('Parakeet no disponible:', e);
+      settings.engine = 'moonshine';
+      showNote('No se pudo cargar el modelo de máxima precisión en este equipo; se utiliza el modelo ligero. Detalle: ' + (e.message || e));
+      await this.loadNeeded();
+    }
+  },
+  async loadNeeded() {
     const need = new Set([this.live(), this.final()]);
     for (const e of Object.values(engines)) if (!need.has(e) && e.worker) { e.stop(); delete engineInfo[e.kind]; }
     await Promise.all([...need].map((e) => e.load()));
@@ -393,7 +419,7 @@ function onResult(m, kind) {
     for (const l of made) { l.start = begin; if (r) r.track(l); }
     if (r && r !== recording && made.length) r.save();
     const rtf = m.seconds ? m.ms / 1000 / m.seconds : 0;
-    $('speed').textContent = `Última frase: ${m.seconds.toFixed(1)} s de audio procesados en ${(m.ms / 1000).toFixed(1)} s${rtf > 1 ? ' (más lento que el habla; se recomienda un modelo más ligero)' : ''}`;
+    $('speed').textContent = `Última frase: ${m.seconds.toFixed(1)} s de audio procesados en ${(m.ms / 1000).toFixed(1)} s${rtf > 1 ? ' (más lento que el habla: el texto llegará con algo de retraso)' : ''}`;
   } else if (m.kind === 'live' && segmenter.seg && segmenter.seg.id === m.segment) {
     liveSeg = m.segment;
     transcript.setLive(text, m.lang);
@@ -420,8 +446,12 @@ function onSamples(samples) {
     if (ev.type === 'grow' && settings.live) {
       // Recalcula la línea en vivo en cuanto el motor queda libre: Moonshine cada ~0,25 s de audio nuevo,
       // Whisper cada ~0,6 s porque siempre procesa 30 s de audio aunque la frase sea corta.
-      const step = settings.engine === 'whisper' ? 9600 : 4000;
-      if (ev.seg.length - lastLiveLen >= step && ev.seg.voiced > 3) {
+      // Parakeet vuelve a procesar toda la frase en cada paso: el texto provisional se calcula cada ~1 s y solo
+      // en equipos con margen (en uno lento, como el Zenbook, se reserva la CPU para las frases finales).
+      const live = asr.live();
+      const step = settings.engine === 'whisper' ? 9600 : settings.engine === 'parakeet' ? 16000 : 4000;
+      const roomy = live.kind !== 'parakeet' || (live.rtf != null && live.rtf < 0.3);
+      if (roomy && ev.seg.length - lastLiveLen >= step && ev.seg.voiced > 3) {
         if (asr.submitLive(ev.seg, Segmenter.audioOf(ev.seg, false))) lastLiveLen = ev.seg.length;
       }
     }
@@ -725,7 +755,7 @@ document.addEventListener('visibilitychange', () => { if (running && document.vi
 
 // ---------- Utilidades ----------
 const mb = (b) => (b / 1048576).toFixed(0) + ' MB';
-const labelOf = (k) => ({ 'moonshine-tiny': 'Moonshine tiny', 'moonshine-base': 'Moonshine base', tiny: 'Whisper tiny', base: 'Whisper base', small: 'Whisper small', turbo: 'Whisper large-v3-turbo' }[k] || k);
+const labelOf = (k) => ({ parakeet: 'Parakeet v3', 'moonshine-tiny': 'Moonshine tiny', 'moonshine-base': 'Moonshine base', tiny: 'Whisper tiny', base: 'Whisper base', small: 'Whisper small', turbo: 'Whisper large-v3-turbo' }[k] || k);
 
 function showNote(msg) {
   const n = $('note');
@@ -803,7 +833,7 @@ showCount();
 applyFloatLook();
 
 if (!('documentPictureInPicture' in window) && !MOBILE) $('float-hint').hidden = false;
-// El motor predeterminado es «Máxima velocidad» en todos los equipos (ya aplicado al cargar los ajustes).
+// El motor predeterminado ya se aplicó al cargar los ajustes (Parakeet en el ordenador, Moonshine en el teléfono).
 const engineDefaultReady = Promise.resolve();
 
 // Con GPU disponible, el modelo turbo es el más preciso y va rápido.

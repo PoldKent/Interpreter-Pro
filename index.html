@@ -9,6 +9,19 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 rx=%273%27 fill=%27%232f7cf6%27/%3E%3Crect x=%273%27 y=%279%27 width=%2710%27 height=%272%27 fill=%27white%27/%3E%3Crect x=%273%27 y=%275%27 width=%277%27 height=%272%27 fill=%27white%27/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/captions.css">
 <link rel="stylesheet" href="css/app.css">
+<script>
+// Aislamiento de origen para usar varios núcleos de la CPU (ver coi-sw.js). Solo en escritorio:
+// en el teléfono se usa un motor más ligero de un solo hilo. Se recarga una sola vez al instalarse.
+(function () {
+  var mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  if (window.crossOriginIsolated || mobile || !window.isSecureContext || !('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.register('coi-sw.js').then(function () { return navigator.serviceWorker.ready; }).then(function () {
+    if (navigator.serviceWorker.controller || sessionStorage.getItem('coi-reload')) return;
+    sessionStorage.setItem('coi-reload', '1');
+    location.reload();
+  }).catch(function () { /* sin service worker: funciona con un solo núcleo */ });
+}());
+</script>
 </head>
 <body data-running="false" data-floating="false">
 
@@ -38,7 +51,7 @@
       <a href="https://github.com/PoldKent/Interpreter-Pro#readme" target="_blank" rel="noopener">Guía de uso</a>
       <a href="https://github.com/PoldKent/Interpreter-Pro" target="_blank" rel="noopener">GitHub</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version">v1.0.0-rc.1</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version">v1.0.0-rc.2</a>
     </nav>
   </footer>
 </main>
@@ -139,11 +152,13 @@
     <section class="card test-only">
       <h3>Modo de transcripción (pruebas)</h3>
       <div class="choice" data-choice="engine">
+        <button type="button" data-value="parakeet">Máxima precisión</button>
         <button type="button" data-value="hybrid">Rápido y preciso</button>
         <button type="button" data-value="moonshine">Máxima velocidad</button>
       </div>
+      <p class="hint" data-when-engine="parakeet">Predeterminado en el ordenador. Parakeet v3 reconoce inglés y español con un solo modelo. La primera vez descarga unos 670 MB.</p>
       <p class="hint" data-when-engine="hybrid">El texto aparece al instante y se corrige al finalizar cada frase con Whisper. Recomendado solo para equipos con tarjeta gráfica: sin ella, «Máxima velocidad» resultó más precisa y mucho más rápida en las pruebas.</p>
-      <p class="hint" data-when-engine="moonshine whisper">Predeterminado. Funciona en tiempo real en cualquier equipo, incluidos equipos antiguos y teléfonos.</p>
+      <p class="hint" data-when-engine="moonshine whisper">Predeterminado en el teléfono. Funciona en tiempo real en cualquier equipo, pero comete más errores.</p>
     </section>
 
     <section class="card">

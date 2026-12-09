@@ -19,6 +19,27 @@ CPU de un solo hilo (Intel Xeon 2,3 GHz), modelos cuantizados q8, los mismos que
 - Con voces de fondo casi tan fuertes como la voz principal, ningún modelo que funcione en tiempo real en una CPU antigua es fiable.
 - Windows Live Captions no publica su tasa de error. Para compararlo, reproduzca el mismo archivo de prueba con Live Captions y con Interpreter Pro y compare los textos con `score-pack.py`.
 
+## Llamada real (9 de diciembre de 2026)
+
+Grabación de una llamada de atención al cliente en inglés (audio telefónico, 70 s de voz). Referencia: transcripción de Vibe (Whisper large-v3-turbo) de la misma grabación. Las frases se cortan con el mismo detector de la aplicación.
+
+| Motor | Modo de frases | Error | RTF (CPU, 1 hilo) |
+| --- | --- | --- | --- |
+| **Parakeet TDT 0.6B v3 int8** con margen de silencio y división por idioma | Frases completas | **10,6 %** | 0,24 nativo · 0,62 WebAssembly |
+| Parakeet v3 | Respuesta inmediata | 27 % (omite frases cortas enteras) | — |
+| Moonshine base (inglés) | Respuesta inmediata / Frases completas | 19 % / 29 % | 0,10 |
+| Whisper small | Respuesta inmediata / frases largas | 22 % / 19,6 % | 1,0 / 0,6 |
+| Whisper base | Respuesta inmediata / frases largas | 27 % / 25 % | 0,37 / 0,21 |
+| Windows Live Captions (solo el tramo visible en su ventana) | — | 7,1 % | — |
+
+- En el mismo tramo que muestra Live Captions, Parakeet obtiene 11,4 %. Parte de la diferencia son muletillas y repeticiones que la referencia omite.
+- La grabación que hizo la propia aplicación de esa llamada (micrófono y sistema por separado) da 11,7 % con Parakeet: el audio del sistema llegó bien.
+- Velocidad de Parakeet en WebAssembly: 0,62 con 1 hilo y 0,28 con 4 hilos (Xeon 2,3 GHz). En Chromium con 3 hilos, 0,3–0,45 por frase. Para el Zenbook (i5-3317U, 2 núcleos y 4 hilos) se estima 0,8–1,2: cada frase aparece aproximadamente lo que dura después de terminar.
+- Memoria: la pestaña ocupa unos 2,2 GB con el modelo cargado (ONNX Runtime necesita unas dos veces el tamaño del modelo).
+- Con el audio sintético de `sentences.json`: llamada 1,4 %, mezcla de idiomas 1,2 %, voces de fondo a 3 dB 68 %.
+
+Reproducir: copie los archivos de [sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8) en `models/parakeet/`, corte las frases con `WAV=llamada.wav DUMP=data/seg-llamada node real.mjs conversation x`, transcriba con `PHRASE=1 THREADS=4 node pk.mjs data/seg-llamada resultado.json` (añada `WASM=1` para WebAssembly) y puntúe con `python3 score-real.py referencia.txt resultado.json`.
+
 ## Prueba de extremo a extremo con los ajustes predeterminados
 
 `pipeline.mjs` pasa el archivo de prueba completo (8 minutos, 60 frases) por el mismo detector de frases de la aplicación y por los dos motores Moonshine, como lo haría la aplicación. «Máxima velocidad» + «Respuesta inmediata»:

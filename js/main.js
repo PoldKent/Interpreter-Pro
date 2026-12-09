@@ -1,4 +1,4 @@
-import { AudioCapture, Segmenter, DISPLAY, loopbackRank, isSharedCable } from './audio.js';
+import { AudioCapture, Segmenter, DISPLAY, loopbackRank, isCable } from './audio.js';
 import { Transcript } from './transcript.js';
 import { CaptionsView } from './captions-view.js';
 
@@ -492,7 +492,7 @@ async function listDevices() {
   if (loops.length) {
     const g = document.createElement('optgroup');
     g.label = 'Entradas que capturan el audio del sistema';
-    loops.forEach((d) => g.append(new Option(isSharedCable(d.label) ? `${d.label} (solo si la salida de audio del sistema se dirige a este cable)` : d.label, d.deviceId)));
+    loops.forEach((d) => g.append(new Option(d.label, d.deviceId)));
     sys.append(g);
   }
   const others = inputs.filter((d) => !loops.includes(d));
@@ -511,7 +511,7 @@ async function listDevices() {
 }
 
 // Entradas que traen el sonido de la computadora, de la mejor a la peor, sin la que se usa como micrófono
-// (por ejemplo, el VB-Cable de NoiseClear).
+// (por ejemplo, un cable virtual que se use como micrófono).
 function loopbacks() {
   const micDev = micPhysical();
   const micId = micDev ? micDev.deviceId : '';
@@ -520,16 +520,10 @@ function loopbacks() {
     .sort((a, b) => loopbackRank(a.label) - loopbackRank(b.label));
 }
 
-function autoLoopbacks() {
-  return loopbacks().filter((d) => !isSharedCable(d.label));
-}
-
 function resolveSysDevice() {
   const chosen = settings.sysDeviceId;
   if (chosen === DISPLAY || loopbacks().some((d) => d.deviceId === chosen)) return chosen;
-  // En automático nunca se usa el "CABLE Output" normal: casi siempre es el micrófono limpio de NoiseClear,
-  // y tomarlo como altavoces mezcla tu voz dos veces.
-  const best = autoLoopbacks()[0];
+  const best = loopbacks()[0];
   return best ? best.deviceId : DISPLAY;
 }
 
@@ -541,12 +535,15 @@ function showSysChoice() {
   const mic = settings.micDeviceId ? inputs.find((d) => d.deviceId === settings.micDeviceId) : null;
   $('mic-found').textContent = `Micrófono: ${mic ? mic.label : micDefaultText()}. Puede cambiarse en Más opciones.`;
   $('sys-found').textContent = !wantsSys ? ''
+    : dev && isCable(dev.label) ? `Audio del sistema: ${dev.label}. Para que funcione, «CABLE Input» debe ser el dispositivo de reproducción predeterminado de Windows (vea los pasos a continuación).`
     : dev ? `Audio del sistema: ${dev.label || 'entrada seleccionada'}.`
     : id === DISPLAY && settings.sysDeviceId === DISPLAY ? 'Audio del sistema: compartir pantalla o pestaña.'
     : !named ? 'Pulse el botón inferior para buscar Mezcla estéreo o un cable virtual.'
-    : loopbacks().length ? 'No se encontró Mezcla estéreo. «CABLE Output» no se selecciona automáticamente porque normalmente corresponde al micrófono de NoiseClear.'
-    : 'No se encontró Mezcla estéreo ni ningún cable virtual. Al iniciar se solicitará compartir la pantalla con audio. Para evitarlo, habilite Mezcla estéreo con las instrucciones siguientes.';
-  $('sys-help').hidden = !(wantsSys && named && !dev);
+    : 'No se encontró ningún cable virtual ni Mezcla estéreo. Al iniciar se solicitará compartir la pantalla con audio. Para evitarlo, siga los pasos a continuación.';
+  // La guía se muestra siempre que se use el audio del sistema; se abre sola si todavía falta configurarlo.
+  const help = $('sys-help');
+  help.hidden = !(wantsSys && named);
+  if (wantsSys && named && !dev) help.open = true;
   $('display-note').hidden = !(wantsSys && id === DISPLAY);
 }
 

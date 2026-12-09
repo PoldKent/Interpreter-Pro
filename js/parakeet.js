@@ -148,6 +148,8 @@ export async function createParakeet(ort, files, sessionOptions = {}) {
 // ---------- Frase completa ----------
 // Margen de silencio alrededor de la frase: sin él, Parakeet a veces omite la primera o la última palabra.
 const PRE = 4800, POST = 9600;
+// Penalización del símbolo «blank»: sin ella, Parakeet a veces omite un turno entero cuando cambia quien habla.
+export const BLANK_PENALTY = 0.5;
 function padded(audio) {
   const a = new Float32Array(PRE + audio.length + POST);
   a.set(audio, PRE);
@@ -157,8 +159,8 @@ function padded(audio) {
 // Transcribe una frase. Si alguien cambia de idioma sin pausa suficiente, Parakeet suele transcribir solo
 // uno de los dos idiomas: se detecta porque sale poco texto para la duración, y entonces se corta en la
 // pausa interna más larga y se transcribe cada parte. Devuelve { text, lang, score, parts? }.
-export async function transcribePhrase(model, audio, lastLang = 'en', { split = true } = {}) {
-  const run = async (a) => { const r = await model.transcribe(padded(a)); return { ...r, lang: languageOf(r.text, lastLang) }; };
+export async function transcribePhrase(model, audio, lastLang = 'en', { split = true, blankPenalty = BLANK_PENALTY } = {}) {
+  const run = async (a) => { const r = await model.transcribe(padded(a), { blankPenalty }); return { ...r, lang: languageOf(r.text, lastLang) }; };
   const r = await run(audio);
   const seconds = audio.length / SR;
   if (!split || seconds < 3 || r.text.length / seconds >= 11) return r;

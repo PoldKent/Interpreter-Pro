@@ -2,6 +2,13 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.0.0-rc.3] - 2026-12-09
+
+### Precisión
+- Perfil automático por equipo: con tarjeta gráfica (WebGPU) y más de 4 GB, Parakeet escribe el texto provisional y Whisper large-v3-turbo (GPU) la frase final. Sin GPU, Parakeet en la CPU.
+- Parakeet omite menos turnos de habla cuando cambia quien habla (penalización del silencio en el decodificador): en la llamada de 3 minutos el error baja de 20,9 % a 16,6 %.
+- Medición con tres llamadas reales más (español, inglés e inglés con acento).
+
 ## [1.0.0-rc.2] - 2026-12-09
 
 ### Precisión

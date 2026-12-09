@@ -274,7 +274,7 @@ class Engine {
         } else if (m.type === 'warn') {
           showNote(m.message);
         } else if (m.type === 'ready') {
-          this.ready = true; this.loadedKey = key; this.loading = null;
+          this.ready = true; this.loadedKey = key; this.loading = null; this.device = m.device;
           engineInfo[this.kind] = `${labelOf(m.model)} en ${m.device === 'webgpu' ? 'GPU' : 'CPU'}${m.threads > 1 ? ` (${m.threads} hilos)` : ''}`;
           resolve();
         } else if (m.type === 'error' && !this.ready) {
@@ -322,11 +322,19 @@ class Engine {
 const engines = { moonshine: new Engine('moonshine'), whisper: new Engine('whisper'), parakeet: new Engine('parakeet') };
 const asr = {
   // Qué motor escribe el texto provisional y cuál la frase final, según el modo elegido.
-  live() { return engines[settings.engine === 'parakeet' ? 'parakeet' : settings.engine === 'whisper' ? 'whisper' : 'moonshine']; },
+  // «Rápido y preciso» en el ordenador: Parakeet escribe el texto provisional y Whisper large-v3-turbo (GPU) la frase final.
+  live() { return engines[settings.engine === 'parakeet' || (settings.engine === 'hybrid' && !MOBILE) ? 'parakeet' : settings.engine === 'whisper' ? 'whisper' : 'moonshine']; },
   final() { return engines[settings.engine === 'parakeet' ? 'parakeet' : settings.engine === 'moonshine' ? 'moonshine' : 'whisper']; },
   markStale() { if (this.live().stale() || this.final().stale()) setStatus('El nuevo modelo se cargará al iniciar.'); },
   async load() {
     try { await this.loadNeeded(); } catch (e) {
+      if (settings.engine === 'hybrid' && !TEST_MODE) {
+        // Sin Whisper en la tarjeta gráfica, Parakeet solo.
+        console.warn('Whisper en GPU no disponible:', e);
+        settings.engine = 'parakeet';
+        showNote('No se pudo usar la tarjeta gráfica; se utiliza Parakeet en la CPU. Detalle: ' + (e.message || e));
+        return this.load();
+      }
       if (settings.engine !== 'parakeet') throw e;
       // Si Parakeet no puede cargarse (memoria insuficiente, navegador sin soporte), se usa Moonshine,
       // más ligero, en esta sesión. La próxima vez se vuelve a intentar con Parakeet.
@@ -340,9 +348,15 @@ const asr = {
     const need = new Set([this.live(), this.final()]);
     for (const e of Object.values(engines)) if (!need.has(e) && e.worker) { e.stop(); delete engineInfo[e.kind]; }
     await Promise.all([...need].map((e) => e.load()));
+    // Whisper large-v3-turbo sin GPU sería mucho más lento que el habla: se usa Parakeet solo.
+    if (settings.engine === 'hybrid' && !TEST_MODE && engines.whisper.device !== 'webgpu') {
+      engines.whisper.stop(); delete engineInfo.whisper;
+      settings.engine = 'parakeet';
+      return this.loadNeeded();
+    }
     $('progress').hidden = true;
     $('engine-info').textContent = settings.engine === 'hybrid'
-      ? `En vivo: ${engineInfo.moonshine} · Frase final: ${engineInfo.whisper}`
+      ? `En vivo: ${engineInfo[this.live().kind]} · Frase final: ${engineInfo.whisper}`
       : `Modelo ${engineInfo[this.live().kind]}`;
   },
   submitFinal(seg, audio) { this.final().submitFinal(seg, audio); },
@@ -449,8 +463,9 @@ function onSamples(samples) {
       // Parakeet vuelve a procesar toda la frase en cada paso: el texto provisional se calcula cada ~1 s y solo
       // en equipos con margen (en uno lento, como el Zenbook, se reserva la CPU para las frases finales).
       const live = asr.live();
-      const step = settings.engine === 'whisper' ? 9600 : settings.engine === 'parakeet' ? 16000 : 4000;
-      const roomy = live.kind !== 'parakeet' || (live.rtf != null && live.rtf < 0.3);
+      const step = live.kind === 'whisper' ? 9600 : live.kind === 'parakeet' ? 16000 : 4000;
+      // Sin medición todavía: si Parakeet solo hace el texto provisional (otra unidad hace el final), se prueba.
+      const roomy = live.kind !== 'parakeet' || (live.rtf == null ? asr.final() !== live : live.rtf < 0.3);
       if (roomy && ev.seg.length - lastLiveLen >= step && ev.seg.voiced > 3) {
         if (asr.submitLive(ev.seg, Segmenter.audioOf(ev.seg, false))) lastLiveLen = ev.seg.length;
       }
@@ -834,7 +849,12 @@ applyFloatLook();
 
 if (!('documentPictureInPicture' in window) && !MOBILE) $('float-hint').hidden = false;
 // El motor predeterminado ya se aplicó al cargar los ajustes (Parakeet en el ordenador, Moonshine en el teléfono).
-const engineDefaultReady = Promise.resolve();
+// Perfil por equipo: en un ordenador con tarjeta gráfica real (WebGPU) y más de 4 GB, la frase final se
+// transcribe con Whisper large-v3-turbo (el modelo de Vibe), y Parakeet escribe el texto provisional.
+// En los demás equipos (como el Zenbook), Parakeet en la CPU.
+const engineDefaultReady = (TEST_MODE || MOBILE) ? Promise.resolve() : capableGpu().then((ok) => {
+  if (ok && settings.engine === 'parakeet') { settings.engine = 'hybrid'; settings.model = 'turbo'; settings.device = 'auto'; showEngine(); }
+});
 
 // Con GPU disponible, el modelo turbo es el más preciso y va rápido.
 if (settings.engine === 'whisper' && settings.model !== 'turbo') {

@@ -70,9 +70,31 @@ const saveSettings = () => {
   try { localStorage.setItem(SKEY, JSON.stringify(keep)); } catch (e) { /* */ }
 };
 saveSettings();
-if (MOBILE) {
-  // En el teléfono solo existe el micrófono, y el modelo de 1 GB no cabe en la memoria del navegador.
-  settings.source = 'mic';
+// Configuración calibrada (decisión del usuario): Moonshine base en inglés y español, sin selector de modelos.
+// Para pruebas, abrir la página con ?pruebas muestra de nuevo los selectores de motor y modelo.
+const TEST_MODE = new URLSearchParams(location.search).has('pruebas');
+document.body.dataset.test = String(TEST_MODE);
+if (!TEST_MODE) { settings.engine = 'moonshine'; settings.mModel = 'base'; saveSettings(); }
+// Tarjeta gráfica útil para Whisper: WebGPU con un adaptador real (no emulado por la CPU) y respuesta en 3 s.
+// Equipos como el Zenbook UX32 (GeForce GT 620M, Windows 7, Chrome 109) no tienen WebGPU: nunca se intenta.
+const LOW_MEMORY = !!(navigator.deviceMemory && navigator.deviceMemory <= 4);
+let gpuCheck = null;
+function capableGpu() {
+  if (!gpuCheck) {
+    gpuCheck = (async () => {
+      if (MOBILE || LOW_MEMORY || !navigator.gpu) return false;
+      try {
+        const a = await Promise.race([navigator.gpu.requestAdapter(), new Promise((r) => setTimeout(() => r(null), 3000))]);
+        return !!a && !(a.isFallbackAdapter || (a.info && a.info.isFallbackAdapter));
+      } catch (e) { return false; }
+    })();
+  }
+  return gpuCheck;
+}
+if (MOBILE || LOW_MEMORY) {
+  // En el teléfono, o con 4 GB de memoria o menos, el modelo de 1 GB no cabe junto con los dos motores.
+  // En el teléfono además solo existe el micrófono.
+  if (MOBILE) settings.source = 'mic';
   if (settings.model === 'turbo') settings.model = 'base';
   const turbo = document.querySelector('select[data-setting="model"] option[value="turbo"]');
   if (turbo) turbo.remove();
@@ -168,8 +190,8 @@ function onSettingChanged(key) {
   if (key === 'engine') {
     showEngine();
     // "Rápido y preciso" en un PC con tarjeta gráfica usa el Whisper más preciso (large-v3-turbo).
-    if (settings.engine === 'hybrid' && settings.model !== 'turbo' && navigator.gpu && !MOBILE) {
-      navigator.gpu.requestAdapter().then((a) => { if (a && settings.engine === 'hybrid') setSetting('model', 'turbo'); }).catch(() => {});
+    if (settings.engine === 'hybrid' && settings.model !== 'turbo') {
+      capableGpu().then((ok) => { if (ok && settings.engine === 'hybrid') setSetting('model', 'turbo'); });
     }
   }
   if (key === 'model' && settings.model === 'turbo') $('turbo-hint').hidden = true;
@@ -786,8 +808,8 @@ if (!('documentPictureInPicture' in window) && !MOBILE) $('float-hint').hidden =
 const engineDefaultReady = Promise.resolve();
 
 // Con GPU disponible, el modelo turbo es el más preciso y va rápido.
-if (!MOBILE && navigator.gpu && settings.engine === 'whisper' && settings.model !== 'turbo') {
-  navigator.gpu.requestAdapter().then((a) => { if (a && settings.model !== 'turbo') $('turbo-hint').hidden = false; }).catch(() => {});
+if (settings.engine === 'whisper' && settings.model !== 'turbo') {
+  capableGpu().then((ok) => { if (ok && settings.model !== 'turbo') $('turbo-hint').hidden = false; });
 }
 if (!MOBILE && (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia)) $('system-hint').hidden = false;
 setStatus(readyText());

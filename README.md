@@ -20,7 +20,7 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 
 | | |
 | --- | --- |
-| ⚡ **Rápido y preciso** | Moonshine transcribe mientras se habla y Whisper large-v3-turbo corrige cada frase completa en la tarjeta gráfica. |
+| ⚡ **Rápido en cualquier equipo** | Dos motores Moonshine (inglés y español) en tiempo real, incluso en portátiles de 2012 sin tarjeta gráfica compatible y con 4 GB de memoria. |
 | 🌎 **Inglés y español** | El idioma de cada frase se detecta automáticamente. |
 | 🪟 **Ventana flotante** | Siempre visible y discreta, con el tamaño de letra y los colores que se elijan. |
 | 📋 **Texto seleccionable** | Se copia con Ctrl+C. El texto nuevo no desplaza la vista mientras hay una selección activa. |
@@ -48,7 +48,7 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 
 ### Teléfonos y tabletas
 
-En Chrome para Android y Safari para iPhone y iPad, los subtítulos se muestran a pantalla completa y la pantalla permanece encendida mientras se transcribe. Los navegadores móviles solo permiten capturar el micrófono: el audio de otras aplicaciones y de las llamadas no está disponible. En estos dispositivos se recomienda el modo *Máxima velocidad*.
+En Chrome para Android y Safari para iPhone y iPad, los subtítulos se muestran a pantalla completa y la pantalla permanece encendida mientras se transcribe. Los navegadores móviles solo permiten capturar el micrófono: el audio de otras aplicaciones y de las llamadas no está disponible. 
 
 ### Precisión medida
 
@@ -63,7 +63,7 @@ En pruebas con frases de atención telefónica en inglés y español ([bench/](b
 ### Recomendaciones
 
 - **Reducción de ruido externa (opcional):** además de la reducción integrada, puede utilizar **[NoiseClear v0.2.1](https://getnoiseclear.com/NoiseClear-Setup-0.2.1.exe)** (se recomienda esta versión, no la más reciente) junto con **VB-Cable**, y configurar «CABLE Output» como micrófono predeterminado para comunicaciones. En ese caso, desactive la reducción integrada para no procesar la voz dos veces. Mientras VB-Cable esté ocupado por NoiseClear, la aplicación no lo usa como audio del sistema; para los altavoces utilice Mezcla estéreo, otro cable virtual o «Compartir audio del sistema».
-- **Valores predeterminados:** *Máxima velocidad* y *Respuesta inmediata*, en todos los equipos.
+- **Configuración calibrada:** dos motores Moonshine base y *Respuesta inmediata*, en todos los equipos. Los modelos no se eligen en la interfaz.
 - **Llamadas con mucho contexto:** en Ajustes → Más opciones, *Frases completas* agrupa el habla en frases de al menos 4 segundos, lo que puede mejorar la precisión a cambio de mostrar el texto final más tarde.
 
 ## ♥ Apoyar Interpreter Pro
@@ -91,9 +91,9 @@ A continuación, abra http://localhost:8000. GitHub Pages publica la rama `main`
 
 ### Motores
 
-- **Rápido y preciso** (opcional, para equipos con tarjeta gráfica): Moonshine genera el texto provisional al instante. Al finalizar la frase, Whisper (large-v3-turbo en la GPU) la transcribe de nuevo y la corrige en su lugar.
-- **Máxima velocidad** (predeterminado en todos los equipos): solo Moonshine. Inglés con tiny o base y español con base es ([izaaku16/moonshine-base-es-ONNX](https://huggingface.co/izaaku16/moonshine-base-es-ONNX)).
-- **Solo Whisper**: más lento, por frases.
+La configuración está calibrada y no se elige en la interfaz: Moonshine base en inglés y Moonshine base en español ([izaaku16/moonshine-base-es-ONNX](https://huggingface.co/izaaku16/moonshine-base-es-ONNX)), en WebAssembly (CPU), sin usar la tarjeta gráfica.
+
+**Modo de pruebas:** al abrir la página con `?pruebas` (por ejemplo, `https://poldkent.github.io/Interpreter-Pro/?pruebas`) vuelven a aparecer los selectores de motor y de modelo: *Rápido y preciso* (Moonshine más Whisper, large-v3-turbo con WebGPU), *Máxima velocidad* (solo Moonshine, tiny o base) y *Solo Whisper*. Con 4 GB de memoria o menos, o sin un adaptador WebGPU real, nunca se usa la tarjeta gráfica ni el modelo de 1 GB.
 
 ### Inglés y español en paralelo
 

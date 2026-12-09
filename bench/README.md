@@ -38,6 +38,13 @@ Error según el volumen de las voces de fondo (40 frases, banda telefónica; vor
 - Sin las frases con voces de fondo a 3 dB (casi tan fuertes como la voz principal), el error del resto es inferior al 1 %. Ese caso extremo es el límite de los modelos que funcionan en tiempo real en una CPU antigua.
 - Probado y descartado: el reductor de ruido RNNoise empeora el reconocimiento con voces de fondo (52 % → 63 %), porque trata las voces como voz y deforma la principal.
 
+## Zenbook UX32 (Core i5-3317U, GeForce GT 620M, 4 GB)
+
+- **Velocidad:** la misma prueba completa en WebAssembly de un solo hilo, como en el navegador, tardó 0,23 s por cada segundo de audio en el equipo de pruebas (Xeon 2,3 GHz). El i5-3317U (Ivy Bridge, 2 núcleos a 1,7–2,6 GHz, AVX sin AVX2) es unas 2–2,5 veces más lento por núcleo, así que se estima 0,46–0,58: tiempo real con margen. El texto es idéntico al de la ejecución nativa (6,4 %).
+- **Instrucciones:** ONNX Runtime Web utiliza WebAssembly SIMD de 128 bits, que solo requiere SSE4.1 (Ivy Bridge lo tiene). No usa AVX2. Funciona en Chrome 109 (Windows 7).
+- **Tarjeta gráfica:** la GT 620M (Fermi) no admite WebGPU, y Chrome 109 en Windows 7 tampoco. La configuración calibrada no usa la GPU. En el modo de pruebas, la GPU solo se usa con un adaptador WebGPU real que responda en menos de 3 s y con más de 4 GB de memoria.
+- **Memoria:** el proceso con los dos motores alcanzó 0,9 GB como máximo (modelos q8 de 61 y 62 MB, memoria de WebAssembly y 8 minutos de audio). Hay que sumar el navegador (≈0,3–0,5 GB) y Windows 7 (≈1–1,5 GB). La grabación del modo Manual añade unos pocos MB, porque se guarda en bloques de 10 s. El total queda en torno a 2,5–3 GB, por debajo de 4 GB.
+
 ## Cómo reproducirlo
 
 Requiere Node.js 18 o posterior, Python 3 con `numpy`, `scipy` y `jiwer`, y `espeak-ng` (voces en español).

@@ -27,6 +27,7 @@ export class Transcript {
     if (clearLive) this.live = null;
     this.save();
     this.emit({ type: 'add', line, dropped, clearLive });
+    return line;
   }
 
   // Frase cerrada cuyo texto definitivo aún se está calculando: se muestra ya con el texto provisional
@@ -56,6 +57,17 @@ export class Transcript {
       this.emit({ type: 'update', line });
     }
     this.save();
+  }
+
+  // Segunda parte de una frase que cambió de idioma: va justo después de la primera, en su propia línea.
+  insertAfter(ref, text, lang) {
+    const i = this.lines.indexOf(ref);
+    if (i < 0) return this.add(text, lang, false);
+    const line = { id: this.nextId++, t: ref.t, lang, text };
+    this.lines.splice(i + 1, 0, line);
+    this.save();
+    this.emit({ type: 'insert', line, after: ref.id });
+    return line;
   }
 
   setLive(text, lang) {

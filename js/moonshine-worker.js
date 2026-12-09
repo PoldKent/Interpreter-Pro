@@ -12,7 +12,7 @@ import {
   Tensor,
   env,
 } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
-import { meanLogProb, pickBest, disposeOutputs } from './score.js';
+import { meanLogProb, pickBest, disposeOutputs, shouldCheckSplit, splitByLanguage } from './score.js';
 
 env.allowLocalModels = false;
 
@@ -75,10 +75,10 @@ async function run(m, audio, withScore = false) {
 
 // Transcribe con los dos motores y se queda con la versión más probable.
 async function runBoth(audio) {
-  const en = await run(asr.en, audio, true);
-  const es = await run(asr.es, audio, true);
-  const best = pickBest([{ ...en, lang: 'en' }, { ...es, lang: 'es' }]);
-  return best;
+  const en = { ...(await run(asr.en, audio, true)), lang: 'en' };
+  const es = { ...(await run(asr.es, audio, true)), lang: 'es' };
+  const best = pickBest([en, es]);
+  return { best, other: best === en ? es : en };
 }
 
 // lang: idioma elegido por el usuario ('auto' = inglés y español).
@@ -86,7 +86,13 @@ async function transcribe({ kind, segment, audio, lang }) {
   let r;
   if (kind === 'final' || (!segLang.has(segment) && audio.length >= 16000)) {
     // Al cerrar la frase, o la primera vez que hay al menos 1 s de voz, se comparan los dos idiomas.
-    r = await runBoth(audio);
+    const both = await runBoth(audio);
+    r = both.best;
+    // Al cerrar la frase: si parece contener los dos idiomas, se transcribe cada parte por separado.
+    if (kind === 'final' && shouldCheckSplit(both.best, both.other, audio.length)) {
+      const parts = await splitByLanguage(audio, runBoth);
+      if (parts) r = { ...parts[0], parts };
+    }
     segLang.set(segment, r.lang);
     if (segLang.size > 50) segLang.delete(segLang.keys().next().value);
     lastLang = r.lang;
@@ -96,7 +102,10 @@ async function transcribe({ kind, segment, audio, lang }) {
     r = { ...(await run(asr[l], audio)), lang: l };
   }
   // Con un solo idioma elegido, lo que se diga en el otro se omite.
-  if ((lang === 'en' || lang === 'es') && r.lang !== lang) return { text: '', lang: r.lang };
+  if (lang === 'en' || lang === 'es') {
+    if (r.parts) { const keep = r.parts.find((p) => p.lang === lang); return keep ? { text: keep.text, lang } : { text: '', lang: r.lang }; }
+    if (r.lang !== lang) return { text: '', lang: r.lang };
+  }
   return r;
 }
 
@@ -108,7 +117,7 @@ self.onmessage = async (e) => {
     } else if (msg.type === 'transcribe') {
       const t0 = performance.now();
       const r = await transcribe(msg);
-      self.postMessage({ type: 'result', kind: msg.kind, segment: msg.segment, text: r.text, lang: r.lang, ms: Math.round(performance.now() - t0), seconds: msg.audio.length / 16000 });
+      self.postMessage({ type: 'result', kind: msg.kind, segment: msg.segment, text: r.text, lang: r.lang, parts: r.parts ? r.parts.map((p) => ({ text: p.text, lang: p.lang })) : undefined, ms: Math.round(performance.now() - t0), seconds: msg.audio.length / 16000 });
     }
   } catch (err) {
     self.postMessage({ type: 'error', kind: msg.kind, segment: msg.segment, message: String((err && err.message) || err) });

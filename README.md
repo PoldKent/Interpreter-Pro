@@ -50,6 +50,10 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 
 En Chrome para Android y Safari para iPhone y iPad, los subtítulos se muestran a pantalla completa y la pantalla permanece encendida mientras se transcribe. Los navegadores móviles solo permiten capturar el micrófono: el audio de otras aplicaciones y de las llamadas no está disponible. En estos dispositivos se recomienda el modo *Máxima velocidad*.
 
+### Precisión medida
+
+En pruebas con frases de atención telefónica en inglés y español ([bench/](bench/README.md)), el modo *Máxima velocidad* (dos motores Moonshine base) obtuvo un 0,8 % de error en audio de llamada y es la única opción que funciona en tiempo real en equipos antiguos sin tarjeta gráfica. Cuando una frase contiene los dos idiomas, la aplicación la divide y transcribe cada parte con su motor.
+
 ### Recomendaciones
 
 - **Reducción de ruido externa (opcional):** además de la reducción integrada, puede utilizar **[NoiseClear v0.2.1](https://getnoiseclear.com/NoiseClear-Setup-0.2.1.exe)** (se recomienda esta versión, no la más reciente) junto con **VB-Cable**, y configurar «CABLE Output» como micrófono predeterminado para comunicaciones. En ese caso, desactive la reducción integrada para no procesar la voz dos veces. Mientras VB-Cable esté ocupado por NoiseClear, la aplicación no lo usa como audio del sistema; para los altavoces utilice Mezcla estéreo, otro cable virtual o «Compartir audio del sistema».

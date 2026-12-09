@@ -125,7 +125,10 @@ export class CaptionsView {
       if (this.follow && !this.hasSelection()) this.toBottom();
       return;
     }
-    if (ev.type === 'add') {
+    if (ev.type === 'insert') {
+      const prev = this.rows.get(ev.after);
+      if (prev && prev.isConnected) prev.after(this.lineNode(ev.line)); else this.list.append(this.lineNode(ev.line));
+    } else if (ev.type === 'add') {
       for (let i = 0; i < ev.dropped && this.list.firstChild; i++) this.list.firstChild.remove();
       if (this.rows.size > 6000) for (const [id, r] of this.rows) { if (!r.isConnected) this.rows.delete(id); }
       this.list.append(this.lineNode(ev.line));

@@ -24,7 +24,7 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 | 🌎 **Inglés y español** | El idioma de cada frase se detecta automáticamente. |
 | 🪟 **Ventana flotante** | Siempre visible y discreta, con el tamaño de letra y los colores que se elijan. |
 | 📋 **Texto seleccionable** | Se copia con Ctrl+C. El texto nuevo no desplaza la vista mientras hay una selección activa. |
-| 💾 **Historial permanente** | Todo el texto se guarda en el navegador y puede descargarse en formato .txt o .srt. |
+| 💾 **Historial permanente** | Todo el texto se guarda en el navegador y puede descargarse en formato .txt. |
 | 🔒 **Privacidad** | El audio no sale del equipo. Los modelos se descargan una sola vez y funcionan sin conexión. |
 | 💻 **Equipos modestos** | Sin tarjeta gráfica se utiliza solo Moonshine, que funciona correctamente en la CPU. |
 | 🔇 **Reducción de ruido** | RNNoise (la misma tecnología de NoiseClear) limpia el micrófono dentro de la aplicación, sin instalar nada. |

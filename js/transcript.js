@@ -80,17 +80,4 @@ export class Transcript {
   asText() {
     return this.lines.map((l) => l.text).join('\n');
   }
-
-  asSrt() {
-    const pad = (n, w = 2) => String(n).padStart(w, '0');
-    const fmt = (ms) => {
-      const d = new Date(ms);
-      return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())},${pad(d.getMilliseconds(), 3)}`;
-    };
-    return this.lines.map((l, i) => {
-      const next = this.lines[i + 1];
-      const end = next ? Math.min(next.t, l.t + 8000) : l.t + 4000;
-      return `${i + 1}\n${fmt(l.t)} --> ${fmt(end)}\n${l.text}\n`;
-    }).join('\n');
-  }
 }

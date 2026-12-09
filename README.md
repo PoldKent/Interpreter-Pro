@@ -31,8 +31,8 @@ El texto se selecciona y se copia como cualquier texto (sin botones especiales),
 ## Cómo se usa
 
 1. Abre **[poldkent.github.io/Interpreter-Pro](https://poldkent.github.io/Interpreter-Pro/)** en Chrome o Edge.
-2. En **Ajustes**, elige qué quieres escuchar: tu micrófono, el sonido de la computadora o los dos.
-3. Pulsa **Abrir subtítulos**. La primera vez descarga los modelos; después todo es inmediato.
+2. En **Ajustes**, elige qué quieres escuchar: tu voz, la computadora o las dos.
+3. Pulsa **Empezar**. La primera vez descarga los modelos; después todo es inmediato.
 
 > **Sonido de la computadora sin compartir pantalla:** la app busca sola la *Mezcla estéreo* de Windows o un cable virtual (VB-Cable A/B, VoiceMeeter) y lo usa para escuchar los altavoces. Si no hay ninguno, Ajustes te explica cómo activar la Mezcla estéreo en tres pasos. Compartir pantalla queda como último recurso.
 

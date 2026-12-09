@@ -9,7 +9,7 @@ const DEFAULTS = {
   source: 'mic', micDeviceId: '', sysDeviceId: '', lang: 'auto', engine: 'moonshine', settingsVersion: 0, mModel: 'base', model: 'base', device: 'auto', live: true,
   vadPreset: 'conversation', sensitivity: 5, silenceMs: 600, maxSeconds: 8, floatCompact: true,
   fontSize: 28, lineHeight: 1.35, fontFamily: 'system-ui, "Segoe UI", Roboto, Arial, sans-serif', bold: false,
-  textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, showLangTags: true, showTimes: false,
+  theme: 'dark', textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, showLangTags: true, showTimes: false,
   winWidth: 720, winHeight: 260,
 };
 const SKEY = 'ip.settings.v1';
@@ -21,9 +21,15 @@ const PRESETS = {
     help: 'Para el audio del sistema, VB-Cable o ruido de fondo: ignora mejor el fondo y corta las frases antes aunque no haya silencio.' },
   fast: { sensitivity: 6, silenceMs: 400, maxSeconds: 5,
     help: 'Frases cortas que aparecen casi al instante. Puede partir alguna frase en dos.' },
-  custom: { help: 'Tus propios valores. Abre "Ajuste fino" para cambiarlos.' },
+  custom: { help: 'Estás usando valores personalizados. Elige una opción para volver a los recomendados.' },
 };
 const VAD_KEYS = ['sensitivity', 'silenceMs', 'maxSeconds'];
+// Combinaciones de colores probadas para leer bien a cualquier distancia.
+const THEMES = {
+  dark: { textColor: '#ffffff', bgColor: '#101418' },
+  yellow: { textColor: '#ffd84d', bgColor: '#000000' },
+  light: { textColor: '#111418', bgColor: '#f6f6f1' },
+};
 let settings = { ...DEFAULTS };
 try {
   const saved = JSON.parse(localStorage.getItem(SKEY) || '{}');
@@ -110,13 +116,12 @@ function bindSettings() {
 }
 
 function showEngine() {
-  for (const el of document.querySelectorAll('[data-engine]')) el.hidden = !(el.dataset.engine === settings.engine || settings.engine === 'hybrid');
+  for (const el of document.querySelectorAll('[data-when-engine]')) el.hidden = !el.dataset.whenEngine.split(' ').includes(settings.engine);
 }
 
 function showPresetHelp() {
   const p = PRESETS[settings.vadPreset] || PRESETS.custom;
   $('preset-help').textContent = p.help;
-  if (settings.vadPreset === 'custom') $('vad-custom').open = true;
 }
 
 function onSettingChanged(key) {
@@ -124,6 +129,12 @@ function onSettingChanged(key) {
   if (key === 'vadPreset' || VAD_KEYS.includes(key)) { segmenter.set(settings); showPresetHelp(); }
   applyFloatLook();
   if (['engine', 'mModel', 'model', 'device', 'lang'].includes(key)) asr.markStale();
+  if (key === 'theme' && THEMES[settings.theme]) {
+    Object.assign(settings, THEMES[settings.theme]);
+    saveSettings();
+    views.forEach((v) => v.applySettings(settings));
+    applyFloatLook();
+  }
   if (key === 'engine') {
     showEngine();
     // "Rápido y preciso" en un PC con tarjeta gráfica usa el Whisper más preciso (large-v3-turbo).
@@ -551,18 +562,24 @@ function download(name, text) {
 bindSettings();
 listDevices();
 if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', listDevices);
-$('start').addEventListener('click', () => (running ? stop() : start()));
-// El botón principal abre la ventana flotante y empieza a escuchar.
-// Compartir el audio del sistema necesita su propio clic, así que en ese caso se empieza desde la ventana.
-$('open-float').addEventListener('click', async () => {
-  try {
-    await openFloating();
-    if (!floating || running) return;
-    if (settings.source === 'mic') start();
-    else if (resolveSysDevice() !== DISPLAY) start();
-    else setStatus('Pulsa Empezar en la ventana de subtítulos y elige qué compartir.');
-  } catch (e) { setStatus(friendlyError(e), 'error'); }
+// Un solo botón: abre la ventana flotante y empieza a escuchar; si ya escucha, se detiene.
+// Compartir pantalla necesita su propio clic, así que en ese caso se empieza desde la ventana.
+$('start').addEventListener('click', async () => {
+  if (running) { stop(); return; }
+  try { await openFloating(); } catch (e) { console.warn('Sin ventana flotante:', e); }
+  if (running) return;
+  const needsShare = settings.source !== 'mic' && resolveSysDevice() === DISPLAY;
+  if (needsShare && floating) setStatus('Pulsa Empezar en la ventana de subtítulos y elige qué compartir.');
+  else start();
 });
+
+// Pestañas de Ajustes.
+for (const tab of document.querySelectorAll('[data-tab]')) {
+  tab.addEventListener('click', () => {
+    for (const t of document.querySelectorAll('[data-tab]')) t.setAttribute('aria-selected', String(t === tab));
+    for (const panel of document.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== tab.dataset.tab;
+  });
+}
 
 // Menús de Historial y Ajustes.
 function openDialog(id) {
@@ -617,7 +634,7 @@ if (navigator.gpu && settings.engine === 'whisper' && settings.model !== 'turbo'
   navigator.gpu.requestAdapter().then((a) => { if (a && settings.model !== 'turbo') $('turbo-hint').hidden = false; }).catch(() => {});
 }
 if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) $('system-hint').hidden = false;
-setStatus('Listo. Pulsa Abrir subtítulos para empezar.');
+setStatus('Listo. Pulsa Empezar.');
 
 // Para pruebas automáticas.
 window.__ip = { transcript, settings, asr, segmenter, capture, onSamples, onResult, openFloating };

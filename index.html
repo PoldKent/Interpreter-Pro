@@ -17,8 +17,7 @@
     <h1>Interpreter Pro</h1>
     <p class="tagline">Subtítulos en vivo en inglés y español.<br>En tu navegador, gratis y sin conexión.</p>
     <div class="cover-actions">
-      <button id="open-float" type="button" class="primary big">Abrir subtítulos</button>
-      <button id="start" type="button" class="ghost-light"><span class="when-off">Empezar sin ventana</span><span class="when-on">Detener</span></button>
+      <button id="start" type="button" class="primary big"><span class="when-off">Empezar</span><span class="when-on">Detener</span></button>
     </div>
     <div class="meters" aria-label="Fuentes de audio">
       <span class="meter" data-meter="mic" data-on="false"><span class="dot"></span>Micrófono<span class="bar"><i></i></span></span>
@@ -28,11 +27,6 @@
     <progress id="progress" max="1" value="0" hidden></progress>
     <p id="note" class="note" hidden></p>
   </div>
-  <a class="support-card" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">
-    <span class="heart" aria-hidden="true">♥</span>
-    <span><strong>Gratis, sin anuncios y sin cuentas.</strong> Si Interpreter Pro te ayuda en tu trabajo, apoya al desarrollador.</span>
-    <span class="support-cta">Apoyar el proyecto</span>
-  </a>
   <nav class="cover-menu" aria-label="Menú">
     <button id="open-history" type="button" class="link">Historial <span id="count" class="muted"></span></button>
     <button id="open-settings" type="button" class="link">Ajustes</button>
@@ -61,173 +55,140 @@
   </div>
 </dialog>
 
-<dialog id="settings-dlg" class="drawer" aria-label="Ajustes">
-  <div class="drawer-head">
+<dialog id="settings-dlg" class="screen" aria-label="Ajustes">
+  <header class="screen-head">
     <h2>Ajustes</h2>
-    <button type="button" class="close" data-close aria-label="Cerrar">✕</button>
-  </div>
-  <div class="settings simple">
-    <section class="panel">
-      <h3>¿Qué quieres escuchar?</h3>
-      <div class="choice stack" data-choice="source">
-        <button type="button" data-value="mic"><strong>Mi micrófono</strong><span>Lo que digo yo</span></button>
-        <button type="button" data-value="system"><strong>El sonido de la computadora</strong><span>Videos, llamadas, reuniones</span></button>
-        <button type="button" data-value="both"><strong>Los dos</strong><span>Mi voz y la de la otra persona</span></button>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="basic" aria-selected="true">Básico</button>
+      <button type="button" role="tab" data-tab="more" aria-selected="false">Más opciones</button>
+    </div>
+    <button type="button" class="primary done" data-close>Listo</button>
+  </header>
+
+  <div class="screen-body" data-panel="basic">
+    <section class="card wide-card">
+      <h3><span class="num">1</span> ¿Qué quieres escuchar?</h3>
+      <div class="choice" data-choice="source">
+        <button type="button" data-value="mic">Mi voz</button>
+        <button type="button" data-value="system">La computadora</button>
+        <button type="button" data-value="both">Las dos</button>
       </div>
-      <label data-when-source="mic both">Tu voz (micrófono)
-        <select id="mic-device" data-setting="micDeviceId"><option value="">El de siempre</option></select>
-      </label>
-      <details class="tip" data-when-source="mic both">
-        <summary>Consejo: quita el ruido de tu micrófono</summary>
-        <p>Instala <a href="https://getnoiseclear.com/NoiseClear-Setup-0.2.1.exe">NoiseClear v0.2.1</a> (esa versión, no la última) junto con <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable</a>. NoiseClear limpia tu micrófono y lo envía a VB-Cable; después elige "CABLE Output" en <em>Tu voz (micrófono)</em>.</p>
-      </details>
-      <label data-when-source="system both">Audio de la computadora (altavoces)
-        <select id="sys-device" data-setting="sysDeviceId"><option value="">Automático</option></select>
-      </label>
-      <p id="sys-found" class="muted small" data-when-source="system both"></p>
-      <button id="dev-permission" type="button" class="ghost small-btn" hidden>Mostrar los nombres de mis dispositivos</button>
-      <div id="sys-help" class="callout" hidden>
-        <p><strong>Para escuchar los altavoces sin compartir pantalla</strong>, activa una sola vez la <em>Mezcla estéreo</em> de Windows:</p>
+      <div class="pair">
+        <label data-when-source="mic both">🎤 Mi voz sale de
+          <select id="mic-device" data-setting="micDeviceId"><option value="">El micrófono de siempre</option></select>
+        </label>
+        <label data-when-source="system both">🔊 El sonido de la computadora sale de
+          <select id="sys-device" data-setting="sysDeviceId"><option value="">Automático</option></select>
+        </label>
+      </div>
+      <p id="sys-found" class="hint" data-when-source="system both"></p>
+      <button id="dev-permission" type="button" class="ghost small-btn" hidden>Ver los nombres de mis dispositivos</button>
+      <details id="sys-help" class="howto" hidden>
+        <summary>¿Cómo escucho la computadora sin compartir pantalla?</summary>
         <ol>
           <li>Pulsa <kbd>Windows</kbd> + <kbd>R</kbd>, escribe <code>mmsys.cpl</code> y pulsa Enter.</li>
-          <li>En la pestaña <strong>Grabar</strong>, haz clic derecho en un espacio vacío y marca <strong>Mostrar dispositivos deshabilitados</strong>.</li>
-          <li>Clic derecho en <strong>Mezcla estéreo</strong> → <strong>Habilitar</strong>. Vuelve aquí y pulsa Buscar otra vez.</li>
+          <li>Pestaña <strong>Grabar</strong> → clic derecho en un espacio vacío → <strong>Mostrar dispositivos deshabilitados</strong>.</li>
+          <li>Clic derecho en <strong>Mezcla estéreo</strong> → <strong>Habilitar</strong>.</li>
         </ol>
-        <p>¿No aparece Mezcla estéreo? Instala gratis <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable A+B</a> (tu VB-Cable normal sigue para NoiseClear). Pon <strong>CABLE-A Input</strong> como salida de sonido de Windows y, en Grabar → CABLE-A Output → Propiedades → Escuchar, marca <strong>Escuchar este dispositivo</strong> para seguir oyendo por tus altavoces.</p>
-        <p><button id="sys-rescan" type="button" class="ghost small-btn">Buscar otra vez</button></p>
-      </div>
-      <p id="display-note" class="muted small" hidden>Al empezar, el navegador te preguntará qué compartir: elige la pantalla y activa "Compartir audio".</p>
-      <p id="system-hint" class="muted small" hidden>Este navegador no puede compartir pantalla; usa Mezcla estéreo o un cable virtual.</p>
+        <p>¿No aparece? Instala <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable A+B</a>, pon <strong>CABLE-A Input</strong> como salida de Windows y marca <strong>Escuchar este dispositivo</strong> en CABLE-A Output.</p>
+        <button id="sys-rescan" type="button" class="ghost small-btn">Buscar otra vez</button>
+      </details>
+      <p id="display-note" class="hint" hidden>Al empezar, el navegador te pedirá compartir la pantalla: activa "Compartir audio".</p>
+      <p id="system-hint" class="hint" hidden>Este navegador no puede compartir pantalla; usa Mezcla estéreo o un cable virtual.</p>
     </section>
 
-    <section class="panel">
-      <h3>Idiomas</h3>
+    <section class="card">
+      <h3><span class="num">2</span> Idioma</h3>
       <div class="choice" data-choice="lang">
         <button type="button" data-value="auto">Inglés y español</button>
-        <button type="button" data-value="en">Solo inglés</button>
-        <button type="button" data-value="es">Solo español</button>
+        <button type="button" data-value="en">Inglés</button>
+        <button type="button" data-value="es">Español</button>
       </div>
+      <p class="hint">Con "Inglés y español" detecta el idioma de cada frase.</p>
     </section>
 
-    <section class="panel">
-      <h3>Tamaño de la letra</h3>
+    <section class="card">
+      <h3><span class="num">3</span> Velocidad</h3>
+      <div class="choice" data-choice="engine">
+        <button type="button" data-value="hybrid">Rápido y preciso</button>
+        <button type="button" data-value="moonshine">Lo más rápido</button>
+      </div>
+      <p class="hint" data-when-engine="hybrid">El texto sale al instante y se corrige al terminar cada frase. Ideal con tarjeta gráfica.</p>
+      <p class="hint" data-when-engine="moonshine whisper">Para computadoras sin tarjeta gráfica o lentas.</p>
+    </section>
+
+    <section class="card">
+      <h3><span class="num">4</span> Cómo se ven los subtítulos</h3>
       <div class="choice" data-choice="fontSize">
-        <button type="button" data-value="20">Pequeña</button>
-        <button type="button" data-value="28">Mediana</button>
-        <button type="button" data-value="36">Grande</button>
-        <button type="button" data-value="48">Enorme</button>
+        <button type="button" data-value="20">Aa</button>
+        <button type="button" data-value="28" class="fs-m">Aa</button>
+        <button type="button" data-value="36" class="fs-l">Aa</button>
+        <button type="button" data-value="48" class="fs-xl">Aa</button>
+      </div>
+      <div class="choice themes" data-choice="theme">
+        <button type="button" data-value="dark" class="t-dark">Blanco sobre negro</button>
+        <button type="button" data-value="yellow" class="t-yellow">Amarillo sobre negro</button>
+        <button type="button" data-value="light" class="t-light">Negro sobre blanco</button>
+      </div>
+      <div class="choice" data-choice="floatCompact">
+        <button type="button" data-value="true" title="Solo el texto; los botones aparecen al pasar el ratón">Ventana discreta</button>
+        <button type="button" data-value="false" title="Botones e indicadores siempre a la vista">Con barra</button>
       </div>
     </section>
 
-    <section class="panel">
-      <h3>Ventana de subtítulos</h3>
-      <div class="choice stack" data-choice="floatCompact">
-        <button type="button" data-value="true"><strong>Discreta</strong><span>Solo el texto; los botones aparecen al pasar el ratón.</span></button>
-        <button type="button" data-value="false"><strong>Con barra</strong><span>Los botones y los indicadores siempre a la vista.</span></button>
+  </div>
+
+  <div class="screen-body" data-panel="more" hidden>
+    <section class="card">
+      <h3>Cuándo se escribe cada frase</h3>
+      <div class="choice" data-choice="vadPreset">
+        <button type="button" data-value="conversation">Normal</button>
+        <button type="button" data-value="noisy">Con ruido de fondo</button>
+        <button type="button" data-value="fast">Frases cortas</button>
       </div>
+      <p id="preset-help" class="hint"></p>
     </section>
 
-    <section class="panel">
-      <h3>Modo</h3>
-      <div class="choice stack" data-choice="engine">
-        <button type="button" data-value="hybrid"><strong>Rápido y preciso</strong><span>El texto sale al instante y se corrige al acabar cada frase. Mejor con tarjeta gráfica.</span></button>
-        <button type="button" data-value="moonshine"><strong>Lo más rápido</strong><span>Para computadoras lentas o sin tarjeta gráfica.</span></button>
-      </div>
+    <section class="card">
+      <h3>Qué se ve en los subtítulos</h3>
+      <label class="check"><input type="checkbox" data-setting="live"> El texto mientras hablan (no solo al terminar)</label>
+      <label class="check"><input type="checkbox" data-setting="showLangTags"> La marca EN / ES de cada frase</label>
+      <label class="check"><input type="checkbox" data-setting="showTimes"> La hora de cada frase</label>
+      <p class="hint">Las marcas y la hora no se copian con el texto.</p>
     </section>
 
-    <details class="panel advanced">
-      <summary>Avanzado</summary>
-      <h4>Motor</h4>
-      <label>Motor de reconocimiento
-        <select data-setting="engine">
-          <option value="hybrid">Moonshine en vivo + Whisper al cerrar cada frase</option>
-          <option value="moonshine">Solo Moonshine</option>
-          <option value="whisper">Solo Whisper (más lento, por frases)</option>
+    <section class="card">
+      <h3>Tamaño de la ventana al abrirla</h3>
+      <div class="pair">
+        <label>Ancho <input type="number" min="240" max="2400" step="10" data-setting="winWidth"></label>
+        <label>Alto <input type="number" min="120" max="1600" step="10" data-setting="winHeight"></label>
+      </div>
+      <p id="float-hint" class="hint" hidden>Tu navegador no permite ventanas siempre visibles (desde Chrome y Edge 116). Se abrirá una ventana normal.</p>
+    </section>
+
+    <section class="card">
+      <h3>Modelos de voz</h3>
+      <label>Escritura en vivo (Moonshine)
+        <select data-setting="mModel">
+          <option value="base">Preciso (~65 MB)</option>
+          <option value="tiny">Ligero, para equipos muy lentos (~30 MB)</option>
         </select>
       </label>
-      <div data-engine="moonshine">
-        <label>Modelo de inglés
-          <select data-setting="mModel">
-            <option value="base">Moonshine base · más preciso, ~65 MB</option>
-            <option value="tiny">Moonshine tiny · el más rápido, ~30 MB (equipos muy lentos)</option>
-          </select>
-        </label>
-        <p class="muted small">El español usa Moonshine base en español (~65 MB). Con "Inglés y español" se descarga además Whisper tiny (~40 MB) solo para saber en qué idioma va cada frase. Funciona con CPU en cualquier PC; la primera vez descarga los modelos.</p>
-      </div>
-      <div data-engine="whisper">
-        <label>Modelo
-          <select data-setting="model">
-            <option value="tiny">Whisper tiny · el más rápido, ~40 MB</option>
-            <option value="base">Whisper base · equilibrado, ~80 MB (CPU)</option>
-            <option value="small">Whisper small · más preciso, ~250 MB</option>
-            <option value="turbo">Whisper large-v3-turbo · el más preciso, ~1 GB, recomendado con GPU</option>
-          </select>
-        </label>
-        <p id="turbo-hint" class="muted small" hidden>Tu navegador puede usar la GPU: prueba <strong>Whisper large-v3-turbo</strong>, el más preciso (el mismo que usas en Vibe).</p>
-        <label>Procesador
-          <select data-setting="device">
-            <option value="auto">Automático (GPU si está disponible)</option>
-            <option value="webgpu">GPU (WebGPU)</option>
-            <option value="wasm">CPU (WebAssembly)</option>
-          </select>
-        </label>
-      </div>
-      <label class="check"><input type="checkbox" data-setting="live"> Mostrar texto provisional mientras hablan</label>
-      <p class="muted small">En equipos lentos, desactívalo: la frase aparece al terminar de hablar y el motor va más holgado.</p>
-      <label>Cómo cortar las frases
-        <select data-setting="vadPreset">
-          <option value="conversation">Conversación o micrófono (recomendado)</option>
-          <option value="noisy">Video, reunión o con música de fondo</option>
-          <option value="fast">Lo más rápido (frases cortas)</option>
-          <option value="custom">Personalizado</option>
+      <label data-when-engine="hybrid whisper">Corrección de cada frase (Whisper)
+        <select data-setting="model">
+          <option value="turbo">Máxima precisión, con tarjeta gráfica (~1 GB)</option>
+          <option value="small">Alta (~250 MB)</option>
+          <option value="base">Media (~80 MB)</option>
+          <option value="tiny">Básica (~40 MB)</option>
         </select>
       </label>
-      <p id="preset-help" class="muted small"></p>
-      <details id="vad-custom" class="tip">
-        <summary>Ajuste fino (cambia a Personalizado)</summary>
-        <label>Sensibilidad a la voz <output data-out="sensitivity"></output>
-          <input type="range" min="1" max="10" step="1" data-setting="sensitivity">
-        </label>
-        <p class="muted small">Súbela si se pierden palabras dichas en voz baja. Bájala si aparece texto inventado cuando nadie habla o hay ruido.</p>
-        <label>Pausa para cerrar una frase (ms) <output data-out="silenceMs"></output>
-          <input type="range" min="300" max="1500" step="50" data-setting="silenceMs">
-        </label>
-        <p class="muted small">El silencio que espera antes de escribir la frase. Menos: aparece antes pero se corta más. Más: frases completas pero tardan.</p>
-        <label>Duración máxima de una frase (s) <output data-out="maxSeconds"></output>
-          <input type="range" min="3" max="20" step="1" data-setting="maxSeconds">
-        </label>
-        <p class="muted small">Si alguien habla sin parar, la frase se escribe al llegar a este tiempo. Menos: el texto aparece antes.</p>
-      </details>
-      <h4>Ventana</h4>
-      <p id="float-hint" class="muted small" hidden>Tu navegador no permite ventanas siempre visibles (llegaron en Chrome y Edge 116). Se abrirá una ventana normal.</p>
-      <label>Tamaño exacto de letra <output data-out="fontSize"></output>
-        <input type="range" min="12" max="72" step="1" data-setting="fontSize">
-      </label>
-      <div class="grid2">
-        <label>Ancho (px) <input type="number" min="240" max="2400" step="10" data-setting="winWidth"></label>
-        <label>Alto (px) <input type="number" min="120" max="1600" step="10" data-setting="winHeight"></label>
-      </div>
-      <label>Interlineado <output data-out="lineHeight"></output>
-        <input type="range" min="1" max="2" step="0.05" data-setting="lineHeight">
-      </label>
-      <label>Letra
-        <select data-setting="fontFamily">
-          <option value='system-ui, "Segoe UI", Roboto, Arial, sans-serif'>Sistema</option>
-          <option value='Verdana, Tahoma, sans-serif'>Verdana (muy legible)</option>
-          <option value='Georgia, "Times New Roman", serif'>Georgia</option>
-          <option value='Consolas, "Courier New", monospace'>Monoespaciada</option>
-        </select>
-      </label>
-      <label class="check"><input type="checkbox" data-setting="bold"> Letra en negrita</label>
-      <div class="grid2">
-        <label>Color de texto <input type="color" data-setting="textColor"></label>
-        <label>Color de fondo <input type="color" data-setting="bgColor"></label>
-      </div>
-      <label class="check"><input type="checkbox" data-setting="showLangTags"> Mostrar EN / ES junto a cada frase</label>
-      <label class="check"><input type="checkbox" data-setting="showTimes"> Mostrar la hora de cada frase</label>
-      <p class="muted small">Las etiquetas y la hora no se copian al seleccionar el texto.</p>
-      <h4>Audio</h4>
-    </details>
+      <p id="turbo-hint" class="hint" hidden>Tu equipo tiene tarjeta gráfica: elige "Máxima precisión".</p>
+    </section>
+
+    <section class="card">
+      <h3>Menos ruido en tu micrófono</h3>
+      <p class="hint">Instala <a href="https://getnoiseclear.com/NoiseClear-Setup-0.2.1.exe">NoiseClear v0.2.1</a> (esa versión, no la última) con <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable</a>. Después, en Básico, elige "CABLE Output" como tu voz.</p>
+    </section>
   </div>
 </dialog>
 

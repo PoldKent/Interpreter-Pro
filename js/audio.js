@@ -79,11 +79,17 @@ export class AudioCapture {
     const streams = [];
     this.micLabel = '';
     if (source === 'mic' || source === 'both') {
+      // Si el dispositivo elegido ya no existe (desconectado, o sin «comunicaciones» en este navegador),
+      // se usa el micrófono predeterminado.
       const ask = (clean) => navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: clean, noiseSuppression: clean, autoGainControl: clean, channelCount: 1,
           ...(micDeviceId ? { deviceId: { exact: micDeviceId } } : {}),
         },
+      }).catch((err) => {
+        if (!micDeviceId || !['OverconstrainedError', 'NotFoundError'].includes(err && err.name)) throw err;
+        micDeviceId = '';
+        return ask(clean);
       });
       let mic = await ask(true);
       const label = (mic.getAudioTracks()[0] || {}).label || '';
@@ -110,14 +116,27 @@ export class AudioCapture {
       if (!navigator.mediaDevices.getDisplayMedia) {
         throw new Error('Este navegador no permite capturar el audio del sistema. Utilice el micrófono.');
       }
-      const s = await navigator.mediaDevices.getDisplayMedia({
-        video: true,
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-        systemAudio: 'include',
-      });
+      const shareError = () => {
+        const e = new Error('No se compartió el audio del sistema. Pulse de nuevo «Compartir audio del sistema», seleccione «Toda la pantalla» y active «Compartir también el audio del sistema».');
+        e.name = 'ShareError';
+        return e;
+      };
+      let s;
+      try {
+        s = await navigator.mediaDevices.getDisplayMedia({
+          // «Toda la pantalla» es la opción que permite compartir el audio de todo el sistema en Windows.
+          video: { displaySurface: 'monitor' },
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+          systemAudio: 'include', selfBrowserSurface: 'exclude', monitorTypeSurfaces: 'include',
+        });
+      } catch (err) {
+        streams.forEach((x) => x.stream.getTracks().forEach((t) => t.stop()));
+        throw shareError();
+      }
       if (!s.getAudioTracks().length) {
         s.getTracks().forEach((t) => t.stop());
-        throw new Error('No se compartió audio. Al seleccionar la pantalla o la pestaña, active «Compartir audio».');
+        streams.forEach((x) => x.stream.getTracks().forEach((t) => t.stop()));
+        throw shareError();
       }
       streams.push({ kind: 'system', stream: s });
     }

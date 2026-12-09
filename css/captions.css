@@ -82,3 +82,10 @@ body[data-mobile="true"] .mobile-only { display: block; }
 .stage .float-btn { min-height: 40px; padding: 8px 14px; font-size: 14px; }
 .stage .float-close { background: rgba(255, 255, 255, .12); }
 .stage .float-status { flex-basis: 100%; order: 5; white-space: normal; }
+
+/* Esperando que el usuario comparta el audio del sistema: la barra y el botón quedan siempre a la vista. */
+.float-body.needs-share .float-bar, .stage.needs-share .float-bar { opacity: 1 !important; position: static; }
+.needs-share #float-toggle { background: #f59e0b; color: #111; font-size: 14px; padding: 10px 14px; animation: ip-pulse-btn 1.6s ease-in-out infinite; }
+@keyframes ip-pulse-btn { 50% { box-shadow: 0 0 0 5px rgba(245, 158, 11, .35); } }
+@media (prefers-reduced-motion: reduce) { .needs-share #float-toggle { animation: none; } }
+.needs-share .float-status { white-space: normal; flex-basis: 100%; order: 5; opacity: .9; }

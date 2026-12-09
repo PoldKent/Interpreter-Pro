@@ -164,7 +164,7 @@ function onSettingChanged(key) {
   if ((key === 'winWidth' || key === 'winHeight') && floating && floating.win && floating.win.resizeTo) {
     try { floating.win.resizeTo(settings.winWidth, settings.winHeight); } catch (e) { /* algunos navegadores no lo permiten */ }
   }
-  if (['source', 'micDeviceId', 'sysDeviceId'].includes(key)) showSysChoice();
+  if (['source', 'micDeviceId', 'sysDeviceId'].includes(key)) { showSysChoice(); syncToggle(); }
   if (key === 'source' && running) setStatus('La nueva fuente de audio se aplicará la próxima vez que se inicie.');
 }
 
@@ -420,8 +420,15 @@ function stop() {
   setStatus('Detenido. El historial se conserva.');
 }
 
+// Sin Mezcla estéreo ni cable virtual, el audio del sistema se obtiene compartiendo la pantalla.
+const needsShare = () => !MOBILE && settings.source !== 'mic' && resolveSysDevice() === DISPLAY;
+
 function syncToggle() {
-  if (floating) floating.doc.getElementById('float-toggle').textContent = running ? 'Detener' : 'Empezar';
+  if (!floating) return;
+  const waiting = !running && needsShare();
+  floating.doc.getElementById('float-toggle').textContent = running ? 'Detener' : waiting ? 'Compartir audio del sistema' : 'Empezar';
+  // Mientras espera ese clic, la barra queda siempre visible aunque la ventana sea discreta.
+  (floating.root || floating.doc.body).classList.toggle('needs-share', waiting);
 }
 
 function listeningText() {
@@ -433,6 +440,7 @@ function listeningText() {
 function friendlyError(err) {
   const n = err && err.name;
   if (n === 'NotAllowedError') return 'No se concedió permiso para usar el micrófono. Pulse Empezar de nuevo y acepte el permiso.';
+  if (n === 'ShareError') return err.message;
   if (n === 'NotFoundError') return 'No se encontró ningún micrófono.';
   if (n === 'NotReadableError') return 'El micrófono está en uso por otra aplicación o no está disponible.';
   return (err && err.message) || String(err);
@@ -537,7 +545,7 @@ function showSysChoice() {
     : id === DISPLAY && settings.sysDeviceId === DISPLAY ? 'Audio del sistema: compartir pantalla o pestaña.'
     : !named ? 'Pulse el botón inferior para buscar Mezcla estéreo o un cable virtual.'
     : loopbacks().length ? 'No se encontró Mezcla estéreo. «CABLE Output» no se selecciona automáticamente porque normalmente corresponde al micrófono de NoiseClear.'
-    : 'No se encontró Mezcla estéreo ni ningún cable virtual.';
+    : 'No se encontró Mezcla estéreo ni ningún cable virtual. Al iniciar se solicitará compartir la pantalla con audio. Para evitarlo, habilite Mezcla estéreo con las instrucciones siguientes.';
   $('sys-help').hidden = !(wantsSys && named && !dev);
   $('display-note').hidden = !(wantsSys && id === DISPLAY);
 }
@@ -672,8 +680,10 @@ $('start').addEventListener('click', async () => {
   capture.prime();
   try { await openFloating(); } catch (e) { console.warn('Sin ventana flotante:', e); }
   if (running) return;
-  const needsShare = settings.source !== 'mic' && resolveSysDevice() === DISPLAY;
-  if (needsShare && floating) setStatus('Pulse Empezar en la ventana de subtítulos y seleccione qué desea compartir.');
+  if (needsShare() && floating) {
+    syncToggle();
+    setStatus('No se encontró Mezcla estéreo ni un cable virtual. En la ventana de subtítulos, pulse «Compartir audio del sistema», seleccione «Toda la pantalla» y active «Compartir también el audio del sistema».', 'busy');
+  }
   else start();
 });
 
@@ -744,4 +754,4 @@ if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
 }
 
 // Para pruebas automáticas.
-window.__ip = { transcript, settings, asr, segmenter, capture, onSamples, onResult, openFloating, MOBILE };
+window.__ip = { get floating() { return floating; }, transcript, settings, asr, segmenter, capture, onSamples, onResult, openFloating, MOBILE };

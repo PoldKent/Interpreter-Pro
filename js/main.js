@@ -285,8 +285,11 @@ function clean(text) {
   if (!/[A-Za-zÀ-ÿ]/.test(t)) return '';
   if (HALLUCINATIONS.includes(norm(t))) return '';
   // Si casi todo son las mismas palabras repetidas, es un bucle del modelo, no voz real.
-  const words = norm(t).split(' ').filter(Boolean);
-  if (words.length >= 8 && new Set(words).size / words.length < 0.3) return '';
+  const words = t.toLowerCase().split(/[\s\-–—.,]+/).filter(Boolean);
+  if (words.length >= 5 && new Set(words).size / words.length < 0.3) return '';
+  // Tartamudeo inventado ("E-e-e-e-e-e", "aaaaah"): casi todo son una o dos letras repetidas.
+  const letters = t.toLowerCase().replace(/[^a-zà-ÿ]/g, '');
+  if (letters.length >= 5 && new Set(letters).size <= 2) return '';
   return collapseRepeats(t);
 }
 
@@ -442,17 +445,17 @@ async function listDevices() {
     sys.append(g);
   }
   const others = inputs.filter((d) => !loops.includes(d));
-  if (others.length) {
-    const g = document.createElement('optgroup');
-    g.label = 'Otras entradas';
-    others.forEach((d, i) => g.append(new Option(d.label || `Entrada de audio ${i + 1}`, d.deviceId)));
-    sys.append(g);
-  }
+  // Solo se ofrecen entradas que traen el sonido de la computadora: elegir aquí un micrófono mezclaría
+  // dos veces la misma voz (con retraso y ruido distintos) y arruina la precisión.
+  void others;
   const share = new Option('Compartir pantalla o pestaña (último recurso)', DISPLAY);
   if (!navigator.mediaDevices.getDisplayMedia) share.disabled = true;
   sys.append(share);
   const keep = settings.sysDeviceId;
-  sys.value = keep === DISPLAY || inputs.some((d) => d.deviceId === keep) ? keep : '';
+  const valid = keep === DISPLAY || loops.some((d) => d.deviceId === keep);
+  // Un ajuste guardado que apunta a un micrófono (de versiones anteriores) vuelve a Automático.
+  if (keep && !valid && named) { settings.sysDeviceId = ''; saveSettings(); }
+  sys.value = valid ? keep : '';
   showSysChoice();
 }
 
@@ -461,12 +464,13 @@ async function listDevices() {
 function loopbacks() {
   const micId = settings.micDeviceId;
   return inputs
-    .filter((d) => loopbackRank(d.label) >= 0 && !(settings.source === 'both' && d.deviceId === micId))
+    .filter((d) => loopbackRank(d.label) >= 0 && !(micId && d.deviceId === micId))
     .sort((a, b) => loopbackRank(a.label) - loopbackRank(b.label));
 }
 
 function resolveSysDevice() {
-  if (settings.sysDeviceId) return settings.sysDeviceId;
+  const chosen = settings.sysDeviceId;
+  if (chosen === DISPLAY || loopbacks().some((d) => d.deviceId === chosen)) return chosen;
   const best = loopbacks()[0];
   return best ? best.deviceId : DISPLAY;
 }

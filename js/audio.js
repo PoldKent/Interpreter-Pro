@@ -1,6 +1,20 @@
 // Captura de audio (micrófono, sistema o pestaña) a 16 kHz y corte en frases con un detector de voz por energía.
 
 const SR = 16000;
+export const DISPLAY = 'display';
+
+// Entradas que en realidad traen el sonido de la computadora, de la más cómoda a la menos.
+// "CABLE Output" va al final porque muchas veces ya lo usa NoiseClear para el micrófono.
+const LOOPBACK = [
+  /stereo mix|mezcla est[eé]reo|mixage st[eé]r[eé]o|what u hear|wave out mix|loopback/i,
+  /voicemeeter (aux )?out/i,
+  /cable-[a-d] output|cable [a-d] output/i,
+  /cable output|vb-audio|virtual cable/i,
+];
+export function loopbackRank(label) {
+  const i = LOOPBACK.findIndex((re) => re.test(label || ''));
+  return i < 0 ? -1 : i;
+}
 const FRAME = 480; // 30 ms
 
 const WORKLET_SRC = `
@@ -45,7 +59,9 @@ export class AudioCapture {
     return out;
   }
 
-  async start(source, micDeviceId = '') {
+  // sysDeviceId: entrada que trae el sonido de los altavoces (Mezcla estéreo, CABLE Output, VoiceMeeter…).
+  // Con DISPLAY se usa "compartir pantalla", que queda como último recurso.
+  async start(source, micDeviceId = '', sysDeviceId = DISPLAY) {
     const streams = [];
     this.micLabel = '';
     if (source === 'mic' || source === 'both') {
@@ -66,7 +82,17 @@ export class AudioCapture {
       this.micLabel = label;
       streams.push({ kind: 'mic', stream: mic });
     }
-    if (source === 'system' || source === 'both') {
+    this.sysLabel = '';
+    if ((source === 'system' || source === 'both') && sysDeviceId && sysDeviceId !== DISPLAY) {
+      if (source === 'both' && sysDeviceId === micDeviceId) {
+        throw new Error('El micrófono y el audio de la computadora son el mismo dispositivo. Elige otro en Ajustes.');
+      }
+      const s = await navigator.mediaDevices.getUserMedia({
+        audio: { deviceId: { exact: sysDeviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+      });
+      this.sysLabel = (s.getAudioTracks()[0] || {}).label || '';
+      streams.push({ kind: 'system', stream: s });
+    } else if (source === 'system' || source === 'both') {
       if (!navigator.mediaDevices.getDisplayMedia) {
         throw new Error('Este navegador no permite capturar el audio del sistema. Usa el micrófono.');
       }

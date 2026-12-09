@@ -52,6 +52,7 @@ En Chrome para Android y Safari para iPhone y iPad, los subtítulos se muestran 
 
 ### Recomendaciones
 
+- **Reducción de ruido externa (opcional):** además de la reducción integrada, puede utilizar **[NoiseClear v0.2.1](https://getnoiseclear.com/NoiseClear-Setup-0.2.1.exe)** (se recomienda esta versión, no la más reciente) junto con **VB-Cable**, y configurar «CABLE Output» como micrófono predeterminado para comunicaciones. En ese caso, desactive la reducción integrada para no procesar la voz dos veces. Mientras VB-Cable esté ocupado por NoiseClear, la aplicación no lo usa como audio del sistema; para los altavoces utilice Mezcla estéreo, otro cable virtual o «Compartir audio del sistema».
 - **Llamadas:** el modo *Frases completas* (predeterminado) agrupa el habla en frases de al menos 4 segundos para que Whisper disponga de contexto suficiente.
 - **Equipos lentos:** en Ajustes → Modo de transcripción, seleccione *Máxima velocidad*.
 

@@ -53,15 +53,21 @@ En *Motor → Cómo cortar las frases* elige un modo en vez de mover los ajustes
 
 ### Transparencia de la ventana flotante
 
-Un navegador no puede hacer transparente su propia ventana. En Windows se consigue con [AutoHotkey v2](https://www.autohotkey.com/) y el script `tools/transparencia.ahk`: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↓</kbd> más transparente, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↑</kbd> menos, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>0</kbd> opaca.
+Un navegador no puede hacer transparente su propia ventana. Instala [AutoHotkey v2](https://www.autohotkey.com/) y deja abierto `tools/transparencia.ahk`: el control *Ajustes → Ventana flotante → Opacidad de la ventana* se aplica al momento (la página anuncia la opacidad en su título y el ayudante la aplica a la ventana de subtítulos). También tiene atajos: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↓</kbd>/<kbd>↑</kbd> y <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>0</kbd>.
+
+### Motores
+
+- **Moonshine (predeterminado):** inglés con Moonshine tiny o base, español con Moonshine base es ([izaaku16/moonshine-base-es-ONNX](https://huggingface.co/izaaku16/moonshine-base-es-ONNX)), y Whisper tiny solo para saber el idioma de cada frase. Como no rellena el audio a 30 s, el texto provisional se recalcula cada ~0,25 s, también con CPU.
+- **Whisper:** tiny, base, small o large-v3-turbo; más lento, por frases.
 
 ### Estructura
 
 | Archivo | Qué hace |
 | --- | --- |
-| `index.html` | Página de ajustes y plantilla de la ventana flotante |
+| `index.html` | Portada, menús de Ajustes e Historial y plantilla de la ventana flotante |
 | `js/main.js` | Ajustes, arranque y parada, cola del motor y ventana flotante |
 | `js/audio.js` | Captura de audio a 16 kHz, medidores por fuente y corte en frases |
+| `js/moonshine-worker.js` | Moonshine con Transformers.js en un Web Worker (motor principal) |
 | `js/asr-worker.js` | Whisper con Transformers.js en un Web Worker; detecta inglés o español |
 | `js/captions-view.js` | Dibuja los subtítulos sin romper la selección |
 | `js/transcript.js` | Historial guardado en el navegador y exportación |

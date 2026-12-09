@@ -708,7 +708,6 @@ for (const d of document.querySelectorAll('dialog')) {
   });
 }
 $('dl-txt').addEventListener('click', () => download('subtitulos.txt', transcript.asText()));
-$('dl-srt').addEventListener('click', () => download('subtitulos.srt', transcript.asSrt()));
 $('clear').addEventListener('click', () => {
   const b = $('clear');
   if (b.dataset.confirm === 'true') { transcript.clear(); b.dataset.confirm = 'false'; b.textContent = 'Borrar historial'; return; }

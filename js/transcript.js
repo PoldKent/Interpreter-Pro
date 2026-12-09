@@ -29,6 +29,35 @@ export class Transcript {
     this.emit({ type: 'add', line, dropped, clearLive });
   }
 
+  // Frase cerrada cuyo texto definitivo aún se está calculando: se muestra ya con el texto provisional
+  // y se corrige en su sitio cuando llega la versión final (por ejemplo, la de Whisper).
+  addPending(seg, text, lang) {
+    const line = { id: this.nextId++, t: Date.now(), lang, text, seg, pending: true };
+    this.lines.push(line);
+    this.live = null;
+    this.emit({ type: 'add', line, dropped: 0, clearLive: true });
+    return line;
+  }
+
+  findPending(seg) {
+    for (let i = this.lines.length - 1; i >= 0 && i >= this.lines.length - 30; i--) {
+      if (this.lines[i].pending && this.lines[i].seg === seg) return this.lines[i];
+    }
+    return null;
+  }
+
+  resolve(line, text, lang) {
+    delete line.pending; delete line.seg;
+    if (!text) {
+      this.lines.splice(this.lines.indexOf(line), 1);
+      this.emit({ type: 'remove', line });
+    } else {
+      line.text = text; line.lang = lang;
+      this.emit({ type: 'update', line });
+    }
+    this.save();
+  }
+
   setLive(text, lang) {
     this.live = text ? { text, lang } : null;
     this.emit({ type: 'live', live: this.live });
@@ -44,7 +73,7 @@ export class Transcript {
   save() {
     clearTimeout(this._t);
     this._t = setTimeout(() => {
-      try { localStorage.setItem(KEY, JSON.stringify(this.lines)); } catch (e) { /* lleno o bloqueado */ }
+      try { localStorage.setItem(KEY, JSON.stringify(this.lines.filter((l) => !l.pending))); } catch (e) { /* lleno o bloqueado */ }
     }, 300);
   }
 

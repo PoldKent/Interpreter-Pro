@@ -86,3 +86,23 @@ dialog.drawer[open] { animation: ip-slide .18s ease-out; }
 .drawer-head h2 { font-size: 20px; margin: 0; }
 button.close { min-height: 40px; min-width: 40px; padding: 0; border-radius: 50%; background: transparent; }
 .settings h3 { font-size: 15px; margin: 0 0 12px; }
+
+/* Ajustes sencillos: botones de opción grandes. */
+.settings.simple .panel { padding: 14px 16px; }
+.choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 6px; }
+.choice.stack { grid-template-columns: 1fr; }
+.choice button { min-height: 44px; padding: 8px 10px; font-weight: 600; text-align: center; background: var(--bg); border-color: var(--line); }
+.choice.stack button { text-align: left; display: grid; gap: 2px; padding: 10px 14px; }
+.choice button span { font-weight: 400; font-size: 13px; color: var(--muted); }
+.choice button[aria-pressed="true"] { border-color: var(--accent); background: rgba(47, 124, 246, .14); box-shadow: inset 0 0 0 1px var(--accent); }
+.choice button[aria-pressed="true"]::before { content: "✓ "; color: var(--accent); }
+.choice.stack button[aria-pressed="true"]::before { content: none; }
+.choice button:disabled { opacity: .45; cursor: not-allowed; }
+.settings.simple label { margin-top: 12px; }
+.callout { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(245, 165, 36, .12); border: 1px solid rgba(245, 165, 36, .4); font-size: 14px; }
+.callout p { margin: 0 0 6px; }
+.callout ol { margin: 0 0 6px; padding-left: 20px; }
+.callout a { color: var(--accent); font-weight: 600; }
+details.advanced > summary { cursor: pointer; font-weight: 700; font-size: 15px; }
+details.advanced[open] > summary { margin-bottom: 10px; }
+.advanced h4 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 10px; }

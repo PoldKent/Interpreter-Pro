@@ -8,6 +8,14 @@
 
 global opacidad := 100
 global ultimaMarca := ""
+
+; La primera vez se añade al inicio de Windows, para no tener que abrirlo nunca más.
+acceso := A_Startup "\Interpreter Pro - transparencia.lnk"
+if !FileExist(acceso) {
+    try FileCreateShortcut(A_ScriptFullPath, acceso, A_ScriptDir)
+    TrayTip("Listo: la transparencia de Interpreter Pro ya funciona y se abrirá sola al encender la computadora.", "Interpreter Pro")
+}
+A_IconTip := "Interpreter Pro: transparencia de subtítulos"
 SetTimer(Sincronizar, 300)
 
 Sincronizar() {

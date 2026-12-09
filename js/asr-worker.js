@@ -165,7 +165,6 @@ async function transcribeOnce(audio, lang, kind) {
   return { best, other: best === en ? es : en };
 }
 
-let busy = false;
 self.onmessage = async (e) => {
   const msg = e.data;
   try {
@@ -173,14 +172,11 @@ self.onmessage = async (e) => {
       await load(msg);
     } else if (msg.type === 'transcribe') {
       if (!model) return;
-      busy = true;
       const t0 = performance.now();
       const r = await transcribe(msg);
-      busy = false;
       self.postMessage({ type: 'result', id: msg.id, kind: msg.kind, segment: msg.segment, text: r.text, lang: r.lang, parts: r.parts ? r.parts.map((p) => ({ text: p.text, lang: p.lang })) : undefined, ms: Math.round(performance.now() - t0), seconds: msg.audio.length / 16000 });
     }
   } catch (err) {
-    busy = false;
     self.postMessage({ type: 'error', id: msg.id, kind: msg.kind, segment: msg.segment, message: String(err && err.message || err) });
   }
 };

@@ -57,3 +57,7 @@
 .float-status { flex: 1 1 auto; min-width: 0; font-size: 12px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .float-btn { border: 0; border-radius: 6px; padding: 6px 10px; font: 600 12px/1 system-ui, sans-serif; background: #2f7cf6; color: #fff; cursor: pointer; }
 .float-captions { flex: 1 1 auto; min-height: 0; border-radius: 0; }
+/* Modo compacto: la barra flota encima del texto y solo se ve al pasar el ratón. */
+.float-body.compact .float-wrap { position: relative; }
+.float-body.compact .float-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 2; opacity: 0; transition: opacity .15s; }
+.float-body.compact:hover .float-bar, .float-body.compact .float-bar:focus-within { opacity: 1; }

@@ -29,6 +29,7 @@ export class AudioCapture {
     this.streams = [];
     this.ctx = null;
     this.meters = {}; // { mic: AnalyserNode, system: AnalyserNode }
+    this.micLabel = '';
     this._buf = new Float32Array(512);
   }
 
@@ -46,13 +47,24 @@ export class AudioCapture {
 
   async start(source, micDeviceId = '') {
     const streams = [];
+    this.micLabel = '';
     if (source === 'mic' || source === 'both') {
-      streams.push({ kind: 'mic', stream: await navigator.mediaDevices.getUserMedia({
+      const ask = (clean) => navigator.mediaDevices.getUserMedia({
         audio: {
-          echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1,
+          echoCancellation: clean, noiseSuppression: clean, autoGainControl: clean, channelCount: 1,
           ...(micDeviceId ? { deviceId: { exact: micDeviceId } } : {}),
         },
-      }) });
+      });
+      let mic = await ask(true);
+      const label = (mic.getAudioTracks()[0] || {}).label || '';
+      // Un cable virtual (VB-Cable, VoiceMeeter, Mezcla estéreo) ya trae el audio limpio o es el del sistema:
+      // el filtro de ruido y el control de volumen del navegador lo empeoran y borran las pausas.
+      if (/cable|voicemeeter|vb-audio|stereo mix|mezcla est/i.test(label)) {
+        mic.getTracks().forEach((t) => t.stop());
+        mic = await ask(false);
+      }
+      this.micLabel = label;
+      streams.push({ kind: 'mic', stream: mic });
     }
     if (source === 'system' || source === 'both') {
       if (!navigator.mediaDevices.getDisplayMedia) {
@@ -130,24 +142,45 @@ function downsample(input, ratio) {
 }
 
 // Corta el audio en frases: empieza al detectar voz y termina tras una pausa o al llegar al máximo de duración.
+// El ruido de fondo se mide como el nivel más bajo de los últimos ~4 s (percentil 15), también mientras hay voz,
+// para que con música, un vídeo o el ruido de un cable virtual se sigan detectando las pausas al hablar.
 export class Segmenter {
   constructor(opts) {
     this.set(opts);
-    this.noise = 0.004;
+    this.hist = []; // RMS de los últimos ~4 s
+    this.floor = 0.003;
     this.pending = new Float32Array(0);
     this.pre = []; // ~300 ms antes de la voz
-    this.seg = null; // { id, chunks:[], length, silence, voiced }
+    this.seg = null; // { id, chunks:[], rms:[], length, silence, voiced, peak }
     this.nextId = 1;
     this.level = 0;
+    this.n = 0;
   }
 
-  set({ silenceMs = 700, maxSeconds = 12, sensitivity = 5 } = {}) {
-    this.silenceFrames = Math.round(silenceMs / 30);
-    this.maxSamples = maxSeconds * SR;
+  set({ silenceMs = 600, maxSeconds = 8, sensitivity = 5 } = {}) {
+    this.silenceFrames = Math.max(5, Math.round(silenceMs / 30));
+    this.maxFrames = Math.round((maxSeconds * SR) / FRAME);
     // Sensibilidad 1..10: más alta = detecta voz más baja.
     this.ratio = 6 - sensitivity * 0.45; // 1..10 -> 5.55..1.5
     this.minAbs = 0.012 - sensitivity * 0.001; // 0.011..0.002
   }
+
+  updateFloor(rms) {
+    this.hist.push(rms);
+    if (this.hist.length > 133) this.hist.shift();
+    if (++this.n % 10 === 0 && this.hist.length >= 20) {
+      const sorted = this.hist.slice().sort((a, b) => a - b);
+      this.floor = Math.max(1e-4, sorted[Math.floor(sorted.length * 0.15)]);
+    }
+  }
+
+  newSeg(chunks, rmsList) {
+    const seg = { id: this.nextId++, chunks, rms: rmsList, length: chunks.length * FRAME, silence: 0, voiced: 0, peak: 0 };
+    for (const r of rmsList) if (r > this.thr()) { seg.voiced++; seg.peak = Math.max(seg.peak, r); }
+    return seg;
+  }
+
+  thr() { return Math.max(this.floor * this.ratio, this.minAbs); }
 
   // Devuelve eventos: { type:'start'|'grow'|'end', seg }
   push(samples) {
@@ -164,28 +197,39 @@ export class Segmenter {
       for (let k = 0; k < f.length; k++) sum += f[k] * f[k];
       const rms = Math.sqrt(sum / f.length);
       this.level = rms;
-      const thr = Math.max(this.noise * this.ratio, this.minAbs);
-      const voiced = rms > thr;
+      this.updateFloor(rms);
+      const voiced = rms > this.thr();
       const copy = f.slice(0);
 
       if (!this.seg) {
-        // Seguimiento lento del ruido de fondo cuando no hay voz.
-        this.noise = this.noise * 0.98 + Math.min(rms, this.noise * 3) * 0.02;
-        this.pre.push(copy);
+        this.pre.push([copy, rms]);
         if (this.pre.length > 10) this.pre.shift();
         if (voiced) {
-          this.seg = { id: this.nextId++, chunks: this.pre.slice(), length: this.pre.length * FRAME, silence: 0, voiced: 1, peak: rms };
+          this.seg = this.newSeg(this.pre.map((x) => x[0]), this.pre.map((x) => x[1]));
           this.pre = [];
           events.push({ type: 'start', seg: this.seg });
         }
       } else {
         const s = this.seg;
-        s.chunks.push(copy);
+        s.chunks.push(copy); s.rms.push(rms);
         s.length += FRAME;
         if (voiced) { s.silence = 0; s.voiced++; s.peak = Math.max(s.peak, rms); } else s.silence++;
-        if (s.silence >= this.silenceFrames || s.length >= this.maxSamples) {
-          events.push({ type: 'end', seg: s, reason: s.silence >= this.silenceFrames ? 'pause' : 'max' });
+        if (s.silence >= this.silenceFrames) {
+          events.push({ type: 'end', seg: s, reason: 'pause' });
           this.seg = null;
+        } else if (s.chunks.length >= this.maxFrames) {
+          // Frase muy larga: se corta en el momento más bajo de los últimos ~1,5 s para no partir una palabra,
+          // y lo que sigue empieza la frase siguiente.
+          const from = Math.max(1, s.chunks.length - 50);
+          let cut = s.chunks.length - 1;
+          for (let k = from; k < s.chunks.length; k++) if (s.rms[k] < s.rms[cut]) cut = k;
+          const restC = s.chunks.splice(cut + 1);
+          const restR = s.rms.splice(cut + 1);
+          s.length = s.chunks.length * FRAME;
+          s.silence = 0;
+          events.push({ type: 'end', seg: s, reason: 'max' });
+          this.seg = this.newSeg(restC, restR);
+          events.push({ type: 'start', seg: this.seg });
         }
       }
     }

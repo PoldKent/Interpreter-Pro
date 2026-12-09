@@ -56,6 +56,27 @@
     <button id="dl-txt" type="button" class="ghost">Descargar .txt</button>
     <button id="clear" type="button" class="ghost danger" data-confirm="false">Borrar historial</button>
   </div>
+  <section id="rec-section" class="rec-section" hidden>
+    <h3>Grabaciones</h3>
+    <p id="rec-storage" class="muted small"></p>
+    <ul id="rec-list" class="rec-list"></ul>
+  </section>
+</dialog>
+
+<dialog id="rec-dlg" class="drawer wide" aria-label="Grabación">
+  <div class="drawer-head">
+    <input id="rec-name" class="rec-name" type="text" aria-label="Nombre de la grabación" maxlength="120">
+    <button type="button" class="close" data-close aria-label="Cerrar">✕</button>
+  </div>
+  <p id="rec-meta" class="muted small"></p>
+  <audio id="rec-audio" controls preload="metadata"></audio>
+  <p class="muted small">Haga clic en la hora de una frase para escuchar el audio desde ese punto. El texto puede seleccionarse y copiarse normalmente.</p>
+  <div id="rec-lines" class="rec-lines"></div>
+  <div class="row">
+    <button id="rec-dl-txt" type="button" class="ghost">Descargar texto (.txt)</button>
+    <button id="rec-dl-audio" type="button" class="ghost">Descargar audio</button>
+    <button id="rec-delete" type="button" class="ghost danger" data-confirm="false">Borrar grabación</button>
+  </div>
 </dialog>
 
 <dialog id="settings-dlg" class="screen" aria-label="Ajustes">
@@ -154,6 +175,25 @@
         <button type="button" data-value="fast">Respuesta inmediata</button>
       </div>
       <p id="preset-help" class="hint"></p>
+    </section>
+
+    <section class="card">
+      <h3>Historial y grabaciones</h3>
+      <div class="choice" data-choice="historyMode">
+        <button type="button" data-value="auto">Automático</button>
+        <button type="button" data-value="manual">Manual con grabación</button>
+      </div>
+      <p class="hint" data-when-history="auto">Todo el texto se agrega a un único historial continuo.</p>
+      <p class="hint" data-when-history="manual">El botón principal pasa a ser «Grabar». Cada grabación, por ejemplo cada llamada, se guarda por separado con su texto y una copia del audio en este equipo (unos 14 MB por hora). Antes de grabar una llamada, informe a los participantes y obtenga su consentimiento cuando la ley lo exija.</p>
+      <label data-when-history="manual">Borrar automáticamente las grabaciones con más de
+        <select data-setting="recDays">
+          <option value="0">Nunca</option>
+          <option value="7">7 días</option>
+          <option value="30">30 días</option>
+          <option value="90">90 días</option>
+          <option value="365">1 año</option>
+        </select>
+      </label>
     </section>
 
     <section class="card">

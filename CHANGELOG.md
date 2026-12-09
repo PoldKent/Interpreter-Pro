@@ -1,0 +1,40 @@
+# Cambios
+
+Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
+
+## [1.0.0-rc.1] - 2026-12-09
+
+Primera versión candidata.
+
+### Funciones
+
+- Subtítulos en vivo en inglés y español en una misma ventana flotante, con texto seleccionable y sin botón de copiar.
+- Dos motores Moonshine base en paralelo, uno para inglés y otro para español. En cada frase se conserva la versión más probable. Con un solo idioma elegido, lo que se diga en el otro se omite.
+- Las frases que cambian de idioma se dividen y cada parte aparece en su propia línea.
+- Segunda pasada con búsqueda en haz para las frases con baja confianza.
+- Configuración calibrada fija («Máxima velocidad» y «Respuesta inmediata»), sin selector de modelos. El modo de pruebas se abre con `?pruebas`.
+- Captura del micrófono, del audio del sistema o de ambos:
+  - Se usa por defecto el micrófono predeterminado para comunicaciones.
+  - El cable virtual (VB-Cable, VoiceMeeter) o la Mezcla estéreo se detectan automáticamente.
+  - Compartir la pantalla queda como último recurso.
+- Reducción de ruido del micrófono integrada (RNNoise), con NoiseClear v0.2.1 como alternativa opcional.
+- Historial con dos modos:
+  - Automático: un historial continuo, que se descarga en .txt.
+  - Manual con grabación: cada sesión se guarda por separado, con su texto y una copia del audio en Opus. Se puede escuchar, saltar a cada frase, renombrar, exportar y borrar, y hay borrado automático opcional.
+- Versión para teléfonos y tabletas: pantalla completa, micrófono y pantalla siempre encendida.
+- Portada con un solo botón y Ajustes en una sola pantalla (Básico y Más opciones), con textos formales.
+- Banco de pruebas reproducible de precisión y velocidad en `bench/`.
+
+### Rendimiento y compatibilidad
+
+- Funciona en la CPU con WebAssembly SIMD, sin AVX2, en Chrome 109 (Windows 7).
+- Estimación para un Core i5-3317U con 4 GB: unos 0,5 s de cálculo por cada segundo de audio y 0,9 GB de memoria.
+- La tarjeta gráfica no se usa en la configuración calibrada. En el modo de pruebas, solo se usa con un adaptador WebGPU real y más de 4 GB de memoria.
+- Error medido con audio sintético de llamadas: 0,6 % en llamada con ruido de oficina, 0,8 % en frases que cambian de idioma, 6,1 % con voces de fondo a 10 dB y 40 % con voces de fondo a 3 dB.
+
+### Eliminado
+
+- Transparencia real de la ventana y ayudante de AutoHotkey: no es posible en un navegador.
+- Exportación .srt.
+- Selectores de motor y de modelo en la interfaz (disponibles solo con `?pruebas`).
+- Detector de idioma Whisper tiny, sustituido por los dos motores en paralelo.

@@ -4,7 +4,7 @@
 
 ## Español
 
-Si te resulta útil el proyecto y deseas apoyar voluntariamente su mantenimiento no comercial, puedes hacerlo con la siguiente información. El acceso a la aplicación es gratuito: no se ofrecen funciones, prioridad ni servicios a cambio de aportes.
+Si el proyecto le resulta útil y desea apoyar voluntariamente su mantenimiento no comercial, puede hacerlo con la siguiente información. El acceso a la aplicación es gratuito: no se ofrecen funciones, prioridad ni servicios a cambio de aportes.
 
 | Dato | Valor |
 |---|---|
@@ -17,7 +17,7 @@ Si te resulta útil el proyecto y deseas apoyar voluntariamente su mantenimiento
 
 [Consultar dirección en Etherscan](https://etherscan.io/address/0xf2c539c5712b299ad4bd03a9aef64e64e14aee6a) · [Ver contrato de USDC](https://etherscan.io/token/0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48) · [Ver contrato de BBTC](https://etherscan.io/token/0x9be89d2a4cd102d8fecc6bf9da793be995c22541)
 
-**Antes de transferir:** verifica la dirección completa, la red, el contrato y que el depósito del activo elegido (USDC o BBTC) esté habilitado en Binance. No envíes BTC nativo, ETH, WBTC, USDT ni otros tokens distintos de USDC y BBTC a esta dirección como donación. Comprueba el mínimo y las comisiones vigentes; una transferencia incorrecta puede perderse de forma irreversible. No uses otras redes ni versiones puenteadas de USDC. El enlace de Etherscan es informativo, no un botón de pago.
+**Antes de transferir:** verifique la dirección completa, la red, el contrato y que el depósito del activo elegido (USDC o BBTC) esté habilitado en Binance. No envíe BTC nativo, ETH, WBTC, USDT ni otros tokens distintos de USDC y BBTC a esta dirección como donación. Compruebe el mínimo y las comisiones vigentes; una transferencia incorrecta puede perderse de forma irreversible. No utilice otras redes ni versiones puenteadas de USDC. El enlace de Etherscan es informativo, no un botón de pago.
 
 ## English
 

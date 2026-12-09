@@ -38,7 +38,6 @@ input[type="range"] { display: block; width: 100%; margin-top: 6px; accent-color
 input[type="color"] { display: block; margin-top: 4px; width: 100%; height: 40px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 2px; }
 label.check { display: flex; gap: 8px; align-items: center; font-weight: 500; }
 label.check input { width: 18px; height: 18px; accent-color: var(--accent); }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .tip { margin-top: 4px; font-size: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
 .tip summary { cursor: pointer; font-weight: 600; }
 .tip p { margin: 8px 0 0; color: var(--muted); }
@@ -57,8 +56,6 @@ label.check input { width: 18px; height: 18px; accent-color: var(--accent); }
 .logo span:first-child { width: 70%; opacity: .7; }
 .cover-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
 button.big { font-size: 18px; padding: 14px 28px; min-height: 54px; border-radius: 12px; box-shadow: 0 8px 24px rgba(47, 124, 246, .35); }
-button.ghost-light { background: transparent; border-color: rgba(255, 255, 255, .22); color: #dfe6ee; border-radius: 12px; min-height: 54px; }
-body[data-running="true"] button.ghost-light { border-color: #d6453d; color: #ff8a84; }
 .cover .meters { margin-top: 6px; }
 .cover .meter { color: #c9d2dc; background: rgba(255, 255, 255, .06); }
 .status-line { margin: 0; font-size: 14px; color: #9fb0c2; min-height: 21px; }
@@ -98,26 +95,13 @@ button.close { min-height: 40px; min-width: 40px; padding: 0; border-radius: 50%
 .settings h3 { font-size: 15px; margin: 0 0 12px; }
 
 /* Ajustes sencillos: botones de opción grandes. */
-.settings.simple .panel { padding: 14px 16px; }
 .choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 6px; }
-.choice.stack { grid-template-columns: 1fr; }
 .choice button { min-height: 44px; padding: 8px 10px; font-weight: 600; text-align: center; background: var(--bg); border-color: var(--line); }
-.choice.stack button { text-align: left; display: grid; gap: 2px; padding: 10px 14px; }
 .choice button span { font-weight: 400; font-size: 13px; color: var(--muted); }
 .choice button[aria-pressed="true"] { border-color: var(--accent); background: rgba(47, 124, 246, .14); box-shadow: inset 0 0 0 1px var(--accent); }
 .choice button[aria-pressed="true"]::before { content: "✓ "; color: var(--accent); }
-.choice.stack button[aria-pressed="true"]::before { content: none; }
 .choice button:disabled { opacity: .45; cursor: not-allowed; }
-.settings.simple label { margin-top: 12px; }
-.callout { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(245, 165, 36, .12); border: 1px solid rgba(245, 165, 36, .4); font-size: 14px; }
-.callout p { margin: 0 0 6px; }
-.callout ol { margin: 0 0 6px; padding-left: 20px; }
-.callout a { color: var(--accent); font-weight: 600; }
-details.advanced > summary { cursor: pointer; font-weight: 700; font-size: 15px; }
-details.advanced[open] > summary { margin-bottom: 10px; }
-.advanced h4 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 10px; }
 button.small-btn { min-height: 38px; padding: 6px 12px; font-size: 14px; }
-.callout code, .callout kbd { font: 600 13px/1 Consolas, monospace; padding: 2px 5px; border-radius: 4px; background: rgba(127, 127, 127, .18); }
 
 /* Pantalla de Ajustes: ocupa toda la ventana, en tarjetas, sin columna larga. */
 dialog.screen {
@@ -168,7 +152,7 @@ dialog.screen[open] { animation: ip-fade .15s ease-out; }
 
 /* Pantallas pequeñas: la portada fluye en columna y nada se superpone. */
 .cover { min-height: 100vh; min-height: 100dvh; padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
-dialog.screen, dialog.drawer { height: 100dvh; max-height: 100dvh; }
+dialog.screen, dialog.drawer { height: 100vh; max-height: 100vh; height: 100dvh; max-height: 100dvh; }
 @media (max-width: 640px), (max-height: 560px) {
   .cover { justify-content: flex-start; padding-top: 64px; gap: 24px; }
   .cover-menu { top: max(10px, env(safe-area-inset-top)); right: 8px; }
@@ -200,8 +184,6 @@ dialog.screen, dialog.drawer { height: 100dvh; max-height: 100dvh; }
 .rec-line .rec-at { font: 600 12px/1 system-ui, sans-serif; color: var(--accent); border: 0; background: none; padding: 2px 6px 2px 0; min-height: 0; cursor: pointer; user-select: none; }
 .rec-line .rec-lang { font-size: 11px; color: var(--muted); margin-right: 6px; user-select: none; }
 .rec-empty { color: var(--muted); font-size: 14px; }
-.rec-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #d6453d; margin-right: 6px; animation: recblink 1.2s infinite; }
-@keyframes recblink { 50% { opacity: .25; } }
 
 /* Selectores de motor y modelo: solo en el modo de pruebas (?pruebas en la dirección). */
 body:not([data-test="true"]) .test-only { display: none !important; }

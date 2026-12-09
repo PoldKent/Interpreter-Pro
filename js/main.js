@@ -49,10 +49,8 @@ try {
   // Moonshine es el motor principal desde diciembre de 2026: los ajustes antiguos (sin motor) pasan a Moonshine.
   if (!saved.engine) settings.engine = 'moonshine';
   // Versión 3: el modo "Rápido y preciso" (Moonshine + Whisper) se elige solo si hay tarjeta gráfica (ver chooseDefaultEngine).
-  delete settings.needsEngineDefault;
   // Versión 4: la ventana discreta (sin barra fija) pasa a ser la predeterminada.
   if ((saved.settingsVersion || 0) < 4) settings.floatCompact = true;
-  delete settings.winOpacity;
   // Versión 5: frases completas (mínimo de segundos y pausa larga). Se aplican los nuevos valores del modo elegido.
   if ((saved.settingsVersion || 0) < 5 && PRESETS[settings.vadPreset] && settings.vadPreset !== 'custom') {
     Object.assign(settings, pick(PRESETS[settings.vadPreset], VAD_KEYS));
@@ -63,11 +61,12 @@ try {
     Object.assign(settings, { engine: 'moonshine', vadPreset: 'fast' }, pick(PRESETS.fast, VAD_KEYS));
     settings.settingsVersion = 6;
   }
+  // Se descartan los ajustes de versiones anteriores que ya no existen (transparencia, etc.).
+  for (const k of Object.keys(settings)) if (!(k in DEFAULTS)) delete settings[k];
 } catch (e) { /* sin almacenamiento */ }
 function pick(o, keys) { const r = {}; for (const k of keys) r[k] = o[k]; return r; }
 const saveSettings = () => {
-  const { needsEngineDefault, ...keep } = settings;
-  try { localStorage.setItem(SKEY, JSON.stringify(keep)); } catch (e) { /* */ }
+  try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) { /* */ }
 };
 saveSettings();
 // Configuración calibrada (decisión del usuario): Moonshine base en inglés y español, sin selector de modelos.

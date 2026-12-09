@@ -7,7 +7,7 @@ const $ = (id) => document.getElementById(id);
 // ---------- Ajustes ----------
 const DEFAULTS = {
   source: 'mic', micDeviceId: '', denoise: true, sysDeviceId: '', lang: 'auto', engine: 'moonshine', settingsVersion: 0, mModel: 'base', model: 'base', device: 'auto', live: true,
-  vadPreset: 'conversation', sensitivity: 5, silenceMs: 600, maxSeconds: 8, floatCompact: true,
+  vadPreset: 'fast', sensitivity: 6, silenceMs: 400, minSeconds: 1.5, longPauseMs: 900, maxSeconds: 6, floatCompact: true,
   fontSize: 28, lineHeight: 1.35, fontFamily: 'system-ui, "Segoe UI", Roboto, Arial, sans-serif', bold: false,
   theme: 'dark', textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, showLangTags: true, showTimes: false,
   winWidth: 720, winHeight: 260,
@@ -18,11 +18,11 @@ const SKEY = 'ip.settings.v1';
 // en trozos de 2 palabras y Whisper recibe la frase entera, con contexto. Una pausa larga (longPauseMs) la cierra siempre.
 const PRESETS = {
   conversation: { sensitivity: 5, silenceMs: 700, minSeconds: 4, longPauseMs: 1400, maxSeconds: 15,
-    help: 'Recomendado. Agrupa el habla en frases completas para mejorar la precisión. El texto provisional se muestra mientras la persona habla.' },
+    help: 'Agrupa el habla en frases completas para mejorar la precisión. El texto provisional se muestra mientras la persona habla.' },
   noisy: { sensitivity: 3, silenceMs: 700, minSeconds: 4, longPauseMs: 1400, maxSeconds: 12,
     help: 'Para llamadas, videos o entornos con ruido de fondo. Ignora mejor el ruido y también agrupa frases completas.' },
   fast: { sensitivity: 6, silenceMs: 400, minSeconds: 1.5, longPauseMs: 900, maxSeconds: 6,
-    help: 'Muestra frases cortas casi al instante. La precisión es menor porque las frases se dividen.' },
+    help: 'Predeterminado. Muestra cada frase casi al instante. Si necesita más precisión en frases largas, elija «Frases completas».' },
   custom: { help: 'Se están utilizando valores personalizados. Seleccione una opción para restablecer los valores recomendados.' },
 };
 const VAD_KEYS = ['sensitivity', 'silenceMs', 'minSeconds', 'longPauseMs', 'maxSeconds'];
@@ -46,14 +46,18 @@ try {
   if (!saved.engine) settings.engine = 'moonshine';
   // Versión 3: el modo "Rápido y preciso" (Moonshine + Whisper) se elige solo si hay tarjeta gráfica (ver chooseDefaultEngine).
   delete settings.needsEngineDefault;
-  if ((saved.settingsVersion || 0) < 3) settings.needsEngineDefault = true;
   // Versión 4: la ventana discreta (sin barra fija) pasa a ser la predeterminada.
   if ((saved.settingsVersion || 0) < 4) settings.floatCompact = true;
   delete settings.winOpacity;
-  if (!saved.vadPreset) Object.assign(settings, { vadPreset: 'conversation' }, pick(PRESETS.conversation, VAD_KEYS));
   // Versión 5: frases completas (mínimo de segundos y pausa larga). Se aplican los nuevos valores del modo elegido.
   if ((saved.settingsVersion || 0) < 5 && PRESETS[settings.vadPreset] && settings.vadPreset !== 'custom') {
     Object.assign(settings, pick(PRESETS[settings.vadPreset], VAD_KEYS));
+  }
+  // Versión 6 (decisión del usuario): «Máxima velocidad» y «Respuesta inmediata» son los predeterminados en
+  // todos los equipos, también con tarjeta gráfica. Se aplican una vez; después se respeta lo que se elija.
+  if ((saved.settingsVersion || 0) < 6) {
+    Object.assign(settings, { engine: 'moonshine', vadPreset: 'fast' }, pick(PRESETS.fast, VAD_KEYS));
+    settings.settingsVersion = 6;
   }
 } catch (e) { /* sin almacenamiento */ }
 function pick(o, keys) { const r = {}; for (const k of keys) r[k] = o[k]; return r; }
@@ -61,7 +65,7 @@ const saveSettings = () => {
   const { needsEngineDefault, ...keep } = settings;
   try { localStorage.setItem(SKEY, JSON.stringify(keep)); } catch (e) { /* */ }
 };
-if (settings.settingsVersion === 3 || settings.settingsVersion === 4) { settings.settingsVersion = 5; saveSettings(); }
+saveSettings();
 if (MOBILE) {
   // En el teléfono solo existe el micrófono, y el modelo de 1 GB no cabe en la memoria del navegador.
   settings.source = 'mic';
@@ -727,21 +731,8 @@ showCount();
 applyFloatLook();
 
 if (!('documentPictureInPicture' in window) && !MOBILE) $('float-hint').hidden = false;
-// Primera vez (o al pasar a esta versión): con tarjeta gráfica se usa "Rápido y preciso" con Whisper turbo;
-// sin ella, solo Moonshine, que va bien con CPU.
-async function chooseDefaultEngine() {
-  if (!settings.needsEngineDefault) return;
-  delete settings.needsEngineDefault;
-  let gpu = false;
-  try { gpu = !MOBILE && !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch (e) { /* sin WebGPU */ }
-  settings.engine = gpu ? 'hybrid' : 'moonshine';
-  if (gpu) settings.model = 'turbo';
-  settings.settingsVersion = 5;
-  saveSettings();
-  ['engine', 'model'].forEach(showSetting);
-  showEngine();
-}
-const engineDefaultReady = chooseDefaultEngine();
+// El motor predeterminado es «Máxima velocidad» en todos los equipos (ya aplicado al cargar los ajustes).
+const engineDefaultReady = Promise.resolve();
 
 // Con GPU disponible, el modelo turbo es el más preciso y va rápido.
 if (!MOBILE && navigator.gpu && settings.engine === 'whisper' && settings.model !== 'turbo') {

@@ -19,6 +19,25 @@ CPU de un solo hilo (Intel Xeon 2,3 GHz), modelos cuantizados q8, los mismos que
 - Con voces de fondo casi tan fuertes como la voz principal, ningún modelo que funcione en tiempo real en una CPU antigua es fiable.
 - Windows Live Captions no publica su tasa de error. Para compararlo, reproduzca el mismo archivo de prueba con Live Captions y con Interpreter Pro y compare los textos con `score-pack.py`.
 
+## Prueba de extremo a extremo con los ajustes predeterminados
+
+`pipeline.mjs` pasa el archivo de prueba completo (8 minutos, 60 frases) por el mismo detector de frases de la aplicación y por los dos motores Moonshine, como lo haría la aplicación. «Máxima velocidad» + «Respuesta inmediata»:
+
+| Versión | Total | Llamada | Mezcla EN+ES | Voces de fondo 3 dB | RTF |
+|---|---|---|---|---|---|
+| Inicial | 8,7 % | 2,6 % | 0,8 % | 48 % | 0,10 |
+| Sin recortar el final de la frase | 7,2 % | 0,6 % | 0,8 % | 46 % | 0,12 |
+| + segunda pasada (búsqueda en haz) en frases dudosas | **6,4 %** | 0,6 % | 0,8 % | 40 % | 0,15 |
+
+Error según el volumen de las voces de fondo (40 frases, banda telefónica; voraz → con segunda pasada):
+
+| Voces de fondo | 3 dB | 6 dB | 10 dB | 15 dB |
+|---|---|---|---|---|
+| Error | 52 % → 51 % | 27 % → 26 % | 9,9 % → 6,1 % | 2,2 % → 2,2 % |
+
+- Sin las frases con voces de fondo a 3 dB (casi tan fuertes como la voz principal), el error del resto es inferior al 1 %. Ese caso extremo es el límite de los modelos que funcionan en tiempo real en una CPU antigua.
+- Probado y descartado: el reductor de ruido RNNoise empeora el reconocimiento con voces de fondo (52 % → 63 %), porque trata las voces como voz y deforma la principal.
+
 ## Cómo reproducirlo
 
 Requiere Node.js 18 o posterior, Python 3 con `numpy`, `scipy` y `jiwer`, y `espeak-ng` (voces en español).
@@ -27,4 +46,4 @@ Requiere Node.js 18 o posterior, Python 3 con `numpy`, `scipy` y `jiwer`, y `esp
 2. Modelos Moonshine: copie `encoder_model.onnx` y `decoder_model_merged.onnx` de `@usefulsensors/moonshine-js` a `models/moonshine/{en-tiny,en-base,es-base}/quantized/`.
 3. `node gen.mjs` genera el audio de `sentences.json`; `python3 mkseg.py` y `python3 mkseg2.py` crean las condiciones (llamada, mezcla, voces de fondo y divisiones).
 4. `node asr.mjs moonshine:en-base`, `moonshine:en-tiny`, `moonshine:es-base`, `whisper:tiny`, `whisper:base`, `whisper:small` (añada `clean wasm` para medir WebAssembly). Para las condiciones difíciles: `SEGS=data/segments2.json TAG=-x node asr.mjs <motor> hard,split`.
-5. `python3 score.py`, `python3 score2.py` y `python3 score-pack.py` muestran las tablas. `node chk-split.mjs` comprueba que el código de la aplicación (`js/score.js`) corta las frases en el mismo punto que el banco de pruebas.
+5. `python3 score.py`, `python3 score2.py` y `python3 score-pack.py` muestran las tablas. Extremo a extremo: `TAIL=20 SEL=-0.15 node pipeline.mjs fast final` y `python3 score-pipe.py final`; voces de fondo: `python3 mkbabble.py 3 6 10 15`, `node hardeval.mjs data/seg-b10 b10` y `python3 hardscore.py b10`. `node chk-split.mjs` comprueba que el código de la aplicación (`js/score.js`) corta las frases en el mismo punto que el banco de pruebas.

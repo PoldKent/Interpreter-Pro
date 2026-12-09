@@ -52,7 +52,7 @@ En Chrome para Android y Safari para iPhone y iPad, los subtítulos se muestran 
 
 ### Precisión medida
 
-En pruebas con frases de atención telefónica en inglés y español ([bench/](bench/README.md)), el modo *Máxima velocidad* (dos motores Moonshine base) obtuvo un 0,8 % de error en audio de llamada y es la única opción que funciona en tiempo real en equipos antiguos sin tarjeta gráfica. Cuando una frase contiene los dos idiomas, la aplicación la divide y transcribe cada parte con su motor.
+En pruebas con frases de atención telefónica en inglés y español ([bench/](bench/README.md)), el modo *Máxima velocidad* (dos motores Moonshine base) obtuvo un 0,6 % de error en audio de llamada y es la única opción que funciona en tiempo real en equipos antiguos sin tarjeta gráfica. Las frases con baja confianza reciben una segunda pasada más cuidadosa (búsqueda en haz). Con voces de fondo casi tan fuertes como la voz principal, el error sigue siendo alto en cualquier modelo que funcione en tiempo real. Cuando una frase contiene los dos idiomas, la aplicación la divide y transcribe cada parte con su motor.
 
 ### Recomendaciones
 

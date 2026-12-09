@@ -54,6 +54,12 @@ En Chrome para Android y Safari para iPhone y iPad, los subtítulos se muestran 
 
 En pruebas con frases de atención telefónica en inglés y español ([bench/](bench/README.md)), el modo *Máxima velocidad* (dos motores Moonshine base) obtuvo un 0,6 % de error en audio de llamada y es la única opción que funciona en tiempo real en equipos antiguos sin tarjeta gráfica. Las frases con baja confianza reciben una segunda pasada más cuidadosa (búsqueda en haz). Con voces de fondo casi tan fuertes como la voz principal, el error sigue siendo alto en cualquier modelo que funcione en tiempo real. Cuando una frase contiene los dos idiomas, la aplicación la divide y transcribe cada parte con su motor.
 
+### Historial: Automático o Manual con grabación
+
+- **Automático** (predeterminado): todo el texto se agrega a un único historial continuo.
+- **Manual con grabación** (Ajustes → Más opciones → Historial y grabaciones): el botón principal pasa a ser *Grabar*. Cada grabación, por ejemplo cada llamada, se guarda por separado con su texto y una copia del audio en Opus (unos 11 MB por hora con una fuente y 14 MB por hora con dos; con micrófono y sistema, estéreo con el micrófono a la izquierda y el sistema a la derecha). En Historial → Grabaciones puede escucharla, hacer clic en la hora de una frase para oír ese momento, cambiarle el nombre, descargar el texto y el audio o borrarla. También puede borrar automáticamente las grabaciones antiguas.
+- Todo se guarda solo en este equipo (IndexedDB) y nada se envía a ningún servidor. Antes de grabar una llamada, informe a los participantes y obtenga su consentimiento cuando la ley lo exija.
+
 ### Recomendaciones
 
 - **Reducción de ruido externa (opcional):** además de la reducción integrada, puede utilizar **[NoiseClear v0.2.1](https://getnoiseclear.com/NoiseClear-Setup-0.2.1.exe)** (se recomienda esta versión, no la más reciente) junto con **VB-Cable**, y configurar «CABLE Output» como micrófono predeterminado para comunicaciones. En ese caso, desactive la reducción integrada para no procesar la voz dos veces. Mientras VB-Cable esté ocupado por NoiseClear, la aplicación no lo usa como audio del sistema; para los altavoces utilice Mezcla estéreo, otro cable virtual o «Compartir audio del sistema».

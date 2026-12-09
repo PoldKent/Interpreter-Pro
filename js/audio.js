@@ -212,7 +212,9 @@ export class AudioCapture {
     const tap = new AudioWorkletNode(this.ctx, 'tap', { numberOfInputs: 1, numberOfOutputs: 0 });
     tap.port.onmessage = (e) => this.onSamples(ratio === 1 ? e.data : downsample(e.data, ratio));
     this.meters = {};
+    this.raw = {};
     for (const { kind, stream: s, feed } of streams) {
+      this.raw[kind] = s;
       const audioOnly = new MediaStream((feed || s).getAudioTracks());
       const src = this.ctx.createMediaStreamSource(audioOnly);
       src.connect(tap);
@@ -230,7 +232,25 @@ export class AudioCapture {
     }
   }
 
+  // Audio original (sin reducción de ruido) para la copia de respaldo del modo Manual: con las dos fuentes,
+  // estéreo con el micrófono a la izquierda y el sistema a la derecha, para poder separarlas después.
+  recordStream() {
+    const kinds = Object.keys(this.raw || {}).filter((k) => this.raw[k].getAudioTracks().length);
+    if (!this.ctx || !kinds.length) return null;
+    const stereo = kinds.length > 1;
+    const dest = this.ctx.createMediaStreamDestination();
+    dest.channelCount = stereo ? 2 : 1;
+    const srcOf = (k) => this.ctx.createMediaStreamSource(new MediaStream(this.raw[k].getAudioTracks()));
+    if (stereo) {
+      const merger = this.ctx.createChannelMerger(2);
+      for (const k of kinds) srcOf(k).connect(merger, 0, k === 'mic' ? 0 : 1);
+      merger.connect(dest);
+    } else srcOf(kinds[0]).connect(dest);
+    return { stream: dest.stream, stereo, sources: kinds };
+  }
+
   stop() {
+    this.raw = {};
     this.streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
     this.streams = [];
     if (this.ctx) { this.ctx.close(); this.ctx = null; }

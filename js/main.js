@@ -1,6 +1,8 @@
 import { AudioCapture, Segmenter, DISPLAY, loopbackRank, isCable } from './audio.js';
 import { Transcript } from './transcript.js';
 import { CaptionsView } from './captions-view.js';
+import { Recording, purgeOlderThan } from './sessions.js';
+import { initRecordingsUI } from './recordings-ui.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -10,9 +12,11 @@ const DEFAULTS = {
   vadPreset: 'fast', sensitivity: 6, silenceMs: 400, minSeconds: 1.5, longPauseMs: 900, maxSeconds: 6, floatCompact: true,
   fontSize: 28, lineHeight: 1.35, fontFamily: 'system-ui, "Segoe UI", Roboto, Arial, sans-serif', bold: false,
   theme: 'dark', textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, showLangTags: true, showTimes: false,
-  winWidth: 720, winHeight: 260,
+  winWidth: 720, winHeight: 260, historyMode: 'auto', recDays: 0,
 };
 const SKEY = 'ip.settings.v1';
+let recording = null; // grabación en curso (modo Manual)
+let lastRecording = null; // la última, que aún recibe la frase final tras Detener
 // Modos de corte de frases: sensibilidad (1-10), pausa en ms, duración mínima y máxima en s y pausa larga en ms.
 // Una frase no se cierra con una pausa corta hasta durar minSeconds: así "um", "and…" o un respiro no la parten
 // en trozos de 2 palabras y Whisper recibe la frase entera, con contexto. Una pausa larga (longPauseMs) la cierra siempre.
@@ -86,6 +90,10 @@ function showSetting(key) {
   }
   if (key === 'source') {
     for (const el of document.querySelectorAll('[data-when-source]')) el.hidden = !el.dataset.whenSource.split(' ').includes(v);
+  }
+  if (key === 'historyMode') {
+    for (const el of document.querySelectorAll('[data-when-history]')) el.hidden = el.dataset.whenHistory !== v;
+    showStartLabels();
   }
   for (const el of document.querySelectorAll(`[data-setting="${key}"]`)) {
     if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
@@ -169,12 +177,15 @@ function onSettingChanged(key) {
     try { floating.win.resizeTo(settings.winWidth, settings.winHeight); } catch (e) { /* algunos navegadores no lo permiten */ }
   }
   if (['source', 'micDeviceId', 'sysDeviceId'].includes(key)) { showSysChoice(); syncToggle(); }
+  if (key === 'historyMode') { syncToggle(); if (!running) setStatus(readyText()); recUI.refresh(); }
+  if (key === 'recDays') purgeOlderThan(Number(settings.recDays)).then((n) => n && recUI.refresh());
   if (key === 'source' && running) setStatus('La nueva fuente de audio se aplicará la próxima vez que se inicie.');
 }
 
 // ---------- Estado y medidores ----------
 function setStatus(msg, kind = '') {
   const s = $('status');
+  if (recording && kind === 'on') msg = `● Grabando · ${msg}`;
   s.textContent = msg;
   s.dataset.kind = kind;
   if (floating) floating.status.textContent = msg;
@@ -344,6 +355,9 @@ function onResult(m, kind) {
       .map((p) => ({ text: clean(p.text), lang: p.lang })).filter((p) => p.text);
     const first = parts[0] || { text: '', lang: m.lang };
     const pending = transcript.findPending(m.segment);
+    // Momento en que empezó la frase, para poder escuchar el audio grabado desde ese punto.
+    const begin = (pending ? pending.t : Date.now() - (m.ms || 0)) - (m.seconds || 0) * 1000;
+    const made = [];
     let line = null;
     if (pending) { transcript.resolve(pending, first.text, first.lang); if (first.text) line = pending; }
     else {
@@ -352,7 +366,11 @@ function onResult(m, kind) {
       if (first.text) line = transcript.add(first.text, first.lang, sameSeg);
       else if (sameSeg) transcript.setLive('', '');
     }
-    for (const p of parts.slice(1)) if (line) line = transcript.insertAfter(line, p.text, p.lang);
+    if (line) made.push(line);
+    for (const p of parts.slice(1)) if (line) { line = transcript.insertAfter(line, p.text, p.lang); made.push(line); }
+    const r = recording || (lastRecording && lastRecording.accepting() ? lastRecording : null);
+    for (const l of made) { l.start = begin; if (r) r.track(l); }
+    if (r && r !== recording && made.length) r.save();
     const rtf = m.seconds ? m.ms / 1000 / m.seconds : 0;
     $('speed').textContent = `Última frase: ${m.seconds.toFixed(1)} s de audio procesados en ${(m.ms / 1000).toFixed(1)} s${rtf > 1 ? ' (más lento que el habla; se recomienda un modelo más ligero)' : ''}`;
   } else if (m.kind === 'live' && segmenter.seg && segmenter.seg.id === m.segment) {
@@ -405,6 +423,7 @@ async function start() {
     };
     await capture.start(settings.source, micEffectiveId(), settings.source === 'mic' ? '' : resolveSysDevice(), { denoise: settings.denoise && !MOBILE });
     listDevices();
+    if (settings.historyMode === 'manual') startRecording();
     running = true;
     document.body.dataset.running = 'true';
     syncToggle();
@@ -421,13 +440,42 @@ async function start() {
 function stop() {
   const seg = segmenter.flush();
   if (seg && seg.voiced > 6) asr.submitFinal(seg, Segmenter.audioOf(seg));
-  capture.stop();
+  // La grabación se cierra antes de liberar el micrófono para no perder los últimos segundos de audio.
+  const rec = recording;
+  recording = null;
+  if (rec) rec.stop().then(() => recUI.refresh());
   running = false;
   document.body.dataset.running = 'false';
   syncToggle();
   renderMeters({}, false);
   keepAwake(false);
-  setStatus('Detenido. El historial se conserva.');
+  setStatus(rec ? 'Grabación guardada. Puede escucharla en Historial → Grabaciones.' : 'Detenido. El historial se conserva.');
+}
+
+// ---------- Modo Manual: grabaciones ----------
+function startRecording() {
+  try {
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    const r = capture.recordStream();
+    recording = new Recording(r && r.stream, r || {});
+    lastRecording = recording;
+  } catch (e) {
+    console.warn('No se pudo iniciar la grabación:', e);
+    recording = null;
+  }
+}
+// Las frases que llegan durante la grabación (o justo después de Detener) quedan asociadas a ella.
+transcript.subscribe((ev) => {
+  const r = recording || (lastRecording && lastRecording.accepting() ? lastRecording : null);
+  if (!r || !ev.line) return;
+  if (ev.type === 'remove') r.track(ev.line, true);
+  else if (ev.type === 'add' || ev.type === 'insert' || ev.type === 'update') r.track(ev.line);
+  if (r !== recording) r.save();
+});
+const readyText = () => (settings.historyMode === 'manual' ? 'Listo. Pulse Grabar.' : 'Listo. Pulse Empezar.');
+function showStartLabels() {
+  const off = $('start').querySelector('.when-off');
+  if (off) off.textContent = settings.historyMode === 'manual' ? 'Grabar' : 'Empezar';
 }
 
 // Sin Mezcla estéreo ni cable virtual, el audio del sistema se obtiene compartiendo la pantalla.
@@ -436,7 +484,7 @@ const needsShare = () => !MOBILE && settings.source !== 'mic' && resolveSysDevic
 function syncToggle() {
   if (!floating) return;
   const waiting = !running && needsShare();
-  floating.doc.getElementById('float-toggle').textContent = running ? 'Detener' : waiting ? 'Compartir audio del sistema' : 'Empezar';
+  floating.doc.getElementById('float-toggle').textContent = running ? 'Detener' : waiting ? 'Compartir audio del sistema' : settings.historyMode === 'manual' ? 'Grabar' : 'Empezar';
   // Mientras espera ese clic, la barra queda siempre visible aunque la ventana sea discreta.
   (floating.root || floating.doc.body).classList.toggle('needs-share', waiting);
 }
@@ -664,9 +712,9 @@ function showNote(msg) {
   n.hidden = false;
 }
 
-function download(name, text) {
+function download(name, data) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type: 'text/plain;charset=utf-8' }));
   a.download = name;
   document.body.append(a);
   a.click();
@@ -725,6 +773,9 @@ $('clear').addEventListener('click', () => {
   b.textContent = 'Pulse de nuevo para confirmar';
   setTimeout(() => { b.dataset.confirm = 'false'; b.textContent = 'Borrar historial'; }, 4000);
 });
+const recUI = initRecordingsUI({ $, download, openDialog, isRecording: () => !!recording, settings });
+$('open-history').addEventListener('click', () => recUI.refresh());
+purgeOlderThan(Number(settings.recDays)).catch(() => {});
 const showCount = () => { $('count').textContent = transcript.lines.length ? `· ${transcript.lines.length}` : ''; };
 transcript.subscribe(showCount);
 showCount();
@@ -739,7 +790,7 @@ if (!MOBILE && navigator.gpu && settings.engine === 'whisper' && settings.model 
   navigator.gpu.requestAdapter().then((a) => { if (a && settings.model !== 'turbo') $('turbo-hint').hidden = false; }).catch(() => {});
 }
 if (!MOBILE && (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia)) $('system-hint').hidden = false;
-setStatus('Listo. Pulse Empezar.');
+setStatus(readyText());
 if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
   setStatus(window.isSecureContext ? 'Este navegador no permite capturar audio.' : 'La captura de audio requiere abrir la página con https://.', 'error');
 }

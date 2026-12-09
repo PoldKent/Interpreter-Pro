@@ -1,17 +1,18 @@
 // Web Worker: reconocimiento de voz con Moonshine (Transformers.js).
 // Moonshine no rellena el audio hasta 30 s como Whisper: su coste crece con la duración real de la frase,
 // así que se puede recalcular el texto provisional varias veces por segundo, incluso con CPU.
-// Inglés: Moonshine tiny o base. Español: Moonshine base es. Para saber si una frase es inglés o español
-// se usa Whisper tiny una sola vez por frase (Moonshine no detecta el idioma).
+// Dos motores en paralelo: Moonshine inglés (tiny o base) y Moonshine español (base es). Cada frase se
+// transcribe con los dos y se conserva la versión más probable; con un solo idioma elegido, lo que se
+// diga en el otro idioma se omite (como en los subtítulos en directo de Windows).
 
 import {
   AutoTokenizer,
   AutoProcessor,
   MoonshineForConditionalGeneration,
-  WhisperForConditionalGeneration,
   Tensor,
   env,
 } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
+import { meanLogProb, pickBest, disposeOutputs } from './score.js';
 
 env.allowLocalModels = false;
 
@@ -20,13 +21,11 @@ const MOONSHINE = {
   // Modelo base en español de Moonshine AI (licencia comunitaria: gratis para personas y empresas pequeñas), en ONNX.
   es: 'izaaku16/moonshine-base-es-ONNX',
 };
-const LID_MODEL = 'onnx-community/whisper-tiny';
 // Todo en q8 sobre WebAssembly: funciona en cualquier PC (también Chrome 109 en Windows 7) y Moonshine ya es ligero.
 const OPTS = { dtype: 'q8', device: 'wasm' };
 
 const asr = {}; // { en: { model, processor, tokenizer }, es: {...} }
-let lid = null; // { model, processor, ids: { en, es }, sot }
-const segLang = new Map(); // idioma ya detectado de cada frase
+const segLang = new Map(); // idioma ya decidido de cada frase (para el texto provisional)
 let lastLang = 'en';
 
 function progress_callback(p) {
@@ -44,66 +43,61 @@ async function loadMoonshine(id) {
   return { tokenizer, processor, model };
 }
 
-async function loadLid() {
-  const [processor, model] = await Promise.all([
-    AutoProcessor.from_pretrained(LID_MODEL, { progress_callback }),
-    WhisperForConditionalGeneration.from_pretrained(LID_MODEL, {
-      dtype: { encoder_model: 'q8', decoder_model_merged: 'q8' }, device: 'wasm', progress_callback,
-    }),
-  ]);
-  const gc = model.generation_config;
-  return { processor, model, sot: gc.decoder_start_token_id, ids: { en: gc.lang_to_id['<|en|>'], es: gc.lang_to_id['<|es|>'] } };
-}
-
-async function load({ modelKey, lang }) {
+async function load({ modelKey }) {
   const size = modelKey === 'tiny' ? 'tiny' : 'base';
-  const jobs = [];
-  if (lang !== 'es') jobs.push(loadMoonshine(MOONSHINE.en[size]).then((m) => { asr.en = m; }));
-  if (lang !== 'en') jobs.push(loadMoonshine(MOONSHINE.es).then((m) => { asr.es = m; }));
-  if (lang === 'auto') jobs.push(loadLid().then((m) => { lid = m; }));
-  await Promise.all(jobs);
+  // Siempre los dos idiomas: también con un solo idioma elegido hacen falta ambos para omitir el otro.
+  await Promise.all([
+    loadMoonshine(MOONSHINE.en[size]).then((m) => { asr.en = m; }),
+    loadMoonshine(MOONSHINE.es).then((m) => { asr.es = m; }),
+  ]);
   self.postMessage({ type: 'status', message: 'Preparando el modelo…' });
   for (const k of Object.keys(asr)) await run(asr[k], new Float32Array(16000));
-  if (lid) await detectLang(new Float32Array(16000));
   self.postMessage({ type: 'ready', device: 'wasm', model: 'moonshine-' + size });
 }
 
-// Whisper tiny: solo se mira el primer paso del decodificador y se comparan los tokens <|en|> y <|es|>.
-async function detectLang(audio) {
-  const { input_features } = await lid.processor(audio.length > 16000 * 8 ? audio.subarray(0, 16000 * 8) : audio);
-  const decoder_input_ids = new Tensor('int64', BigInt64Array.from([BigInt(lid.sot)]), [1, 1]);
-  const out = await lid.model({ input_features, decoder_input_ids });
-  const vocab = out.logits.dims.at(-1);
-  const data = out.logits.data;
-  const base = data.length - vocab;
-  return data[base + lid.ids.es] > data[base + lid.ids.en] ? 'es' : 'en';
-}
-
-async function run(m, audio) {
+async function run(m, audio, withScore = false) {
   const inputs = await m.processor(audio);
   const seconds = audio.length / 16000;
-  const ids = await m.model.generate({
+  const out = await m.model.generate({
     ...inputs,
     // Moonshine produce unos 6,5 tokens por segundo de voz como mucho; así un bucle no se alarga.
     max_new_tokens: Math.min(200, Math.ceil(seconds * 6.5) + 10),
     repetition_penalty: 1.1,
   });
-  return (m.tokenizer.batch_decode(ids, { skip_special_tokens: true })[0] || '').trim();
+  const text = (m.tokenizer.batch_decode(out, { skip_special_tokens: true })[0] || '').trim();
+  if (!withScore) return { text, score: 0 };
+  const ids = Array.from(out.data, Number);
+  const pass = await m.model({ ...inputs, decoder_input_ids: new Tensor('int64', BigInt64Array.from(ids.map(BigInt)), [1, ids.length]) });
+  const score = meanLogProb(pass.logits, ids, 1);
+  disposeOutputs(pass);
+  return { text, score };
 }
 
-async function pickLang({ lang, segment, kind, audio }) {
-  if (lang === 'en' || lang === 'es') return lang;
-  if (segLang.has(segment)) return segLang.get(segment);
-  // Con al menos 1 s de voz (o al cerrar la frase) se detecta el idioma una vez y se guarda para esa frase.
-  // Antes de eso, el texto provisional usa el idioma de la frase anterior.
-  if (lid && (kind === 'final' || audio.length >= 16000)) {
-    const l = await detectLang(audio);
-    segLang.set(segment, l);
+// Transcribe con los dos motores y se queda con la versión más probable.
+async function runBoth(audio) {
+  const en = await run(asr.en, audio, true);
+  const es = await run(asr.es, audio, true);
+  const best = pickBest([{ ...en, lang: 'en' }, { ...es, lang: 'es' }]);
+  return best;
+}
+
+// lang: idioma elegido por el usuario ('auto' = inglés y español).
+async function transcribe({ kind, segment, audio, lang }) {
+  let r;
+  if (kind === 'final' || (!segLang.has(segment) && audio.length >= 16000)) {
+    // Al cerrar la frase, o la primera vez que hay al menos 1 s de voz, se comparan los dos idiomas.
+    r = await runBoth(audio);
+    segLang.set(segment, r.lang);
     if (segLang.size > 50) segLang.delete(segLang.keys().next().value);
-    lastLang = l;
-    return l;
+    lastLang = r.lang;
+  } else {
+    // Texto provisional: solo el motor del idioma ya decidido para esta frase.
+    const l = segLang.get(segment) || (lang === 'en' || lang === 'es' ? lang : lastLang);
+    r = { ...(await run(asr[l], audio)), lang: l };
   }
-  return lastLang;
+  // Con un solo idioma elegido, lo que se diga en el otro se omite.
+  if ((lang === 'en' || lang === 'es') && r.lang !== lang) return { text: '', lang: r.lang };
+  return r;
 }
 
 self.onmessage = async (e) => {
@@ -113,10 +107,8 @@ self.onmessage = async (e) => {
       await load(msg);
     } else if (msg.type === 'transcribe') {
       const t0 = performance.now();
-      let lang = await pickLang(msg);
-      if (!asr[lang]) lang = asr.en ? 'en' : 'es';
-      const text = await run(asr[lang], msg.audio);
-      self.postMessage({ type: 'result', kind: msg.kind, segment: msg.segment, text, lang, ms: Math.round(performance.now() - t0), seconds: msg.audio.length / 16000 });
+      const r = await transcribe(msg);
+      self.postMessage({ type: 'result', kind: msg.kind, segment: msg.segment, text: r.text, lang: r.lang, ms: Math.round(performance.now() - t0), seconds: msg.audio.length / 16000 });
     }
   } catch (err) {
     self.postMessage({ type: 'error', kind: msg.kind, segment: msg.segment, message: String((err && err.message) || err) });

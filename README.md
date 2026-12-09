@@ -80,8 +80,12 @@ A continuación, abra http://localhost:8000. GitHub Pages publica la rama `main`
 ### Motores
 
 - **Rápido y preciso** (predeterminado con tarjeta gráfica): Moonshine genera el texto provisional al instante. Al finalizar la frase, Whisper (large-v3-turbo en la GPU) la transcribe de nuevo y la corrige en su lugar.
-- **Máxima velocidad** (predeterminado sin GPU y en teléfonos): solo Moonshine. Inglés con tiny o base, español con base es ([izaaku16/moonshine-base-es-ONNX](https://huggingface.co/izaaku16/moonshine-base-es-ONNX)) y Whisper tiny para detectar el idioma.
+- **Máxima velocidad** (predeterminado sin GPU y en teléfonos): solo Moonshine. Inglés con tiny o base y español con base es ([izaaku16/moonshine-base-es-ONNX](https://huggingface.co/izaaku16/moonshine-base-es-ONNX)).
 - **Solo Whisper**: más lento, por frases.
+
+### Inglés y español en paralelo
+
+Cada frase se transcribe con dos motores a la vez: uno forzado a inglés y otro forzado a español (dos modelos Moonshine, o Whisper con el mismo codificador y dos decodificaciones). Para cada versión se calcula la log-probabilidad media de sus tokens según el propio modelo, y se conserva la más probable. Un motor obligado a transcribir un idioma que no se está hablando produce texto poco probable. Si se elige un solo idioma, las frases en el otro idioma se omiten, como en los subtítulos en directo de Windows. El texto provisional usa solo el motor del idioma ya decidido para esa frase, así que el coste doble se paga una vez por frase.
 
 ### Segmentación de frases
 

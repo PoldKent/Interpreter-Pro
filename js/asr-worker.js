@@ -1,5 +1,7 @@
 // Web Worker: reconocimiento de voz con Whisper (Transformers.js).
-// Recibe trozos de audio a 16 kHz y devuelve el texto y el idioma detectado (inglés o español).
+// Recibe trozos de audio a 16 kHz y devuelve el texto y el idioma (inglés o español).
+// Frase final: dos motores en paralelo sobre el mismo codificador, uno forzado a inglés y otro a español;
+// se conserva la versión más probable. Con un solo idioma elegido, lo que se diga en el otro se omite.
 
 import {
   AutoTokenizer,
@@ -8,6 +10,7 @@ import {
   Tensor,
   env,
 } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
+import { meanLogProb, pickBest, disposeOutputs } from './score.js';
 
 env.allowLocalModels = false;
 
@@ -73,7 +76,7 @@ async function load({ modelKey, devicePref }) {
 
   // Calentamiento: la primera ejecución compila los kernels y tarda más.
   self.postMessage({ type: 'status', message: 'Preparando el modelo…' });
-  await transcribe({ audio: new Float32Array(16000), lang: 'en' });
+  await transcribe({ audio: new Float32Array(16000), lang: 'en', kind: 'live' });
 
   self.postMessage({ type: 'ready', device, model: modelKey });
 }
@@ -94,22 +97,7 @@ async function detectLang(encoder_outputs, input_features) {
   return lang;
 }
 
-async function transcribe({ audio, lang }) {
-  const inputs = await processor(audio);
-  const input_features = inputs.input_features;
-
-  // El codificador se ejecuta una sola vez y se reutiliza para detectar el idioma y para transcribir.
-  const prepared = await model._prepare_encoder_decoder_kwargs_for_generation({
-    inputs_tensor: input_features,
-    model_inputs: { input_features },
-    model_input_name: 'input_features',
-    generation_config: model.generation_config,
-  });
-  const encoder_outputs = prepared.encoder_outputs;
-
-  const language = lang === 'auto' ? await detectLang(encoder_outputs, input_features) : lang;
-  const seconds = audio.length / 16000;
-
+async function decode(input_features, encoder_outputs, language, seconds, withScore) {
   const ids = await model.generate({
     inputs: input_features,
     encoder_outputs,
@@ -119,8 +107,44 @@ async function transcribe({ audio, lang }) {
     max_new_tokens: Math.min(200, Math.ceil(seconds * 7) + 10),
     repetition_penalty: 1.1,
   });
-  const text = tokenizer.batch_decode(ids, { skip_special_tokens: true })[0] || '';
-  return { text: text.trim(), lang: language };
+  const text = (tokenizer.batch_decode(ids, { skip_special_tokens: true })[0] || '').trim();
+  if (!withScore) return { text, lang: language, score: 0 };
+  const seq = Array.from(ids.data, Number);
+  // Se puntúan solo los tokens de texto, después de <|startoftranscript|><|idioma|><|transcribe|><|notimestamps|>.
+  const nts = model.generation_config.no_timestamps_token_id;
+  const k = seq.indexOf(nts);
+  const from = k >= 0 ? k + 1 : Math.min(4, seq.length);
+  const pass = await model({ input_features, encoder_outputs, decoder_input_ids: new Tensor('int64', BigInt64Array.from(seq.map(BigInt)), [1, seq.length]) });
+  const score = meanLogProb(pass.logits, seq, from);
+  disposeOutputs(pass);
+  return { text, lang: language, score };
+}
+
+async function transcribe({ audio, lang, kind }) {
+  const inputs = await processor(audio);
+  const input_features = inputs.input_features;
+
+  // El codificador se ejecuta una sola vez y se reutiliza para los dos idiomas.
+  const prepared = await model._prepare_encoder_decoder_kwargs_for_generation({
+    inputs_tensor: input_features,
+    model_inputs: { input_features },
+    model_input_name: 'input_features',
+    generation_config: model.generation_config,
+  });
+  const encoder_outputs = prepared.encoder_outputs;
+  const seconds = audio.length / 16000;
+
+  // Texto provisional (solo en el modo Whisper): un único motor con el idioma detectado, para ir rápido.
+  if (kind !== 'final') {
+    const language = lang === 'auto' ? await detectLang(encoder_outputs, input_features) : lang;
+    return decode(input_features, encoder_outputs, language, seconds, false);
+  }
+  const best = pickBest([
+    await decode(input_features, encoder_outputs, 'en', seconds, true),
+    await decode(input_features, encoder_outputs, 'es', seconds, true),
+  ]);
+  if ((lang === 'en' || lang === 'es') && best.lang !== lang) return { text: '', lang: best.lang };
+  return best;
 }
 
 let busy = false;

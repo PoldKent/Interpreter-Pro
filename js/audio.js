@@ -20,6 +20,23 @@ export function loopbackRank(label) {
 }
 const FRAME = 480; // 30 ms
 
+// Reducción de ruido del micrófono con RNNoise (la misma tecnología de NoiseClear), en WebAssembly.
+// RNNoise trabaja a 48 kHz, así que el micrófono pasa por un contexto de audio propio a esa frecuencia
+// y el resultado entra después en el contexto de 16 kHz de la transcripción.
+const NS_BASE = new URL('../vendor/noise-suppressor/', import.meta.url);
+const NS_ID = '@sapphi-red/web-noise-suppressor/rnnoise';
+let nsWasm = null;
+async function rnnoiseWasm() {
+  if (!nsWasm) {
+    const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
+    nsWasm = fetch(new URL(simd ? 'rnnoise_simd.wasm' : 'rnnoise.wasm', NS_BASE)).then((r) => {
+      if (!r.ok) throw new Error('No se pudo cargar la reducción de ruido.');
+      return r.arrayBuffer();
+    }).catch((e) => { nsWasm = null; throw e; });
+  }
+  return nsWasm;
+}
+
 const WORKLET_SRC = `
 class Tap extends AudioWorkletProcessor {
   constructor() { super(); this.buf = new Float32Array(1600); this.n = 0; }
@@ -52,7 +69,10 @@ export class AudioCapture {
 
   // Crea y activa el contexto de audio dentro del clic del usuario. Safari en iPhone y iPad solo permite
   // activar el audio durante el gesto; después de descargar el modelo ya sería tarde.
-  prime() {
+  prime(denoise = false) {
+    if (denoise && !(this.primedNs && this.primedNs.state !== 'closed')) {
+      try { this.primedNs = new AudioContext({ sampleRate: 48000 }); this.primedNs.resume().catch(() => {}); } catch (e) { this.primedNs = null; }
+    }
     if (this.primed && this.primed.state !== 'closed') { this.primed.resume().catch(() => {}); return; }
     try { this.primed = new AudioContext({ sampleRate: SR }); } catch (e) {
       try { this.primed = new AudioContext(); } catch (e2) { this.primed = null; return; }
@@ -74,15 +94,17 @@ export class AudioCapture {
 
   // sysDeviceId: entrada que trae el sonido de los altavoces (Mezcla estéreo, CABLE Output, VoiceMeeter…).
   // Con DISPLAY se usa "compartir pantalla", que queda como último recurso.
-  async start(source, micDeviceId = '', sysDeviceId = DISPLAY) {
+  async start(source, micDeviceId = '', sysDeviceId = DISPLAY, { denoise = false } = {}) {
     const streams = [];
+    this.denoised = false;
     this.micLabel = '';
     if (source === 'mic' || source === 'both') {
       // Si el dispositivo elegido ya no existe (desconectado, o sin «comunicaciones» en este navegador),
       // se usa el micrófono predeterminado.
       const ask = (clean) => navigator.mediaDevices.getUserMedia({
         audio: {
-          echoCancellation: clean, noiseSuppression: clean, autoGainControl: clean, channelCount: 1,
+          // Con la reducción de ruido propia se desactiva la del navegador para no procesar dos veces.
+          echoCancellation: clean, noiseSuppression: clean && !denoise, autoGainControl: clean, channelCount: 1,
           ...(micDeviceId ? { deviceId: { exact: micDeviceId } } : {}),
         },
       }).catch((err) => {
@@ -99,7 +121,12 @@ export class AudioCapture {
         mic = await ask(false);
       }
       this.micLabel = label;
-      streams.push({ kind: 'mic', stream: mic });
+      const entry = { kind: 'mic', stream: mic };
+      // Un cable virtual ya trae audio limpio o del sistema: solo se limpia un micrófono real.
+      if (denoise && !/cable|voicemeeter|vb-audio|stereo mix|mezcla est/i.test(label)) {
+        try { entry.feed = await this.denoiseStream(mic); this.denoised = true; } catch (e) { console.warn('Sin reducción de ruido:', e); }
+      }
+      streams.push(entry);
     }
     this.sysLabel = '';
     if ((source === 'system' || source === 'both') && sysDeviceId && sysDeviceId !== DISPLAY) {
@@ -152,6 +179,24 @@ export class AudioCapture {
     if (this.ctx.state === 'suspended') await this.ctx.resume();
   }
 
+  // Devuelve un MediaStream con el micrófono ya limpio (RNNoise a 48 kHz).
+  async denoiseStream(stream) {
+    const wasmBinary = await rnnoiseWasm();
+    const p = this.primedNs;
+    this.primedNs = null;
+    const nctx = p && p.state !== 'closed' ? p : new AudioContext({ sampleRate: 48000 });
+    this.nsCtx = nctx;
+    await nctx.audioWorklet.addModule(new URL('rnnoise-worklet.js', NS_BASE).href);
+    const src = nctx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
+    const node = new AudioWorkletNode(nctx, NS_ID, { processorOptions: { maxChannels: 1, wasmBinary } });
+    const dest = nctx.createMediaStreamDestination();
+    src.connect(node);
+    node.connect(dest);
+    if (nctx.state === 'suspended') await nctx.resume();
+    this.nsNode = node;
+    return dest.stream;
+  }
+
   async build(streams, rate) {
     const p = this.primed;
     this.primed = null;
@@ -167,8 +212,8 @@ export class AudioCapture {
     const tap = new AudioWorkletNode(this.ctx, 'tap', { numberOfInputs: 1, numberOfOutputs: 0 });
     tap.port.onmessage = (e) => this.onSamples(ratio === 1 ? e.data : downsample(e.data, ratio));
     this.meters = {};
-    for (const { kind, stream: s } of streams) {
-      const audioOnly = new MediaStream(s.getAudioTracks());
+    for (const { kind, stream: s, feed } of streams) {
+      const audioOnly = new MediaStream((feed || s).getAudioTracks());
       const src = this.ctx.createMediaStreamSource(audioOnly);
       src.connect(tap);
       const an = this.ctx.createAnalyser();
@@ -189,6 +234,8 @@ export class AudioCapture {
     this.streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
     this.streams = [];
     if (this.ctx) { this.ctx.close(); this.ctx = null; }
+    if (this.nsNode) { try { this.nsNode.port.postMessage('destroy'); } catch (e) { /* */ } this.nsNode = null; }
+    if (this.nsCtx) { this.nsCtx.close(); this.nsCtx = null; }
     this.meters = {};
   }
 }

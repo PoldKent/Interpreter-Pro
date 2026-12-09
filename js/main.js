@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 
 // ---------- Ajustes ----------
 const DEFAULTS = {
-  source: 'mic', micDeviceId: '', sysDeviceId: '', lang: 'auto', engine: 'moonshine', settingsVersion: 0, mModel: 'base', model: 'base', device: 'auto', live: true,
+  source: 'mic', micDeviceId: '', denoise: true, sysDeviceId: '', lang: 'auto', engine: 'moonshine', settingsVersion: 0, mModel: 'base', model: 'base', device: 'auto', live: true,
   vadPreset: 'conversation', sensitivity: 5, silenceMs: 600, maxSeconds: 8, floatCompact: true,
   fontSize: 28, lineHeight: 1.35, fontFamily: 'system-ui, "Segoe UI", Roboto, Arial, sans-serif', bold: false,
   theme: 'dark', textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, showLangTags: true, showTimes: false,
@@ -393,7 +393,7 @@ async function start() {
       if (alive) { showNote(`Se interrumpió ${name}. La captura continúa con la otra fuente.`); setStatus(listeningText(), 'on'); }
       else { stop(); setStatus(`Se interrumpió ${name} y no queda ninguna fuente activa. Pulse Empezar para reanudar.`, 'error'); }
     };
-    await capture.start(settings.source, micEffectiveId(), settings.source === 'mic' ? '' : resolveSysDevice());
+    await capture.start(settings.source, micEffectiveId(), settings.source === 'mic' ? '' : resolveSysDevice(), { denoise: settings.denoise && !MOBILE });
     listDevices();
     running = true;
     document.body.dataset.running = 'true';
@@ -432,7 +432,7 @@ function syncToggle() {
 }
 
 function listeningText() {
-  const mic = capture.micLabel ? `micrófono (${capture.micLabel})` : 'micrófono';
+  const mic = (capture.micLabel ? `micrófono (${capture.micLabel})` : 'micrófono') + (capture.denoised ? ' con reducción de ruido' : '');
   const sys = capture.sysLabel ? `audio del sistema (${capture.sysLabel})` : 'audio del sistema';
   return { mic: `Escuchando: ${mic}`, system: `Escuchando: ${sys}`, both: `Escuchando: ${mic} y ${sys}` }[settings.source];
 }
@@ -573,7 +573,7 @@ function openStage() {
   floating = { win: null, doc: document, root, view, status: root.querySelector('#float-status') };
   floating.status.textContent = $('status').textContent;
   applyFloatLook();
-  root.querySelector('#float-toggle').addEventListener('click', () => (running ? stop() : (capture.prime(), start())));
+  root.querySelector('#float-toggle').addEventListener('click', () => (running ? stop() : (capture.prime(settings.denoise && !MOBILE), start())));
   close.addEventListener('click', () => {
     if (running) stop();
     views.delete(view); view.destroy();
@@ -615,7 +615,7 @@ async function openFloating() {
   floating = { win, doc, view, status: doc.getElementById('float-status') };
   floating.status.textContent = $('status').textContent;
   applyFloatLook();
-  doc.getElementById('float-toggle').addEventListener('click', () => (running ? stop() : (capture.prime(), start())));
+  doc.getElementById('float-toggle').addEventListener('click', () => (running ? stop() : (capture.prime(settings.denoise && !MOBILE), start())));
   renderMeters(capture.levels(), running);
   syncToggle();
   const onClose = () => { views.delete(view); view.destroy(); floating = null; document.body.dataset.floating = 'false'; };
@@ -672,7 +672,7 @@ if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator
 $('start').addEventListener('click', async () => {
   if (running) { stop(); return; }
   // El audio debe activarse dentro del mismo clic: Safari en iPhone y iPad no lo permite después.
-  capture.prime();
+  capture.prime(settings.denoise && !MOBILE);
   try { await openFloating(); } catch (e) { console.warn('Sin ventana flotante:', e); }
   if (running) return;
   if (needsShare() && floating) {

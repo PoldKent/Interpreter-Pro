@@ -27,6 +27,7 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 | 💾 **Historial permanente** | Todo el texto se guarda en el navegador y puede descargarse en formato .txt o .srt. |
 | 🔒 **Privacidad** | El audio no sale del equipo. Los modelos se descargan una sola vez y funcionan sin conexión. |
 | 💻 **Equipos modestos** | Sin tarjeta gráfica se utiliza solo Moonshine, que funciona correctamente en la CPU. |
+| 🔇 **Reducción de ruido** | RNNoise (la misma tecnología de NoiseClear) limpia el micrófono dentro de la aplicación, sin instalar nada. |
 | 📱 **Teléfonos y tabletas** | Subtítulos a pantalla completa con el micrófono en Chrome para Android y Safari para iPhone y iPad. |
 
 ## Uso
@@ -106,12 +107,12 @@ Detector de voz por energía con un nivel de ruido de fondo que se recalcula de 
 | `js/asr-worker.js` | Whisper con Transformers.js en un Web Worker; detecta inglés o español |
 | `js/captions-view.js` | Representa los subtítulos sin interrumpir la selección |
 | `js/transcript.js` | Historial guardado en el navegador y exportación |
+| `vendor/noise-suppressor/` | RNNoise en WebAssembly para la reducción de ruido del micrófono (licencias en su README) |
 | `css/` | Estilos de la portada, los ajustes y la ventana flotante |
 
 ### Hoja de ruta
 
 1. Traducción inglés ↔ español sin conexión (Opus-MT).
-2. Cancelación de ruido integrada.
 3. Aplicación instalable (PWA) sin conexión, con los modelos en caché.
 4. Medición y ajuste en equipos con Windows 7, Chrome 109 y 4 GB de RAM.
 5. Servidor local opcional para equipos de alto rendimiento.

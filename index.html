@@ -54,85 +54,74 @@
     <h2>Ajustes</h2>
     <button type="button" class="close" data-close aria-label="Cerrar">✕</button>
   </div>
-  <div class="settings">
+  <div class="settings simple">
     <section class="panel">
-      <h3>Ventana flotante</h3>
-      <p id="float-hint" class="muted small" hidden>Tu navegador no permite ventanas siempre visibles (llegaron en Chrome y Edge 116). Se abrirá una ventana normal.</p>
-      <div class="grid2">
-        <label>Ancho (px) <input type="number" min="240" max="2400" step="10" data-setting="winWidth"></label>
-        <label>Alto (px) <input type="number" min="120" max="1600" step="10" data-setting="winHeight"></label>
+      <h3>¿Qué quieres escuchar?</h3>
+      <div class="choice stack" data-choice="source">
+        <button type="button" data-value="mic"><strong>Mi micrófono</strong><span>Lo que digo yo</span></button>
+        <button type="button" data-value="system" data-needs="display"><strong>El sonido de la computadora</strong><span>Videos, llamadas, reuniones</span></button>
+        <button type="button" data-value="both" data-needs="display"><strong>Los dos</strong><span>Mi voz y la de la otra persona</span></button>
       </div>
-      <label>Tamaño de letra <output data-out="fontSize"></output>
-        <input type="range" min="12" max="72" step="1" data-setting="fontSize">
+      <p id="system-hint" class="muted small" hidden>Este navegador solo puede escuchar el micrófono.</p>
+      <p class="muted small" data-when-source="system both">Al empezar, el navegador te preguntará qué compartir: elige la pantalla y activa "Compartir audio".</p>
+      <label data-when-source="mic both">¿Qué micrófono?
+        <select id="mic-device" data-setting="micDeviceId"><option value="">El de siempre</option></select>
       </label>
-      <label>Interlineado <output data-out="lineHeight"></output>
-        <input type="range" min="1" max="2" step="0.05" data-setting="lineHeight">
-      </label>
-      <label>Letra
-        <select data-setting="fontFamily">
-          <option value='system-ui, "Segoe UI", Roboto, Arial, sans-serif'>Sistema</option>
-          <option value='Verdana, Tahoma, sans-serif'>Verdana (muy legible)</option>
-          <option value='Georgia, "Times New Roman", serif'>Georgia</option>
-          <option value='Consolas, "Courier New", monospace'>Monoespaciada</option>
-        </select>
-      </label>
-      <label class="check"><input type="checkbox" data-setting="bold"> Letra en negrita</label>
-      <div class="grid2">
-        <label>Color de texto <input type="color" data-setting="textColor"></label>
-        <label>Color de fondo <input type="color" data-setting="bgColor"></label>
-      </div>
-      <label>Opacidad del fondo de los subtítulos (%) <output data-out="bgOpacity"></output>
-        <input type="range" min="0" max="100" step="1" data-setting="bgOpacity">
-      </label>
-      <label class="check"><input type="checkbox" data-setting="floatCompact"> Modo compacto: ocultar la barra de arriba (aparece al pasar el ratón)</label>
-      <label>Opacidad de la ventana (%) <output data-out="winOpacity"></output>
-        <input type="range" min="20" max="100" step="5" data-setting="winOpacity">
-      </label>
-      <details class="tip" id="opacity-tip">
-        <summary>Para ver lo que hay detrás, activa el ayudante de Windows (una vez)</summary>
-        <p>El navegador no deja que una página haga transparente su ventana; eso lo hace Windows. Instala gratis <a href="https://www.autohotkey.com/" target="_blank" rel="noopener">AutoHotkey v2</a> y abre nuestro <a href="tools/transparencia.ahk" download>ayudante de transparencia</a>. Con el ayudante abierto, este control cambia la opacidad de la ventana de subtítulos al momento. Funciona en Windows 7, 10 y 11, y el texto se sigue pudiendo seleccionar.</p>
-      </details>
-      <label class="check"><input type="checkbox" data-setting="showLangTags"> Mostrar EN / ES junto a cada frase</label>
-      <label class="check"><input type="checkbox" data-setting="showTimes"> Mostrar la hora de cada frase</label>
-      <p class="muted small">Las etiquetas y la hora no se copian al seleccionar el texto.</p>
-    </section>
-    <section class="panel">
-      <h3>Escuchar</h3>
-      <label>Fuente de audio
-        <select data-setting="source">
-          <option value="mic">Micrófono</option>
-          <option value="system" data-needs="display">Audio del sistema o de una pestaña</option>
-          <option value="both" data-needs="display">Micrófono y sistema a la vez</option>
-        </select>
-      </label>
-      <p id="system-hint" class="muted small" hidden>Este navegador no permite capturar el audio del sistema (por ejemplo en Android). Solo funciona el micrófono.</p>
-      <p class="muted small">Para el audio del sistema, el navegador te pedirá compartir la pantalla o una pestaña: marca "Compartir audio".</p>
-      <details class="tip">
-        <summary>¿Sin compartir pantalla? Captura el sistema como si fuera un micrófono</summary>
-        <p>En Windows puedes activar <strong>Mezcla estéreo</strong> (Configuración de sonido → Más opciones de sonido → Grabar → clic derecho → Mostrar dispositivos deshabilitados → Habilitar) o enviar la salida de sonido a un cable virtual (VB-Cable, VoiceMeeter). Después elige <em>Fuente: Micrófono</em> y, en <em>Entrada de micrófono</em>, ese dispositivo. Si ya usas VB-Cable para NoiseClear, usa un segundo cable (VB-Cable A+B) o VoiceMeeter para el sistema.</p>
-      </details>
-      <label>Entrada de micrófono
-        <select id="mic-device" data-setting="micDeviceId"><option value="">Micrófono predeterminado</option></select>
-      </label>
-      <label>Idioma
-        <select data-setting="lang">
-          <option value="auto">Inglés y español (detecta cada frase)</option>
-          <option value="en">Solo inglés</option>
-          <option value="es">Solo español</option>
-        </select>
-      </label>
-      <details class="tip">
-        <summary>Recomendado: quitar el ruido antes de transcribir</summary>
-        <p>Usa <strong>NoiseClear v0.2.1</strong> (esa versión, no la última) junto con <strong>VB-Cable</strong>. NoiseClear limpia el micrófono y envía el audio limpio a VB-Cable. Luego elige "CABLE Output (VB-Audio Virtual Cable)" en <em>Entrada de micrófono</em>. La cancelación de ruido integrada llegará más adelante.</p>
-      </details>
     </section>
 
     <section class="panel">
-      <h3>Motor</h3>
+      <h3>Idiomas</h3>
+      <div class="choice" data-choice="lang">
+        <button type="button" data-value="auto">Inglés y español</button>
+        <button type="button" data-value="en">Solo inglés</button>
+        <button type="button" data-value="es">Solo español</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>Tamaño de la letra</h3>
+      <div class="choice" data-choice="fontSize">
+        <button type="button" data-value="20">Pequeña</button>
+        <button type="button" data-value="28">Mediana</button>
+        <button type="button" data-value="36">Grande</button>
+        <button type="button" data-value="48">Enorme</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>Transparencia de la ventana</h3>
+      <div class="choice" data-choice="winOpacity">
+        <button type="button" data-value="100">Ninguna</button>
+        <button type="button" data-value="85">Poca</button>
+        <button type="button" data-value="65">Media</button>
+        <button type="button" data-value="45">Mucha</button>
+      </div>
+      <div id="opacity-help" class="callout" hidden>
+        <p><strong>¿No cambia nada?</strong> Chrome no deja que una página se vuelva transparente; eso lo hace Windows con un ayudante gratuito. Se instala una sola vez:</p>
+        <ol>
+          <li>Instala <a href="https://www.autohotkey.com/" target="_blank" rel="noopener">AutoHotkey</a> (botón "Download v2.0").</li>
+          <li>Descarga <a href="tools/transparencia.ahk" download>el ayudante de Interpreter Pro</a> y ábrelo con doble clic.</li>
+        </ol>
+        <p>Desde ese momento la transparencia cambia al instante y el ayudante se abre solo al encender la computadora.</p>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>Modo</h3>
+      <div class="choice stack" data-choice="engine">
+        <button type="button" data-value="hybrid"><strong>Rápido y preciso</strong><span>El texto sale al instante y se corrige al acabar cada frase. Mejor con tarjeta gráfica.</span></button>
+        <button type="button" data-value="moonshine"><strong>Lo más rápido</strong><span>Para computadoras lentas o sin tarjeta gráfica.</span></button>
+      </div>
+    </section>
+
+    <details class="panel advanced">
+      <summary>Avanzado</summary>
+      <h4>Motor</h4>
       <label>Motor de reconocimiento
         <select data-setting="engine">
-          <option value="moonshine">Moonshine · rápido, el texto sale mientras hablan (recomendado)</option>
-          <option value="whisper">Whisper · más lento, por frases</option>
+          <option value="hybrid">Moonshine en vivo + Whisper al cerrar cada frase</option>
+          <option value="moonshine">Solo Moonshine</option>
+          <option value="whisper">Solo Whisper (más lento, por frases)</option>
         </select>
       </label>
       <div data-engine="moonshine">
@@ -188,8 +177,48 @@
         </label>
         <p class="muted small">Si alguien habla sin parar, la frase se escribe al llegar a este tiempo. Menos: el texto aparece antes.</p>
       </details>
-    </section>
-
+      <h4>Ventana</h4>
+      <p id="float-hint" class="muted small" hidden>Tu navegador no permite ventanas siempre visibles (llegaron en Chrome y Edge 116). Se abrirá una ventana normal.</p>
+      <label>Tamaño exacto de letra <output data-out="fontSize"></output>
+        <input type="range" min="12" max="72" step="1" data-setting="fontSize">
+      </label>
+      <label>Opacidad exacta de la ventana (%) <output data-out="winOpacity"></output>
+        <input type="range" min="20" max="100" step="5" data-setting="winOpacity">
+      </label>
+      <div class="grid2">
+        <label>Ancho (px) <input type="number" min="240" max="2400" step="10" data-setting="winWidth"></label>
+        <label>Alto (px) <input type="number" min="120" max="1600" step="10" data-setting="winHeight"></label>
+      </div>
+      <label>Interlineado <output data-out="lineHeight"></output>
+        <input type="range" min="1" max="2" step="0.05" data-setting="lineHeight">
+      </label>
+      <label>Letra
+        <select data-setting="fontFamily">
+          <option value='system-ui, "Segoe UI", Roboto, Arial, sans-serif'>Sistema</option>
+          <option value='Verdana, Tahoma, sans-serif'>Verdana (muy legible)</option>
+          <option value='Georgia, "Times New Roman", serif'>Georgia</option>
+          <option value='Consolas, "Courier New", monospace'>Monoespaciada</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" data-setting="bold"> Letra en negrita</label>
+      <div class="grid2">
+        <label>Color de texto <input type="color" data-setting="textColor"></label>
+        <label>Color de fondo <input type="color" data-setting="bgColor"></label>
+      </div>
+      <label class="check"><input type="checkbox" data-setting="floatCompact"> Ocultar la barra de arriba (aparece al pasar el ratón)</label>
+      <label class="check"><input type="checkbox" data-setting="showLangTags"> Mostrar EN / ES junto a cada frase</label>
+      <label class="check"><input type="checkbox" data-setting="showTimes"> Mostrar la hora de cada frase</label>
+      <p class="muted small">Las etiquetas y la hora no se copian al seleccionar el texto.</p>
+      <h4>Audio</h4>
+      <details class="tip">
+        <summary>¿Sin compartir pantalla? Captura el sistema como si fuera un micrófono</summary>
+        <p>En Windows puedes activar <strong>Mezcla estéreo</strong> (Configuración de sonido → Más opciones de sonido → Grabar → clic derecho → Mostrar dispositivos deshabilitados → Habilitar) o enviar la salida de sonido a un cable virtual (VB-Cable, VoiceMeeter). Después elige <em>Fuente: Micrófono</em> y, en <em>Entrada de micrófono</em>, ese dispositivo. Si ya usas VB-Cable para NoiseClear, usa un segundo cable (VB-Cable A+B) o VoiceMeeter para el sistema.</p>
+      </details>
+      <details class="tip">
+        <summary>Recomendado: quitar el ruido antes de transcribir</summary>
+        <p>Usa <strong>NoiseClear v0.2.1</strong> (esa versión, no la última) junto con <strong>VB-Cable</strong>. NoiseClear limpia el micrófono y envía el audio limpio a VB-Cable. Luego elige "CABLE Output (VB-Audio Virtual Cable)" en <em>Entrada de micrófono</em>. La cancelación de ruido integrada llegará más adelante.</p>
+      </details>
+    </details>
   </div>
 </dialog>
 

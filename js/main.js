@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 
 // ---------- Ajustes ----------
 const DEFAULTS = {
-  source: 'mic', micDeviceId: '', lang: 'auto', engine: 'moonshine', mModel: 'base', model: 'base', device: 'auto', live: true,
+  source: 'mic', micDeviceId: '', lang: 'auto', engine: 'moonshine', settingsVersion: 0, mModel: 'base', model: 'base', device: 'auto', live: true,
   vadPreset: 'conversation', sensitivity: 5, silenceMs: 600, maxSeconds: 8, floatCompact: false,
   fontSize: 28, lineHeight: 1.35, fontFamily: 'system-ui, "Segoe UI", Roboto, Arial, sans-serif', bold: false,
   textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, showLangTags: true, showTimes: false,
@@ -31,10 +31,16 @@ try {
   // Versiones anteriores guardaban 700 ms / 12 s: se pasa al modo recomendado.
   // Moonshine es el motor principal desde diciembre de 2026: los ajustes antiguos (sin motor) pasan a Moonshine.
   if (!saved.engine) settings.engine = 'moonshine';
+  // Versión 3: el modo "Rápido y preciso" (Moonshine + Whisper) se elige solo si hay tarjeta gráfica (ver chooseDefaultEngine).
+  delete settings.needsEngineDefault;
+  if ((saved.settingsVersion || 0) < 3) settings.needsEngineDefault = true;
   if (!saved.vadPreset) Object.assign(settings, { vadPreset: 'conversation' }, pick(PRESETS.conversation, VAD_KEYS));
 } catch (e) { /* sin almacenamiento */ }
 function pick(o, keys) { const r = {}; for (const k of keys) r[k] = o[k]; return r; }
-const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) { /* */ } };
+const saveSettings = () => {
+  const { needsEngineDefault, ...keep } = settings;
+  try { localStorage.setItem(SKEY, JSON.stringify(keep)); } catch (e) { /* */ }
+};
 
 const transcript = new Transcript();
 const views = new Set();
@@ -43,6 +49,13 @@ views.add(pageView);
 
 function showSetting(key) {
   const v = settings[key];
+  for (const box of document.querySelectorAll(`[data-choice="${key}"]`)) {
+    for (const b of box.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.value === String(v)));
+  }
+  if (key === 'source') {
+    for (const el of document.querySelectorAll('[data-when-source]')) el.hidden = !el.dataset.whenSource.split(' ').includes(v);
+  }
+  if (key === 'winOpacity') $('opacity-help').hidden = v >= 100;
   for (const el of document.querySelectorAll(`[data-setting="${key}"]`)) {
     if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
   }
@@ -50,10 +63,27 @@ function showSetting(key) {
   if (out) out.textContent = v;
 }
 
+function setSetting(key, val) {
+  settings[key] = val;
+  showSetting(key);
+  saveSettings();
+  onSettingChanged(key);
+}
+
 function bindSettings() {
+  // Botones de opción (los ajustes sencillos).
+  for (const box of document.querySelectorAll('[data-choice]')) {
+    const key = box.dataset.choice;
+    box.setAttribute('role', 'group');
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-value]');
+      if (!b || b.disabled) return;
+      const val = typeof DEFAULTS[key] === 'number' ? Number(b.dataset.value) : b.dataset.value;
+      setSetting(key, val);
+    });
+  }
   for (const el of document.querySelectorAll('[data-setting]')) {
     const key = el.dataset.setting;
-    showSetting(key);
     el.addEventListener('input', () => {
       let val = el.type === 'checkbox' ? el.checked : el.value;
       if (el.type === 'range' || el.type === 'number') val = Number(val);
@@ -70,12 +100,13 @@ function bindSettings() {
       onSettingChanged(key);
     });
   }
+  for (const key of Object.keys(DEFAULTS)) showSetting(key);
   showPresetHelp();
   showEngine();
 }
 
 function showEngine() {
-  for (const el of document.querySelectorAll('[data-engine]')) el.hidden = el.dataset.engine !== settings.engine;
+  for (const el of document.querySelectorAll('[data-engine]')) el.hidden = !(el.dataset.engine === settings.engine || settings.engine === 'hybrid');
 }
 
 function showPresetHelp() {
@@ -89,7 +120,13 @@ function onSettingChanged(key) {
   if (key === 'vadPreset' || VAD_KEYS.includes(key)) { segmenter.set(settings); showPresetHelp(); }
   applyFloatLook();
   if (['engine', 'mModel', 'model', 'device', 'lang'].includes(key)) asr.markStale();
-  if (key === 'engine') showEngine();
+  if (key === 'engine') {
+    showEngine();
+    // "Rápido y preciso" en un PC con tarjeta gráfica usa el Whisper más preciso (large-v3-turbo).
+    if (settings.engine === 'hybrid' && settings.model !== 'turbo' && navigator.gpu) {
+      navigator.gpu.requestAdapter().then((a) => { if (a && settings.engine === 'hybrid') setSetting('model', 'turbo'); }).catch(() => {});
+    }
+  }
   if (key === 'model' && settings.model === 'turbo') $('turbo-hint').hidden = true;
   if ((key === 'winWidth' || key === 'winHeight') && floating && floating.win.resizeTo) {
     try { floating.win.resizeTo(settings.winWidth, settings.winHeight); } catch (e) { /* algunos navegadores no lo permiten */ }
@@ -121,33 +158,39 @@ function renderMeters(levels, active) {
 }
 
 // ---------- Motor de reconocimiento ----------
-const asr = {
-  worker: null, ready: false, loading: null, loadedKey: '', busy: false, queue: [], files: {},
+// Cada motor vive en su propio Web Worker. Con "Rápido y preciso" hay dos: Moonshine escribe el texto
+// provisional al instante y Whisper vuelve a transcribir cada frase al cerrarla, con más precisión.
+const downloads = {}; // progreso de descarga de todos los motores
+const engineInfo = {};
+
+class Engine {
+  constructor(kind) { this.kind = kind; this.worker = null; this.ready = false; this.loading = null; this.loadedKey = ''; this.busy = false; this.queue = []; }
   key() {
-    return settings.engine === 'whisper'
+    return this.kind === 'whisper'
       ? `whisper|${settings.model}|${settings.device}`
       // Moonshine carga los modelos según el idioma: cambiar de idioma puede requerir otro modelo.
       : `moonshine|${settings.mModel}|${settings.lang}`;
-  },
-  markStale() { if (this.loadedKey && this.loadedKey !== this.key()) setStatus('El modelo nuevo se cargará al empezar.'); },
+  }
+  stale() { return this.loadedKey && this.loadedKey !== this.key(); }
+  stop() { if (this.worker) this.worker.terminate(); this.worker = null; this.ready = false; this.loading = null; this.loadedKey = ''; }
   load() {
     const key = this.key();
     if (this.ready && this.loadedKey === key) return Promise.resolve();
     if (this.loading && this.loadingKey === key) return this.loading;
     if (this.worker) this.worker.terminate();
-    this.ready = false; this.busy = false; this.queue = []; this.files = {};
-    const file = settings.engine === 'whisper' ? './asr-worker.js' : './moonshine-worker.js';
+    this.ready = false; this.busy = false; this.queue = [];
+    const file = this.kind === 'whisper' ? './asr-worker.js' : './moonshine-worker.js';
     this.worker = new Worker(new URL(file, import.meta.url), { type: 'module' });
     this.loadingKey = key;
     this.loading = new Promise((resolve, reject) => {
       this.worker.onmessage = (e) => {
         const m = e.data;
         if (m.type === 'progress') {
-          if (m.file) this.files[m.file] = { loaded: m.loaded, total: m.total };
-          const all = Object.values(this.files);
-          const loaded = all.reduce((a, f) => a + f.loaded, 0);
-          const total = all.reduce((a, f) => a + f.total, 0);
-          setStatus(`Descargando el modelo: ${mb(loaded)} de ${mb(total)}. Solo la primera vez.`, 'busy');
+          if (m.file) downloads[this.kind + m.file] = { loaded: m.loaded, total: m.total };
+          const all = Object.values(downloads);
+          const loaded = all.reduce((x, f) => x + f.loaded, 0);
+          const total = all.reduce((x, f) => x + f.total, 0);
+          setStatus(`Descargando los modelos: ${mb(loaded)} de ${mb(total)}. Solo la primera vez.`, 'busy');
           $('progress').hidden = false;
           $('progress').value = total ? loaded / total : 0;
         } else if (m.type === 'status') {
@@ -156,13 +199,12 @@ const asr = {
           showNote(m.message);
         } else if (m.type === 'ready') {
           this.ready = true; this.loadedKey = key; this.loading = null;
-          $('progress').hidden = true;
-          $('engine-info').textContent = `Modelo ${labelOf(m.model)} en ${m.device === 'webgpu' ? 'GPU (WebGPU)' : 'CPU (WebAssembly)'}`;
+          engineInfo[this.kind] = `${labelOf(m.model)} en ${m.device === 'webgpu' ? 'GPU' : 'CPU'}`;
           resolve();
         } else if (m.type === 'result' || m.type === 'error') {
           this.busy = false;
           if (m.type === 'error') { console.error(m.message); showNote('Error al transcribir: ' + m.message); }
-          else onResult(m);
+          else onResult(m, this.kind);
           this.pump();
         }
       };
@@ -170,30 +212,47 @@ const asr = {
     });
     this.worker.postMessage({
       type: 'load', lang: settings.lang, devicePref: settings.device,
-      modelKey: settings.engine === 'whisper' ? settings.model : settings.mModel,
+      modelKey: this.kind === 'whisper' ? settings.model : settings.mModel,
     });
     return this.loading;
-  },
+  }
   // Las frases cerradas tienen prioridad; la línea en vivo solo se calcula si no hay nada pendiente.
   submitFinal(seg, audio) {
     this.queue = this.queue.filter((j) => !(j.kind === 'live' && j.segment === seg.id));
-    this.queue.push({ kind: 'final', segment: seg.id, audio, peak: seg.peak, voiced: seg.voiced });
+    this.queue.push({ kind: 'final', segment: seg.id, audio });
     this.pump();
-  },
+  }
   submitLive(seg, audio) {
-    if (this.busy || this.queue.length) return false;
+    if (!this.ready || this.busy || this.queue.length) return false;
     this.queue.push({ kind: 'live', segment: seg.id, audio });
     this.pump();
     return true;
-  },
+  }
   pump() {
     if (!this.ready || this.busy || !this.queue.length) return;
     const job = this.queue.shift();
     this.busy = true;
-    this.current = job;
-    const audio = job.audio;
-    this.worker.postMessage({ type: 'transcribe', kind: job.kind, segment: job.segment, audio, lang: settings.lang }, [audio.buffer]);
+    this.worker.postMessage({ type: 'transcribe', kind: job.kind, segment: job.segment, audio: job.audio, lang: settings.lang }, [job.audio.buffer]);
+  }
+}
+
+const engines = { moonshine: new Engine('moonshine'), whisper: new Engine('whisper') };
+const asr = {
+  // Qué motor escribe el texto provisional y cuál la frase final, según el modo elegido.
+  live() { return engines[settings.engine === 'whisper' ? 'whisper' : 'moonshine']; },
+  final() { return engines[settings.engine === 'moonshine' ? 'moonshine' : 'whisper']; },
+  markStale() { if (this.live().stale() || this.final().stale()) setStatus('El modelo nuevo se cargará al empezar.'); },
+  async load() {
+    const need = new Set([this.live(), this.final()]);
+    for (const e of Object.values(engines)) if (!need.has(e) && e.worker) { e.stop(); delete engineInfo[e.kind]; }
+    await Promise.all([...need].map((e) => e.load()));
+    $('progress').hidden = true;
+    $('engine-info').textContent = settings.engine === 'hybrid'
+      ? `En vivo: ${engineInfo.moonshine} · Frase final: ${engineInfo.whisper}`
+      : `Modelo ${engineInfo[this.live().kind]}`;
   },
+  submitFinal(seg, audio) { this.final().submitFinal(seg, audio); },
+  submitLive(seg, audio) { return this.live().submitLive(seg, audio); },
 };
 
 const HALLUCINATIONS = [
@@ -236,13 +295,19 @@ function collapseRepeats(t) {
 }
 
 let liveSeg = 0;
-function onResult(m) {
+// Menos de ~0,45 s de voz suele ser un golpe, una respiración o ruido, y es donde los modelos inventan frases.
+const MIN_VOICED = 15;
+function onResult(m, kind) {
   const text = clean(m.text);
   if (m.kind === 'final') {
-    // Solo se borra la línea en vivo si era de esta misma frase (puede haber empezado otra).
-    const sameSeg = !segmenter.seg || liveSeg === m.segment;
-    if (text) transcript.add(text, m.lang, sameSeg);
-    else if (sameSeg) transcript.setLive('', '');
+    const pending = transcript.findPending(m.segment);
+    if (pending) transcript.resolve(pending, text, m.lang);
+    else {
+      // Solo se borra la línea en vivo si era de esta misma frase (puede haber empezado otra).
+      const sameSeg = !segmenter.seg || liveSeg === m.segment;
+      if (text) transcript.add(text, m.lang, sameSeg);
+      else if (sameSeg) transcript.setLive('', '');
+    }
     const rtf = m.seconds ? m.ms / 1000 / m.seconds : 0;
     $('speed').textContent = `Última frase: ${m.seconds.toFixed(1)} s de audio en ${(m.ms / 1000).toFixed(1)} s${rtf > 1 ? ' (más lento que el habla; prueba un modelo más pequeño)' : ''}`;
   } else if (m.kind === 'live' && segmenter.seg && segmenter.seg.id === m.segment) {
@@ -262,7 +327,11 @@ function onSamples(samples) {
   for (const ev of segmenter.push(samples)) {
     if (ev.type === 'start') lastLiveLen = 0;
     // Menos de ~0,3 s de voz suele ser un golpe o un ruido: no se transcribe.
-    if (ev.type === 'end' && ev.seg.voiced >= 10) asr.submitFinal(ev.seg, Segmenter.audioOf(ev.seg));
+    if (ev.type === 'end' && ev.seg.voiced >= MIN_VOICED) {
+      // El texto provisional se queda en su sitio (más tenue) hasta que llega la versión final.
+      if (transcript.live && liveSeg === ev.seg.id) transcript.addPending(ev.seg.id, transcript.live.text, transcript.live.lang);
+      asr.submitFinal(ev.seg, Segmenter.audioOf(ev.seg));
+    }
     else if (ev.type === 'end' && liveSeg === ev.seg.id) transcript.setLive('', '');
     if (ev.type === 'grow' && settings.live) {
       // Recalcula la línea en vivo en cuanto el motor queda libre: Moonshine cada ~0,25 s de audio nuevo,
@@ -279,6 +348,7 @@ async function start() {
   $('start').disabled = true;
   try {
     setStatus('Cargando el modelo…', 'busy');
+    await engineDefaultReady;
     await asr.load();
     setStatus('Pidiendo permiso para escuchar…', 'busy');
     capture.onSourceEnded = (kind, label, alive) => {
@@ -335,7 +405,7 @@ async function listMics() {
   const sel = $('mic-device');
   const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
   const keep = settings.micDeviceId;
-  sel.replaceChildren(new Option('Micrófono predeterminado', ''));
+  sel.replaceChildren(new Option('El de siempre (predeterminado)', ''));
   devices.forEach((d, i) => {
     if (d.deviceId === 'default' || d.deviceId === 'communications') return;
     sel.append(new Option(d.label || `Entrada de audio ${i + 1} (los nombres aparecen tras dar permiso)`, d.deviceId));
@@ -459,12 +529,28 @@ showCount();
 applyFloatLook();
 
 if (!('documentPictureInPicture' in window)) $('float-hint').hidden = false;
+// Primera vez (o al pasar a esta versión): con tarjeta gráfica se usa "Rápido y preciso" con Whisper turbo;
+// sin ella, solo Moonshine, que va bien con CPU.
+async function chooseDefaultEngine() {
+  if (!settings.needsEngineDefault) return;
+  delete settings.needsEngineDefault;
+  let gpu = false;
+  try { gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch (e) { /* sin WebGPU */ }
+  settings.engine = gpu ? 'hybrid' : 'moonshine';
+  if (gpu) settings.model = 'turbo';
+  settings.settingsVersion = 3;
+  saveSettings();
+  ['engine', 'model'].forEach(showSetting);
+  showEngine();
+}
+const engineDefaultReady = chooseDefaultEngine();
+
 // Con GPU disponible, el modelo turbo es el más preciso y va rápido.
 if (navigator.gpu && settings.engine === 'whisper' && settings.model !== 'turbo') {
   navigator.gpu.requestAdapter().then((a) => { if (a && settings.model !== 'turbo') $('turbo-hint').hidden = false; }).catch(() => {});
 }
 if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-  for (const o of document.querySelectorAll('option[data-needs="display"]')) o.disabled = true;
+  for (const o of document.querySelectorAll('[data-needs="display"]')) o.disabled = true;
   $('system-hint').hidden = false;
 }
 setStatus('Listo. Pulsa Abrir subtítulos para empezar.');

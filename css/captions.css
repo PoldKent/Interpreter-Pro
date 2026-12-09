@@ -61,3 +61,6 @@
 .float-body.compact .float-wrap { position: relative; }
 .float-body.compact .float-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 2; opacity: 0; transition: opacity .15s; }
 .float-body.compact:hover .float-bar, .float-body.compact .float-bar:focus-within { opacity: 1; }
+
+/* Frase cerrada a la espera de la versión precisa. */
+.cap-pending .cap-text { opacity: .72; }

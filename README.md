@@ -53,12 +53,13 @@ En *Motor → Cómo cortar las frases* elige un modo en vez de mover los ajustes
 
 ### Transparencia de la ventana flotante
 
-Un navegador no puede hacer transparente su propia ventana. Instala [AutoHotkey v2](https://www.autohotkey.com/) y deja abierto `tools/transparencia.ahk`: el control *Ajustes → Ventana flotante → Opacidad de la ventana* se aplica al momento (la página anuncia la opacidad en su título y el ayudante la aplica a la ventana de subtítulos). También tiene atajos: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↓</kbd>/<kbd>↑</kbd> y <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>0</kbd>.
+Un navegador no puede hacer transparente su propia ventana. Instala [AutoHotkey v2](https://www.autohotkey.com/) y deja abierto `tools/transparencia.ahk`: el control *Ajustes → Transparencia de la ventana* se aplica al momento. La primera vez, el ayudante se añade al inicio de Windows (la página anuncia la opacidad en su título y el ayudante la aplica a la ventana de subtítulos). También tiene atajos: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>↓</kbd>/<kbd>↑</kbd> y <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>0</kbd>.
 
 ### Motores
 
-- **Moonshine (predeterminado):** inglés con Moonshine tiny o base, español con Moonshine base es ([izaaku16/moonshine-base-es-ONNX](https://huggingface.co/izaaku16/moonshine-base-es-ONNX)), y Whisper tiny solo para saber el idioma de cada frase. Como no rellena el audio a 30 s, el texto provisional se recalcula cada ~0,25 s, también con CPU.
-- **Whisper:** tiny, base, small o large-v3-turbo; más lento, por frases.
+- **Rápido y preciso (predeterminado con tarjeta gráfica):** Moonshine escribe el texto provisional al instante. Cuando la frase termina, Whisper (large-v3-turbo en la GPU) la vuelve a transcribir y la corrige en su sitio. Mientras tanto, la frase se ve más tenue.
+- **Lo más rápido (predeterminado sin GPU):** solo Moonshine. Inglés con tiny o base, español con base es ([izaaku16/moonshine-base-es-ONNX](https://huggingface.co/izaaku16/moonshine-base-es-ONNX)) y Whisper tiny para detectar el idioma.
+- **Solo Whisper** (en Avanzado): más lento, por frases.
 
 ### Estructura
 

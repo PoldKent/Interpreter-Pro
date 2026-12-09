@@ -26,6 +26,8 @@ export class CaptionsView {
 
     this.follow = true;
     this.pendingLive = null;
+    this.rows = new Map(); // id de frase -> elemento
+    this.deferred = new Map(); // correcciones esperando a que se quite la selección
     this.scroller.addEventListener('scroll', () => {
       const atBottom = this.distanceFromBottom() < 24;
       if (atBottom) { this.follow = true; this.jump.hidden = true; }
@@ -34,6 +36,8 @@ export class CaptionsView {
     this.doc.addEventListener('selectionchange', () => {
       if (!this.hasSelection()) {
         if (this.pendingLive !== null) { this.renderLive(this.pendingLive); this.pendingLive = null; }
+        for (const l of this.deferred.values()) this.updateRow(l);
+        this.deferred.clear();
         if (this.follow) this.toBottom();
       }
     });
@@ -70,6 +74,8 @@ export class CaptionsView {
   lineNode(l) {
     const row = this.el('div', 'cap-line');
     row.dataset.lang = l.lang || '';
+    if (l.pending) row.classList.add('cap-pending');
+    this.rows.set(l.id, row);
     const meta = this.el('span', 'cap-meta');
     meta.setAttribute('aria-hidden', 'true');
     const time = this.el('span', 'cap-time');
@@ -85,6 +91,7 @@ export class CaptionsView {
   }
 
   renderAll() {
+    this.rows.clear();
     const frag = this.doc.createDocumentFragment();
     for (const l of this.t.lines) frag.append(this.lineNode(l));
     this.list.replaceChildren(frag);
@@ -98,10 +105,29 @@ export class CaptionsView {
     this.liveEl.textContent = live.text;
   }
 
+  updateRow(l) {
+    const row = this.rows.get(l.id);
+    if (!row) return;
+    row.dataset.lang = l.lang || '';
+    row.classList.toggle('cap-pending', !!l.pending);
+    row.querySelector('.cap-tag').textContent = (l.lang || '').toUpperCase();
+    row.querySelector('.cap-text').textContent = l.text;
+  }
+
   onEvent(ev) {
     if (ev.type === 'reset') { this.renderAll(); return; }
+    if (ev.type === 'update' || ev.type === 'remove') {
+      const row = this.rows.get(ev.line.id);
+      if (!row) return;
+      // Corregir una frase seleccionada rompería la selección: se espera a que se suelte.
+      if (this.selectionIn(row)) { if (ev.type === 'update') this.deferred.set(ev.line.id, ev.line); return; }
+      if (ev.type === 'remove') { row.remove(); this.rows.delete(ev.line.id); } else this.updateRow(ev.line);
+      if (this.follow && !this.hasSelection()) this.toBottom();
+      return;
+    }
     if (ev.type === 'add') {
       for (let i = 0; i < ev.dropped && this.list.firstChild; i++) this.list.firstChild.remove();
+      if (this.rows.size > 6000) for (const [id, r] of this.rows) { if (!r.isConnected) this.rows.delete(id); }
       this.list.append(this.lineNode(ev.line));
       if (ev.clearLive) { if (this.selectionIn(this.liveEl)) this.pendingLive = null; else this.renderLive(null); }
     } else if (ev.type === 'live') {

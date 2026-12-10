@@ -109,8 +109,14 @@ async function load({ modelKey, devicePref }) {
   // Calentamiento: la primera ejecución compila los kernels y tarda más.
   self.postMessage({ type: 'status', message: 'Preparando el modelo…' });
   await transcribe({ audio: new Float32Array(16000), lang: 'en', kind: 'live' });
+  // Prueba de velocidad: una frase de 3 s ya con los kernels listos (detección de idioma y transcripción, como
+  // una frase real). Su duración, sobre todo la del codificador (que siempre procesa 30 s), es casi la de cada
+  // corrección; la aplicación la usa para decidir si la tarjeta gráfica es lo bastante rápida.
+  const t0 = performance.now();
+  await transcribe({ audio: new Float32Array(48000), lang: 'auto', kind: 'live' });
+  const warmMs = Math.round(performance.now() - t0);
 
-  self.postMessage({ type: 'ready', device, model: modelKey });
+  self.postMessage({ type: 'ready', device, model: modelKey, warmMs });
 }
 
 // Detecta inglés o español mirando solo esos dos tokens de idioma en el primer paso del decodificador.
@@ -178,8 +184,8 @@ async function transcribe({ audio, lang, kind, hint }) {
 // El idioma lo decide la detección de idioma de Whisper (solo entre inglés y español). No se transcribe
 // con los dos idiomas para quedarse con el más probable: un modelo grande como large-v3-turbo, obligado a
 // escribir en inglés una frase en español, la traduce con mucha seguridad, y el español nunca ganaba.
-// hint: idioma que el motor en vivo (Parakeet) ya mostró para esta frase. Si la detección de Whisper no coincide,
-// se sigue la pista: Parakeet reconoce el idioma de forma fiable y Whisper, en algunas tarjetas gráficas, no.
+// hint: idioma que el motor en vivo (Kroko) ya mostró para esta frase. Si la detección de Whisper no coincide,
+// se sigue la pista: Kroko reconoce el idioma de forma fiable y Whisper, en algunas tarjetas gráficas, no.
 async function transcribeOnce(audio, lang, kind, hint) {
   const inputs = await processor(audio);
   const input_features = inputs.input_features;
@@ -193,7 +199,7 @@ async function transcribeOnce(audio, lang, kind, hint) {
   const encoder_outputs = prepared.encoder_outputs;
   let language = await detectLang(encoder_outputs, input_features);
   if ((hint === 'en' || hint === 'es') && hint !== language) {
-    console.info(`Whisper detectó «${language}» y Parakeet «${hint}»: se transcribe en «${hint}».`);
+    console.info(`Whisper detectó «${language}» y el texto en vivo «${hint}»: se transcribe en «${hint}».`);
     language = hint;
   }
   // Con un solo idioma elegido, lo que esté en el otro no se transcribe.

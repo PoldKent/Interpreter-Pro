@@ -1,4 +1,4 @@
-// Historial de subtítulos: frases confirmadas (no cambian nunca) y una línea en vivo aparte.
+// Historial de subtítulos: frases confirmadas (solo cambian si llega una corrección) y una línea en vivo aparte.
 // Se guarda en el navegador para no perder lo escuchado al recargar o cerrar la ventana flotante.
 
 const KEY = 'ip.transcript.v1';
@@ -56,6 +56,14 @@ export class Transcript {
       line.text = text; line.lang = lang;
       this.emit({ type: 'update', line });
     }
+    this.save();
+  }
+
+  // Cambia el texto de una frase en su sitio, aún pendiente (versión de Kroko a la espera de la corrección) o ya
+  // confirmada (corrección de la tarjeta gráfica que llegó después). La ventana no la toca mientras esté seleccionada.
+  revise(line, text, lang) {
+    line.text = text; line.lang = lang;
+    this.emit({ type: 'update', line });
     this.save();
   }
 

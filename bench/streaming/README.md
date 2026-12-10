@@ -22,3 +22,21 @@ Las referencias y los audios están en la carpeta privada del proyecto (`benchma
 `KROKO=/ruta/modelos node ../stream.mjs salida.json llamada.wav` (añada `ORT=web` para WebAssembly).
 
 Reproducir: `bench.py parakeet <nombre>` (frases de `real.mjs DUMP`), `cont.py '<modelo>' <nombre>` (streaming continuo con marcas de tiempo), `pick3.py <en> <es>` (elección de idioma), `table.py`, `portion.py`, `packscore.py`; velocidad WASM con `kroko-wasm.js`, `ortweb.mjs` y `both.js`. Modelos: releases `asr-models` de k2-fsa/sherpa-onnx.
+
+## Perfil con tarjeta gráfica (rc.14): Kroko + corrección con Whisper large-v3-turbo
+
+Desde la rc.14, Kroko escribe el texto en vivo también en los ordenadores con tarjeta gráfica, y Whisper large-v3-turbo vuelve a transcribir cada frase. La versión de Whisper solo sustituye a la de Kroko si comparten al menos una cuarta parte de las palabras (o todas, si Kroko escribió una o dos), igual que `chooseFinal` en `js/main.js`.
+
+| Versión final | Llamada 70 s | Español 13 min | Inglés 3 min | Inglés con acento | Total |
+| --- | --- | --- | --- | --- | --- |
+| Solo Kroko | 11,2 % | 18,2 % | 15,5 % | 30,7 % | 20,4 % |
+| Solo Whisper (pista de idioma de Kroko) | 7,3 % | 13,0 % | 8,7 % | 22,3 % | 14,2 % |
+| **Kroko + Whisper si coinciden** (umbral 0,25) | 7,3 % | 13,2 % | 8,5 % | 24,3 % | **14,8 %** |
+| Igual, decidiendo con el texto en vivo cuando Whisper llega antes | 7,3 % | 13,2 % | 8,5 % | 24,3 % | 14,8 % |
+| Parakeet + Whisper (rc.3 a rc.13, medido en la rc.9) | 7,3 % | 12,9 % | 8,3 % | 22,0 % | 14,0 % |
+
+- Umbral de coincidencia: 0,15 → 14,7 %, 0,25 → 14,8 %, 0,34 → 15,1 %. Se mantiene 0,25, que protege de las traducciones de Whisper (coincidencia ≈ 0).
+- La referencia (transcripciones de Vibe) es Whisper large-v3-turbo: favorece a Whisper. «Solo Whisper» no se usa porque en algunas tarjetas gráficas Whisper traduce o escribe texto sin sentido.
+- Decidir en cuanto llega Whisper, comparándolo con el texto en vivo, no cambia la precisión y adelanta la frase definitiva: con una tarjeta gráfica que corrige una frase en 0,5 s, la frase queda definitiva unos 0,6 s después de terminar, frente a 1,0–1,5 s con Kroko.
+
+Reproducir: `KROKO=/ruta/modelos node kroko-phrases.mjs salida llamada.wav` (frases, texto de Kroko y pista de idioma), `TURBO_DIR=... MEL=.../mel_filters.npz python3 turbo-phrases.py salida/llamada.json` (Whisper turbo int8 de sherpa-onnx, release `asr-models`) y `python3 score-correction.py salida carpeta-de-referencias`.

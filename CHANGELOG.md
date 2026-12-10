@@ -2,6 +2,16 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.0.0-rc.14] - 2026-12-10
+
+### Más rápido en equipos con tarjeta gráfica
+- Corregido: en un ordenador con buen procesador y gráfica integrada (por ejemplo, Intel Arc o Intel Iris), o con un procesador modesto y tarjeta gráfica, los subtítulos llegaban con mucho retraso. Estos equipos usaban el perfil con tarjeta gráfica, en el que Parakeet escribía el texto en vivo en la CPU, volviendo a procesar la frase entera cada segundo, y cada frase esperaba a que terminaran Parakeet y Whisper large-v3-turbo. Bastaba con que la CPU o la tarjeta gráfica fuera lenta para que todo el texto se retrasara.
+- Ahora Kroko escribe el texto mientras se habla en todos los ordenadores, con o sin tarjeta gráfica, y da cada frase por definitiva igual que en un equipo sin GPU. Whisper large-v3-turbo corrige cada frase en la tarjeta gráfica sin detener el texto en vivo: si llega antes que la versión de Kroko, la frase queda definitiva al momento (en la prueba con una tarjeta gráfica que tarda medio segundo por frase, 0,6 s después de terminar de hablar, frente a 1,0–1,5 s con Kroko); si llega después, la frase se corrige en su sitio.
+- Whisper se prepara en segundo plano: los subtítulos empiezan en cuanto Kroko está listo, sin esperar la descarga de 1,4 GB del modelo de la tarjeta gráfica. El progreso aparece junto al nombre del modelo.
+- La tarjeta gráfica solo se usa si es lo bastante rápida: al cargar Whisper se mide una frase de prueba de 3 s; si tarda más de 1,5 s, se usa solo Kroko y se recuerda durante 30 días para esa tarjeta gráfica (no se vuelve a descargar ni a cargar el modelo). Si durante el uso las correcciones llegan, de mediana, más de 5 s después de cada frase, la corrección con la tarjeta gráfica se desactiva en esa sesión. Si se acumulan frases esperando a la tarjeta gráfica, la más antigua conserva la versión de Kroko.
+- Parakeet ya no se descarga ni se carga en el perfil con tarjeta gráfica: unos 670 MB menos de descarga, y la pestaña ya no necesita los 2,2 GB de memoria que ocupaba Parakeet (Kroko, unos 0,4 GB).
+- Si la descarga del modelo de la tarjeta gráfica se corta, la corrección se activa sola cuando la descarga en segundo plano termina, sin pulsar Empezar de nuevo.
+
 ## [1.0.0-rc.13] - 2026-12-10
 
 ### Corregido

@@ -2,6 +2,12 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.0.0-rc.7] - 2026-12-10
+
+### Rendimiento
+- Teléfono: la corrección de cada frase es más rápida y ya no se acumula en una cola que detenía el texto en vivo. El reconocimiento usa varios núcleos del teléfono (antes, uno solo) y el codificador de cada modelo se ejecuta una sola vez por frase (antes, hasta tres). Ninguna frase se queda sin corrección; si aun así se acumulan más de 2 segundos de audio, las frases en espera se corrigen con una sola pasada en el idioma ya reconocido.
+- Ordenador: en equipos rápidos, el texto en vivo de Parakeet se actualiza cada medio segundo (antes, cada segundo).
+
 ## [1.0.0-rc.6] - 2026-12-10
 
 ### Corregido

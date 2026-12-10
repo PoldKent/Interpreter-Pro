@@ -10,11 +10,10 @@
 <link rel="stylesheet" href="css/captions.css">
 <link rel="stylesheet" href="css/app.css">
 <script>
-// Aislamiento de origen para usar varios núcleos de la CPU (ver coi-sw.js). Solo en escritorio:
-// en el teléfono se usa un motor más ligero de un solo hilo. Se recarga una sola vez al instalarse.
+// Aislamiento de origen para usar varios núcleos de la CPU (ver coi-sw.js), también en el teléfono:
+// con 4 núcleos el reconocimiento es ~1,7 veces más rápido. Se recarga una sola vez al instalarse.
 (function () {
-  var mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-  if (window.crossOriginIsolated || mobile || !window.isSecureContext || !('serviceWorker' in navigator)) return;
+  if (window.crossOriginIsolated || !window.isSecureContext || !('serviceWorker' in navigator)) return;
   navigator.serviceWorker.register('coi-sw.js').then(function () { return navigator.serviceWorker.ready; }).then(function () {
     if (navigator.serviceWorker.controller || sessionStorage.getItem('coi-reload')) return;
     sessionStorage.setItem('coi-reload', '1');
@@ -51,7 +50,7 @@
       <a href="https://github.com/PoldKent/Interpreter-Pro#readme" target="_blank" rel="noopener">Guía de uso</a>
       <a href="https://github.com/PoldKent/Interpreter-Pro" target="_blank" rel="noopener">GitHub</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version">v1.0.0-rc.6</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version">v1.0.0-rc.7</a>
     </nav>
   </footer>
 </main>

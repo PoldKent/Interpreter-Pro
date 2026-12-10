@@ -8,7 +8,7 @@ export const DISPLAY = 'display';
 const LOOPBACK = [
   /cable-[a-d] output|cable [a-d] output|cable output|vb-audio|virtual cable/i,
   /voicemeeter (aux )?out/i,
-  /stereo mix|mezcla est[eé]reo|mixage st[eé]r[eé]o|what u hear|wave out mix|loopback/i,
+  /stereo mix|mezcla est[eé]reo|mixage st[eé]r[eé]o|what u hear|wave out mix|loopback|^monitor of /i,
 ];
 // Cable virtual: necesita que Windows envíe el sonido a «CABLE Input».
 export function isCable(label) {
@@ -57,6 +57,50 @@ class Tap extends AudioWorkletProcessor {
 registerProcessor('tap', Tap);
 `;
 
+// Compartir la pantalla con sonido (getDisplayMedia). Chrome 111 o posterior solo abre el selector durante unos
+// segundos después de un clic, así que debe llamarse dentro del clic y antes de cargar los modelos.
+// Si falla, el error (ShareError) indica el motivo en `reason` para que la guía explique qué corregir:
+// cancel (se cerró el selector), window/tab/noaudio (se compartió sin sonido), blocked (el sistema lo impidió),
+// gesture (el navegador no abrió el selector), unsupported (el navegador no lo permite).
+export function shareFail(reason, cause) {
+  const e = new Error('No se compartió el audio del sistema.');
+  e.name = 'ShareError';
+  e.reason = reason;
+  if (cause) e.cause = cause;
+  return e;
+}
+export async function requestDisplayAudio(win = null) {
+  const ask = (nav) => nav.mediaDevices.getDisplayMedia({
+    // «Toda la pantalla» es la opción que comparte el sonido de todo el sistema en Windows. La imagen no se usa:
+    // se pide pequeña y a 1 imagen por segundo para no gastar procesador (importante en el Zenbook).
+    video: { displaySurface: 'monitor', frameRate: { max: 1 }, width: { max: 640 }, height: { max: 360 } },
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    systemAudio: 'include', windowAudio: 'system', selfBrowserSurface: 'exclude', monitorTypeSurfaces: 'include',
+  });
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) throw shareFail('unsupported');
+  let s;
+  try {
+    try { s = await ask(navigator); } catch (err) {
+      // Desde la ventana flotante en Chrome anterior a 126, el clic solo cuenta en esa ventana: se pide desde ella.
+      if (!(err && err.name === 'InvalidStateError' && win && win !== window && win.navigator.mediaDevices)) throw err;
+      s = await ask(win.navigator);
+    }
+  } catch (err) {
+    const n = err && err.name;
+    const msg = (err && err.message) || '';
+    throw shareFail(n === 'NotAllowedError' ? (/system/i.test(msg) ? 'blocked' : 'cancel')
+      : n === 'InvalidStateError' ? 'gesture'
+      : n === 'NotSupportedError' || n === 'TypeError' ? 'unsupported' : 'other', err);
+  }
+  const v = s.getVideoTracks()[0];
+  const surface = (v && v.getSettings && v.getSettings().displaySurface) || '';
+  if (!s.getAudioTracks().length) {
+    s.getTracks().forEach((t) => t.stop());
+    throw shareFail(surface === 'window' ? 'window' : surface === 'browser' ? 'tab' : 'noaudio');
+  }
+  return s;
+}
+
 export class AudioCapture {
   constructor(onSamples) {
     this.onSamples = onSamples;
@@ -94,7 +138,7 @@ export class AudioCapture {
 
   // sysDeviceId: entrada que trae el sonido de los altavoces (Mezcla estéreo, CABLE Output, VoiceMeeter…).
   // Con DISPLAY se usa "compartir pantalla", que queda como último recurso.
-  async start(source, micDeviceId = '', sysDeviceId = DISPLAY, { denoise = false } = {}) {
+  async start(source, micDeviceId = '', sysDeviceId = DISPLAY, { denoise = false, display = null } = {}) {
     const streams = [];
     this.denoised = false;
     this.micLabel = '';
@@ -139,33 +183,25 @@ export class AudioCapture {
       this.sysLabel = (s.getAudioTracks()[0] || {}).label || '';
       streams.push({ kind: 'system', stream: s });
     } else if (source === 'system' || source === 'both') {
-      if (!navigator.mediaDevices.getDisplayMedia) {
-        throw new Error('Este navegador no permite capturar el audio del sistema. Utilice el micrófono.');
-      }
-      const shareError = () => {
-        const e = new Error('No se compartió el audio del sistema. Pulse de nuevo «Compartir audio del sistema», seleccione «Toda la pantalla» y active «Compartir también el audio del sistema».');
-        e.name = 'ShareError';
-        return e;
-      };
-      let s;
-      try {
-        s = await navigator.mediaDevices.getDisplayMedia({
-          // «Toda la pantalla» es la opción que permite compartir el audio de todo el sistema en Windows.
-          video: { displaySurface: 'monitor' },
-          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-          systemAudio: 'include', selfBrowserSurface: 'exclude', monitorTypeSurfaces: 'include',
-        });
-      } catch (err) {
-        streams.forEach((x) => x.stream.getTracks().forEach((t) => t.stop()));
-        throw shareError();
-      }
-      if (!s.getAudioTracks().length) {
+      // La pantalla ya se compartió en el clic del usuario (ver requestDisplayAudio); si no, se pide ahora.
+      let s = display;
+      display = null;
+      if (s && !s.getAudioTracks().some((t) => t.readyState === 'live')) {
         s.getTracks().forEach((t) => t.stop());
+        s = null;
         streams.forEach((x) => x.stream.getTracks().forEach((t) => t.stop()));
-        throw shareError();
+        throw shareFail('ended');
+      }
+      if (!s) {
+        try { s = await requestDisplayAudio(); } catch (err) {
+          streams.forEach((x) => x.stream.getTracks().forEach((t) => t.stop()));
+          throw err;
+        }
       }
       streams.push({ kind: 'system', stream: s });
     }
+    // Una pantalla compartida que al final no se usa (por ejemplo, se eligió un cable virtual) se libera.
+    if (display) display.getTracks().forEach((t) => t.stop());
     this.streams = streams.map((x) => x.stream);
 
     // Chrome remuestrea a 16 kHz por nosotros. Firefox puede negarse a mezclar frecuencias distintas:

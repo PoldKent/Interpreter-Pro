@@ -1,4 +1,5 @@
-import { AudioCapture, Segmenter, DISPLAY, loopbackRank, isCable } from './audio.js';
+import { AudioCapture, Segmenter, DISPLAY, loopbackRank, isCable, requestDisplayAudio } from './audio.js';
+import { shareKind, renderShareGuide, shareErrorText, shareErrorStep } from './share-guide.js';
 import { Transcript } from './transcript.js';
 import { CaptionsView } from './captions-view.js';
 import { Recording, purgeOlderThan } from './sessions.js';
@@ -14,6 +15,8 @@ const DEFAULTS = {
   fontSize: 28, lineHeight: 1.35, fontFamily: 'system-ui, "Segoe UI", Roboto, Arial, sans-serif', bold: false,
   theme: 'dark', textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, showLangTags: true, showTimes: false,
   winWidth: 720, winHeight: 260, historyMode: 'auto', recDays: 0,
+  // Ayuda inicial: ya se eligió qué subtitular, y ya se compartió el sonido del equipo correctamente alguna vez.
+  onboarded: false, shareOk: false,
 };
 const SKEY = 'ip.settings.v1';
 let recording = null; // grabación en curso (modo Manual)
@@ -700,8 +703,13 @@ function onSamples(samples) {
   }
 }
 
+let starting = false;
 async function start() {
   $('start').disabled = true;
+  starting = true;
+  // La pantalla ya compartida en el clic pasa a esta captura.
+  const display = settings.source !== 'mic' ? pendingDisplay : null;
+  if (display) pendingDisplay = null; else dropPendingDisplay();
   try {
     setStatus('Cargando el modelo…', 'busy');
     await engineDefaultReady;
@@ -715,7 +723,7 @@ async function start() {
       else { stop(); setStatus(`Se interrumpió ${name} y no queda ninguna fuente activa. Pulse Empezar para reanudar.`, 'error'); }
     };
     capture.stop(); // por si quedó abierta una captura anterior
-    await capture.start(settings.source, micEffectiveId(), settings.source === 'mic' ? '' : resolveSysDevice(), { denoise: settings.denoise && !MOBILE });
+    await capture.start(settings.source, micEffectiveId(), settings.source === 'mic' ? '' : resolveSysDevice(), { denoise: settings.denoise && !MOBILE, display });
     listDevices();
     if (settings.historyMode === 'manual') startRecording();
     if (settings.engine === 'kroko') engines.kroko.reset();
@@ -726,8 +734,11 @@ async function start() {
     keepAwake(true);
   } catch (err) {
     capture.stop();
+    if (display) display.getTracks().forEach((t) => t.stop());
     setStatus(friendlyError(err), 'error');
+    if (err && err.name === 'ShareError' && !MOBILE) openGuide('share', err);
   } finally {
+    starting = false;
     $('start').disabled = false;
   }
 }
@@ -784,8 +795,10 @@ function syncToggle() {
   if (!floating) return;
   const waiting = !running && needsShare();
   floating.doc.getElementById('float-toggle').textContent = running ? 'Detener' : waiting ? 'Compartir audio del sistema' : settings.historyMode === 'manual' ? 'Grabar' : 'Empezar';
-  // Mientras espera ese clic, la barra queda siempre visible aunque la ventana sea discreta.
-  (floating.root || floating.doc.body).classList.toggle('needs-share', waiting);
+  // Mientras espera ese clic, o con la captura detenida, la barra queda siempre visible aunque la ventana sea discreta.
+  const host = floating.root || floating.doc.body;
+  host.classList.toggle('needs-share', waiting);
+  host.classList.toggle('idle', !running);
 }
 
 function listeningText() {
@@ -797,7 +810,7 @@ function listeningText() {
 function friendlyError(err) {
   const n = err && err.name;
   if (n === 'NotAllowedError') return 'No se concedió permiso para usar el micrófono. Pulse Empezar de nuevo y acepte el permiso.';
-  if (n === 'ShareError') return err.message;
+  if (n === 'ShareError') return shareErrorText(err.reason);
   if (n === 'NotFoundError') return 'No se encontró ningún micrófono.';
   if (n === 'NotReadableError') return 'El micrófono está en uso por otra aplicación o no está disponible.';
   return (err && err.message) || String(err);
@@ -856,7 +869,7 @@ async function listDevices() {
   // Solo se ofrecen entradas que traen el sonido de la computadora: elegir aquí un micrófono mezclaría
   // dos veces la misma voz (con retraso y ruido distintos) y arruina la precisión.
   void others;
-  const share = new Option('Compartir pantalla o pestaña (último recurso)', DISPLAY);
+  const share = new Option('Compartir la pantalla con sonido (sin instalar nada)', DISPLAY);
   if (!navigator.mediaDevices.getDisplayMedia) share.disabled = true;
   sys.append(share);
   const keep = settings.sysDeviceId;
@@ -892,9 +905,9 @@ function showSysChoice() {
   $('sys-found').textContent = !wantsSys ? ''
     : dev && isCable(dev.label) ? `Audio del sistema: ${dev.label}. Para que funcione, «CABLE Input» debe ser el dispositivo de reproducción predeterminado de Windows (vea los pasos a continuación).`
     : dev ? `Audio del sistema: ${dev.label || 'entrada seleccionada'}.`
-    : id === DISPLAY && settings.sysDeviceId === DISPLAY ? 'Audio del sistema: compartir pantalla o pestaña.'
+    : id === DISPLAY && settings.sysDeviceId === DISPLAY ? 'Audio del sistema: compartir la pantalla con sonido.'
     : !named ? 'Pulse el botón inferior para buscar Mezcla estéreo o un cable virtual.'
-    : 'No se encontró ningún cable virtual ni Mezcla estéreo. Al iniciar se solicitará compartir la pantalla con audio. Para evitarlo, siga los pasos a continuación.';
+    : 'No se encontró ningún cable virtual ni Mezcla estéreo: el sonido del equipo se obtendrá compartiendo la pantalla. Para evitarlo, siga los pasos a continuación.';
   // La guía se muestra siempre que se use el audio del sistema; se abre sola si todavía falta configurarlo.
   const help = $('sys-help');
   help.hidden = !(wantsSys && named);
@@ -930,7 +943,7 @@ function openStage() {
   floating = { win: null, doc: document, root, view, status: root.querySelector('#float-status') };
   floating.status.textContent = $('status').textContent;
   applyFloatLook();
-  root.querySelector('#float-toggle').addEventListener('click', () => (running ? stop() : (capture.prime(settings.denoise && !MOBILE), start())));
+  root.querySelector('#float-toggle').addEventListener('click', () => floatToggle(null));
   close.addEventListener('click', () => {
     if (running) stop();
     views.delete(view); view.destroy();
@@ -943,16 +956,17 @@ function openStage() {
   document.body.dataset.floating = 'true';
 }
 
+// Devuelve true si la ventana de subtítulos quedó abierta.
 async function openFloating() {
-  if (MOBILE) { openStage(); return; }
-  if (floating) { try { floating.win.focus(); } catch (e) { /* */ } return; }
+  if (MOBILE) { openStage(); return true; }
+  if (floating) { try { floating.win.focus(); } catch (e) { /* */ } return true; }
   let win;
   const w = settings.winWidth, h = settings.winHeight;
   if ('documentPictureInPicture' in window) {
     win = await window.documentPictureInPicture.requestWindow({ width: w, height: h });
   } else {
     win = window.open('', 'ip-subtitulos', `popup=yes,width=${w},height=${h}`);
-    if (!win) { setStatus('El navegador bloqueó la ventana. Permita las ventanas emergentes para este sitio.', 'error'); return; }
+    if (!win) { setStatus('El navegador bloqueó la ventana. Permita las ventanas emergentes para este sitio.', 'error'); return false; }
     win.document.open();
     win.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Subtítulos</title></head><body></body></html>');
     win.document.close();
@@ -972,16 +986,18 @@ async function openFloating() {
   floating = { win, doc, view, status: doc.getElementById('float-status') };
   floating.status.textContent = $('status').textContent;
   applyFloatLook();
-  doc.getElementById('float-toggle').addEventListener('click', () => (running ? stop() : (capture.prime(settings.denoise && !MOBILE), start())));
+  doc.getElementById('float-toggle').addEventListener('click', () => floatToggle(win));
   renderMeters(capture.levels(), running);
   syncToggle();
   const onClose = () => { views.delete(view); view.destroy(); floating = null; document.body.dataset.floating = 'false'; };
   win.addEventListener('pagehide', onClose);
   win.addEventListener('unload', onClose);
   document.body.dataset.floating = 'true';
+  return true;
 }
 
-// El fondo de la ventana sigue al color elegido, y en la ventana discreta la barra solo aparece al pasar el ratón.
+// El fondo de la ventana sigue al color elegido, y en la ventana discreta la barra solo aparece al pasar el ratón
+// (siempre encima del texto, nunca sobre él).
 function applyFloatLook() {
   if (!floating) return;
   if (floating.root) { floating.root.style.background = settings.bgColor; return; }
@@ -1025,19 +1041,145 @@ bindSettings();
 listDevices();
 if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', listDevices);
 // Un solo botón: abre la ventana flotante y empieza a escuchar; si ya escucha, se detiene.
-// Compartir pantalla necesita su propio clic, así que en ese caso se empieza desde la ventana.
 $('start').addEventListener('click', async () => {
   if (running) { stop(); return; }
   // El audio debe activarse dentro del mismo clic: Safari en iPhone y iPad no lo permite después.
   capture.prime(settings.denoise && !MOBILE);
-  try { await openFloating(); } catch (e) { console.warn('Sin ventana flotante:', e); }
-  if (running) return;
-  if (needsShare() && floating) {
-    syncToggle();
-    setStatus('No se encontró Mezcla estéreo ni un cable virtual. En la ventana de subtítulos, pulse «Compartir audio del sistema», seleccione «Toda la pantalla» y active «Compartir también el audio del sistema».', 'busy');
+  // Primer uso en el ordenador: se pregunta qué se quiere subtitular.
+  if (!MOBILE && !settings.onboarded) { openGuide('source'); return; }
+  const share = needsShare();
+  if (share) {
+    // Hasta compartir bien una vez, primero se explica qué elegir; después el selector se abre directamente.
+    if (!settings.shareOk || shareKind() === 'none') { openGuide('share'); return; }
+    try { await shareSystemAudio(); } catch (e) { openGuide('share', e); return; }
   }
-  else start();
+  launch(share);
 });
+
+// ---------- Ayuda inicial: qué subtitular y cómo compartir el sonido del equipo ----------
+// La pantalla se comparte en el mismo clic, antes de cargar los modelos: Chrome 111 o posterior solo abre el
+// selector durante unos segundos tras el clic, y la primera descarga de los modelos tarda mucho más.
+let pendingDisplay = null;
+function dropPendingDisplay() {
+  if (pendingDisplay) pendingDisplay.getTracks().forEach((t) => t.stop());
+  pendingDisplay = null;
+}
+async function shareSystemAudio(win = null) {
+  dropPendingDisplay();
+  pendingDisplay = await requestDisplayAudio(win);
+  // Si se deja de compartir antes de empezar, se descarta.
+  const s = pendingDisplay;
+  s.getAudioTracks().forEach((t) => t.addEventListener('ended', () => { if (pendingDisplay === s) dropPendingDisplay(); }));
+  if (!settings.shareOk) { settings.shareOk = true; saveSettings(); }
+}
+
+// Abre la ventana de subtítulos y empieza a escuchar. Tras compartir la pantalla, Chrome 139 o posterior permite
+// abrir la ventana sin otro clic; en versiones anteriores se ofrece el botón «Abrir subtítulos».
+async function launch(afterShare = false) {
+  if ($('settings-dlg').open) $('settings-dlg').close();
+  let opened = false;
+  try { opened = await openFloating(); } catch (e) { console.warn('Sin ventana flotante:', e); }
+  if (!running && !starting) start();
+  if (!opened && afterShare) openGuide('ready');
+}
+
+// Botón de la ventana de subtítulos: el selector se abre con el clic hecho en esa ventana.
+async function floatToggle(win) {
+  if (running) { stop(); return; }
+  if (starting) return;
+  capture.prime(settings.denoise && !MOBILE);
+  if (needsShare() && !pendingDisplay) {
+    if (shareKind() === 'none') { openGuide('share'); try { window.focus(); } catch (e) { /* */ } return; }
+    try { await shareSystemAudio(win); } catch (e) {
+      setStatus(friendlyError(e), 'error');
+      openGuide('share', e);
+      try { window.focus(); } catch (x) { /* */ }
+      return;
+    }
+  }
+  start();
+}
+
+const guide = $('guide-dlg');
+let guideKeep = false; // al cerrar la guía tras compartir, la pantalla compartida se conserva para la captura
+function openGuide(step, err = null) {
+  for (const sec of guide.querySelectorAll('[data-guide]')) sec.hidden = sec.dataset.guide !== step;
+  if (step === 'source') {
+    for (const b of guide.querySelectorAll('[data-source]')) b.setAttribute('aria-pressed', String(settings.onboarded && b.dataset.source === settings.source));
+  }
+  if (step === 'share') {
+    const kind = shareKind();
+    renderShareGuide($('guide-share-body'), kind);
+    $('guide-share').hidden = kind === 'none';
+    $('guide-share').textContent = running ? 'Detener y compartir el sonido' : 'Compartir el sonido';
+    $('guide-cable').hidden = kind !== 'system';
+    showGuideError(err);
+  }
+  if (!guide.open) { if (guide.showModal) guide.showModal(); else guide.setAttribute('open', ''); }
+  const focus = guide.querySelector(step === 'share' ? '#guide-share:not([hidden])' : step === 'ready' ? '#guide-open' : '[data-source]');
+  if (focus) focus.focus();
+}
+function closeGuide(keep = false) {
+  guideKeep = keep;
+  if (guide.close) guide.close(); else { guide.removeAttribute('open'); guide.dispatchEvent(new Event('close')); }
+}
+guide.addEventListener('close', () => {
+  if (!guideKeep && !running && !starting) dropPendingDisplay();
+  guideKeep = false;
+});
+function showGuideError(err) {
+  const box = $('guide-error');
+  const reason = err && err.name === 'ShareError' ? err.reason : err ? 'other' : '';
+  box.hidden = !reason;
+  box.textContent = reason ? shareErrorText(reason) : '';
+  const mock = $('guide-share-body').querySelector('.pk');
+  const n = shareErrorStep(reason);
+  if (mock) { if (n) mock.dataset.focus = String(n); else delete mock.dataset.focus; }
+  for (const li of $('guide-share-body').querySelectorAll('[data-step-n]')) li.classList.toggle('focus', Number(li.dataset.stepN) === n);
+  if (reason) box.scrollIntoView({ block: 'nearest' });
+}
+guide.querySelector('[data-guide="source"]').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-source]');
+  if (!b) return;
+  capture.prime(settings.denoise && !MOBILE);
+  setSetting('source', b.dataset.source);
+  settings.onboarded = true;
+  saveSettings();
+  if (running) { closeGuide(); return; }
+  if (needsShare()) { openGuide('share'); return; }
+  closeGuide();
+  launch();
+});
+$('guide-share').addEventListener('click', async () => {
+  const btn = $('guide-share');
+  if (running) stop();
+  capture.prime(settings.denoise && !MOBILE);
+  showGuideError(null);
+  btn.disabled = true;
+  try { await shareSystemAudio(); } catch (e) { showGuideError(e); return; } finally { btn.disabled = false; }
+  closeGuide(true);
+  launch(true);
+});
+$('guide-mic').addEventListener('click', () => {
+  capture.prime(settings.denoise && !MOBILE);
+  setSetting('source', 'mic');
+  settings.onboarded = true;
+  saveSettings();
+  closeGuide();
+  if (running) stop();
+  launch();
+});
+$('guide-open').addEventListener('click', async () => {
+  closeGuide(true);
+  try { await openFloating(); } catch (e) { console.warn('Sin ventana flotante:', e); }
+  if (!running && !starting) start();
+});
+$('guide-cable-btn').addEventListener('click', () => {
+  closeGuide();
+  openDialog('settings-dlg');
+  listDevices().then(() => { const h = $('sys-help'); if (!h.hidden) { h.open = true; h.scrollIntoView({ block: 'center' }); } });
+});
+$('open-share-guide').addEventListener('click', () => openGuide('share'));
 
 // Menús de Historial y Ajustes.
 function openDialog(id) {

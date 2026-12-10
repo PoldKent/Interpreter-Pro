@@ -2,7 +2,7 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [1.0.0-rc.11] - 2026-12-10
+## [1.0.0-rc.13] - 2026-12-10
 
 ### Corregido
 - En un Acer Swift 16 (Intel Core Ultra 9 185H, gráfica Intel Arc) apareció «No se pudo usar la tarjeta gráfica… Detalle: Failed to fetch». La tarjeta gráfica no llegó a usarse: falló la descarga de uno de los archivos del modelo desde huggingface.co, y un solo corte de la conexión anulaba toda la carga.
@@ -10,6 +10,25 @@ Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](http
 - Si aun así no se completa la descarga del perfil con tarjeta gráfica, se transcribe con la CPU (Kroko) y la descarga sigue en segundo plano. Cuando termina, se avisa y la tarjeta gráfica se usa al pulsar Empezar de nuevo.
 - Mensajes más claros: indican qué archivo y qué servidor fallaron, el motivo (conexión interrumpida, sin conexión, servidor sin respuesta, código de error) y distinguen un fallo de descarga de un fallo de la tarjeta gráfica.
 - Una copia de un modelo guardada incompleta por una versión anterior se descarta y se descarga de nuevo.
+
+## [1.0.0-rc.12] - 2026-12-10
+
+### Ayuda para capturar el sonido del equipo
+- Primer uso en el ordenador: al pulsar Empezar, la aplicación pregunta qué desea subtitular (el sonido del equipo, el sonido del equipo y el micrófono, o solo el micrófono). Antes, la fuente predeterminada era el micrófono y había que encontrar el cambio en Ajustes.
+- Sin cable virtual, una guía ilustrada muestra qué elegir en la ventana del navegador para compartir el sonido: «Toda la pantalla», «Compartir también el audio del sistema» (viene desactivado) y «Compartir». Los nombres se adaptan al navegador (Chrome, Edge), al sistema (Windows, macOS, Linux) y al idioma del navegador (español o inglés).
+- Si se comparte sin sonido, se elige una ventana o se cancela, la guía indica el paso que falta y lo resalta. Firefox y Safari, que no comparten el sonido, recomiendan Chrome o Edge.
+- Después de compartir correctamente una vez, Empezar abre directamente la ventana del navegador para compartir; la guía vuelve a aparecer solo si algo falla. Se puede consultar en Ajustes → Fuente de audio.
+
+### Corregido
+- Con Chrome 111 o posterior, «Compartir audio del sistema» fallaba la primera vez sin mostrar la ventana para compartir: la aplicación la pedía después de cargar los modelos, y Chrome solo la abre durante unos segundos tras el clic. Ahora se pide en el mismo clic, antes de cargar los modelos.
+- La imagen de la pantalla compartida se pide pequeña y a 1 imagen por segundo, para no consumir procesador (importante en equipos como el Zenbook).
+- Linux: las entradas «Monitor of …» se reconocen como audio del sistema.
+
+## [1.0.0-rc.11] - 2026-12-10
+
+### Corregido
+- Ventana discreta: la barra de controles ya no tapa los subtítulos. Antes aparecía encima de las primeras líneas al pasar el ratón (en ventanas estrechas ocupaba dos o tres filas) y, aun oculta, impedía seleccionar el texto que quedaba debajo. Ahora la barra tiene su propio espacio encima del texto, de una sola fila, y solo se hace visible al pasar el ratón; todo el texto se puede ver y seleccionar en cualquier tamaño de ventana.
+- Con la captura detenida, la barra de la ventana discreta queda visible para tener a mano el botón Empezar.
 
 ## [1.0.0-rc.10] - 2026-12-10
 

@@ -205,7 +205,7 @@ function writeQueue(q) { try { if (q.length) localStorage.setItem(QUEUE_KEY, JSO
 async function post(report) {
   const res = await fetch(ENDPOINT.url, {
     method: 'POST',
-    headers: { apikey: ENDPOINT.key, 'Content-Type': 'application/json', Prefer: 'return=minimal,resolution=ignore-duplicates' },
+    headers: { apikey: ENDPOINT.key, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
     body: JSON.stringify({ id: report.id, version: report.version, tipo: report.tipo, informe: report }),
     credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
   });

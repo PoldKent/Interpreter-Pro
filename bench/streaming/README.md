@@ -40,3 +40,50 @@ Desde la rc.14, Kroko escribe el texto en vivo también en los ordenadores con t
 - Decidir en cuanto llega Whisper, comparándolo con el texto en vivo, no cambia la precisión y adelanta la frase definitiva: con una tarjeta gráfica que corrige una frase en 0,5 s, la frase queda definitiva unos 0,6 s después de terminar, frente a 1,0–1,5 s con Kroko.
 
 Reproducir: `KROKO=/ruta/modelos node kroko-phrases.mjs salida llamada.wav` (frases, texto de Kroko y pista de idioma), `TURBO_DIR=... MEL=.../mel_filters.npz python3 turbo-phrases.py salida/llamada.json` (Whisper turbo int8 de sherpa-onnx, release `asr-models`) y `python3 score-correction.py salida carpeta-de-referencias`.
+
+## Cuatro tipos de equipo frente a Live Captions (rc.17)
+
+Audio nuevo: **consulta médica con intérprete** (inglés y español alternándose cada pocos segundos, 10:52, 139 frases, 2 025 palabras de referencia: 1 163 en inglés y 862 en español). La referencia es la transcripción que envió el usuario; como las demás, no está en el repositorio. `score.py` la puntúa con `lang='mix'` (cifras en inglés o en español según la línea) y `langsplit.py` reparte los errores por idioma.
+
+Qué usa la aplicación en cada tipo de equipo (lo decide sola al empezar):
+
+| Equipo | Motor |
+| --- | --- |
+| 1. CPU potente sin tarjeta gráfica | Kroko inglés + español en la CPU |
+| 2. CPU modesta con tarjeta gráfica modesta | Kroko; Whisper large-v3-turbo solo si la tarjeta gráfica transcribe la frase de prueba de 3 s en menos de 1,5 s (si no, como el 4) |
+| 3. CPU y tarjeta gráfica potentes | Kroko + corrección con Whisper large-v3-turbo en la GPU |
+| 4. CPU modesta sin tarjeta gráfica (Zenbook, Core i7-3517U) | Kroko inglés + español en la CPU |
+
+### Precisión (error por palabra, mismo evaluador)
+
+| Versión final | Llamada 70 s | Español 13 min | Inglés 3 min | Inglés con acento | 4 llamadas | Consulta con intérprete (inglés / español) | Total |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Kroko, un idioma por frase (rc.14 a rc.16; equipos 1, 2 y 4) | 11,2 % | 18,2 % | 15,5 % | 30,7 % | 20,4 % | 23,4 % (19,5 / 28,7) | 21,6 % |
+| **Kroko, idioma por tramos (rc.17; equipos 1, 2 y 4)** | 11,2 % | 18,2 % | 15,5 % | 31,0 % | 20,5 % | **20,2 %** (16,9 / 24,7) | **20,4 %** |
+| Kroko + Whisper (rc.14 a rc.16; equipo 3) | 7,3 % | __R1A__ | 8,5 % | 24,3 % | __M4A__ | 25,9 % (22,0 / 31,1) | __TA__ |
+| **Kroko por tramos + Whisper si no es más corto (rc.17; equipo 3)** | 7,3 % | __R1B__ | 8,2 % | 24,4 % | __M4B__ | **17,5 %** (14,0 / 22,2) | **__TB__** |
+
+- En la consulta, Whisper solo (30,0 %) es peor que Kroko: transcribe cada frase en un solo idioma y omite o traduce la parte del otro idioma (por ejemplo, «Your weight was good when the nurse checked it. La enfermera checó su peso» → «¿Tu peso fue bueno cuando la enfermera lo probó? La enfermera probó su peso»). Por eso, desde la rc.17, la versión de Whisper no sustituye a la de Kroko si tiene menos del 90 % de sus palabras (`spokenLength` en `js/main.js`: sin repeticiones seguidas y cada cifra como una palabra). Umbral 0,8 → 18,3 %, 0,85 → 18,1 %, 0,9 → 17,5 % en la consulta, sin pérdida en las llamadas.
+- Idioma por tramos (`splitLang` en `js/kroko.js`): la frase se parte donde ninguno de los dos modelos escribe nada durante 0,3 s. Pausa de 0,15 s → 24,1 % (tramos demasiado cortos para decidir), 0,2 s → 20,5 %, 0,3 s → 20,2 %, 0,5 s → 21,1 %, 1 s → 22,4 %.
+- Tramo de la llamada de 70 s que mostró Live Captions (139 palabras, en inglés): **Live Captions 7,2 %**, Kroko 9,4 %, Kroko + Whisper 7,9 % (igual en rc.14 y rc.17). En inglés de una sola persona, Live Captions sigue por delante de Kroko y empata con la corrección de Whisper (1 palabra de diferencia).
+- Live Captions transcribe un solo idioma a la vez; en la consulta, el 43 % de las palabras son en español. Falta su texto de la consulta para medirlo.
+
+### Velocidad del texto en vivo (tiempo real, `realtime.mjs`)
+
+Tres minutos de la consulta (60–240 s) reproducidos en tiempo real; cada modelo en su propio hilo con ONNX Runtime Web (WebAssembly, 1 hilo), como en el navegador. La CPU modesta se emula limitando el proceso con un grupo de control (`cpu.cfs_quota_us`): 0,8 núcleos del servidor de pruebas equivalen aproximadamente a los dos núcleos del Zenbook (cada uno, unas 2,5 veces más lento); 0,5 núcleos, al Zenbook ocupado con la llamada.
+
+| Equipo emulado | Texto en vivo (mediana / p90) | Frase definitiva (mediana / p90) | Tiempo de cálculo por segundo de audio (inglés / español) |
+| --- | --- | --- | --- |
+| CPU completa (Xeon, 4 hilos) | 1,08 / 1,57 s | 1,36 / 1,70 s | 0,10 / 0,15 s |
+| 0,8 núcleos (≈ Zenbook) | 1,19 / 1,69 s | 1,49 / 1,83 s | 0,17 / 0,26 s |
+| 0,5 núcleos (Zenbook ocupado) | 1,41 / 1,90 s | 1,70 / 2,03 s | 0,31 / 0,43 s |
+
+- El mínimo lo marca Kroko, que procesa bloques de 1,28 s: aun con una CPU muy rápida, cada palabra tarda alrededor de 1 s en aparecer. Con tarjeta gráfica, el texto en vivo es el mismo; la corrección de Whisper llega después (no se puede medir aquí, no hay GPU).
+- La latencia de Live Captions no se ha medido.
+
+### Whisper en la CPU (para el equipo 1): descartado
+
+- El codificador de Whisper large-v3-turbo de sherpa-onnx acepta cualquier longitud: con una ventana de 10 s en lugar de 30 s, la consulta queda en 17,9 % (frente a 17,5 %) con unas 7 veces menos cálculo (`turbo-window.py`, `WIN=10`). Con la ventana ajustada a la frase (+1 s), Whisper inventa texto (45 %).
+- Pero en WebAssembly (ONNX Runtime Web, int8) el codificador con ventana de 10 s tarda 9,3 s con 4 hilos y 14,1 s con 1 hilo en el servidor de pruebas (0,8 s en nativo): más que la propia frase. No sirve para corregir en vivo en el navegador.
+
+Reproducir: `TOKENS=1 KROKO=... node kroko-phrases.mjs salida llamada.wav ...` (frases y piezas de los dos modelos), `VAR=split GAP=0.3 node relang.mjs salida salida-split`, `python3 turbo-phrases.py salida/<llamada>.json`, `python3 profiles.py salida salida-split carpeta-de-referencias`; velocidad: `KROKO=... ORT_PATH=... node realtime.mjs consulta.wav 60 180` (dentro de un grupo de control para emular la CPU modesta).

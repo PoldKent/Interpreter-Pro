@@ -217,10 +217,10 @@ export const textOf = (toks) => toks.map((x) => x.tok).join('').trim();
 const meanLp = (toks) => toks.reduce((s, x) => s + x.lp, 0) / toks.length;
 
 // Devuelve 'en' o 'es'. Medido con las cuatro llamadas reales: el idioma equivocado solo en 10 de 318 frases.
-export function chooseLang(en, es, prev) {
+export function chooseLang(en, es, prev, minWords = 3) {
   const te = textOf(en), ts = textOf(es);
   // Con menos de 3 palabras no hay bastante información: se mantiene el idioma de la frase anterior.
-  if (prev && Math.max(te.split(/\s+/).filter(Boolean).length, ts.split(/\s+/).filter(Boolean).length) < 3) return prev;
+  if (prev && Math.max(te.split(/\s+/).filter(Boolean).length, ts.split(/\s+/).filter(Boolean).length) < minWords) return prev;
   if (!ts) return 'en';
   if (!te) return 'es';
   const we = wordsIn(te), ws = wordsIn(ts);
@@ -228,6 +228,48 @@ export function chooseLang(en, es, prev) {
   const fs = ws.filter((w) => ES_WORDS.has(w)).length / Math.max(1, ws.length);
   const score = (fe - fs) * 2 + (meanLp(en) - meanLp(es)) + (prev === 'en' ? 0.3 : prev === 'es' ? -0.3 : 0);
   return score >= 0 ? 'en' : 'es';
+}
+
+// Idioma por tramos dentro de una frase: en una consulta con intérprete, una misma frase del detector de voz puede
+// llevar una respuesta corta en un idioma y la interpretación en el otro («Sí, sí. — Yes, yes.»). La frase se parte
+// donde ninguno de los dos modelos escribe nada durante `gap` segundos y cada tramo elige su idioma; los tramos de
+// menos de `minWords` palabras conservan el idioma del tramo anterior.
+// Medido (bench/streaming/relang.mjs): consulta médica con intérprete 23,4 % → 20,2 %; llamadas en un solo idioma
+// 20,4 % → 20,5 %. Con pausas de 0,15 s empeora (24,1 %): los tramos son demasiado cortos para decidir.
+// Devuelve { text, lang, parts }: parts = [{ text, lang }], tramos seguidos del mismo idioma ya unidos;
+// lang = idioma del último tramo con texto (el de la frase siguiente si esta no decide).
+export const SPLIT_GAP = 0.3;
+export function splitLang(en, es, prev, { gap = SPLIT_GAP, minWords = 3 } = {}) {
+  const all = [...en, ...es].map((x) => x.t).sort((a, b) => a - b);
+  const cuts = [];
+  for (let i = 1; i < all.length; i++) if (all[i] - all[i - 1] >= gap) cuts.push((all[i] + all[i - 1]) / 2);
+  if (!cuts.length) {
+    const lang = chooseLang(en, es, prev, minWords); const text = textOf(lang === 'en' ? en : es);
+    return { text, lang, parts: text ? [{ text, lang }] : [] };
+  }
+  const pieces = (toks) => {
+    const out = Array.from({ length: cuts.length + 1 }, () => []);
+    let k = 0;
+    for (const x of toks) {
+      while (k < cuts.length && x.t >= cuts[k] && /^\s/.test(x.tok)) k++;
+      out[k].push(x);
+    }
+    return out;
+  };
+  const pe = pieces(en), ps = pieces(es);
+  const groups = []; let lang = prev;
+  for (let k = 0; k < pe.length; k++) {
+    const a = dropLeadingPunct(pe[k]), b = dropLeadingPunct(ps[k]);
+    if (!a.length && !b.length) continue;
+    const l = chooseLang(a, b, lang, minWords);
+    const t = l === 'en' ? a : b;
+    if (!t.length) continue;
+    const g = groups[groups.length - 1];
+    if (g && g.lang === l) { if (!/^\s/.test(t[0].tok)) g.toks.push({ tok: ' ' }); g.toks.push(...t); } else groups.push({ lang: l, toks: [...t] });
+    lang = l;
+  }
+  const parts = groups.map((g) => ({ text: textOf(g.toks), lang: g.lang })).filter((g) => g.text);
+  return { text: parts.map((g) => g.text).join(' '), lang: lang || 'en', parts };
 }
 
 // Junta las piezas de los dos modelos y las reparte en frases. Las frases las marca el detector de voz de la
@@ -245,6 +287,12 @@ export class DualStream {
     this.pending = []; this.prev = null; this.lastEnd = 0;
   }
   pick(en, es) { return this.langs.length === 1 ? this.langs[0] : chooseLang(en, es, this.prev); }
+  // Texto de una frase con el idioma elegido por tramos (con un solo modelo, todo en su idioma).
+  split(en, es) {
+    if (this.langs.length === 2) return splitLang(en, es, this.prev);
+    const lang = this.langs[0]; const text = textOf(lang === 'en' ? en : es);
+    return { text, lang, parts: text ? [{ text, lang }] : [] };
+  }
   add(lang, toks, until) { for (const x of toks) this.toks[lang].push(x); this.until[lang] = until; }
   // Frase cerrada por el detector de voz: end = segundos desde el inicio de la secuencia.
   endPhrase(id, end, info = {}) { const e = Math.max(end, this.lastEnd); this.pending.push({ id, end: e, info }); this.lastEnd = e; }
@@ -261,10 +309,10 @@ export class DualStream {
     while (this.pending.length && Math.min(this.until.en, this.until.es) >= this.pending[0].end + margin) {
       const p = this.pending.shift();
       const en = this.take('en', p.end), es = this.take('es', p.end);
-      const lang = this.pick(en, es);
-      const text = textOf(lang === 'en' ? en : es);
+      const { text, lang, parts } = this.split(en, es);
       if (text) this.prev = lang;
-      out.push({ id: p.id, text, lang, end: p.end, info: p.info });
+      // lang: idioma del primer tramo (el de la línea que sustituye al texto en vivo); parts: una línea por idioma.
+      out.push({ id: p.id, text, lang: parts.length ? parts[0].lang : lang, parts, end: p.end, info: p.info });
     }
     return out;
   }
@@ -272,7 +320,7 @@ export class DualStream {
   live() {
     const after = this.pending.length ? this.pending[this.pending.length - 1].end : -1;
     const en = dropLeadingPunct(this.toks.en.filter((x) => x.t > after)), es = dropLeadingPunct(this.toks.es.filter((x) => x.t > after));
-    const lang = this.pick(en, es);
-    return { text: textOf(lang === 'en' ? en : es), lang };
+    const { text, lang } = this.split(en, es);
+    return { text, lang };
   }
 }

@@ -30,6 +30,9 @@ for (const wav of wavs) {
   const audio = Float32Array.from(pcm, (x) => x / 32768);
   const seg = new Segmenter(SEGMENTATION); const st = { en: new KrokoStream(models.en), es: new KrokoStream(models.es) };
   const dual = new DualStream(); const phrases = new Map(); const chunks = []; let offset = 0; let fed = 0;
+  // TOKENS=1 guarda también las piezas de los dos modelos de cada frase (para probar la elección de idioma sin cálculo).
+  const taken = [];
+  if (process.env.TOKENS) { const take = dual.take.bind(dual); dual.take = (lang, end) => { const r = take(lang, end); taken.push(r); return r; }; }
   const step = async (chunk) => {
     fed += chunk.length;
     for (const ev of seg.push(chunk)) {
@@ -43,7 +46,10 @@ for (const wav of wavs) {
       dual.endPhrase(ev.seg.id, ev.seg.end / 16000);
     }
     for (const lang of ['en', 'es']) { st[lang].accept(chunk); dual.add(lang, await st[lang].decode(), st[lang].until); }
-    for (const p of dual.ready()) Object.assign(phrases.get(p.id), { kroko: p.text, lang: p.lang, krokoAt: +(fed / 16000 - p.end).toFixed(2) });
+    for (const p of dual.ready()) {
+      Object.assign(phrases.get(p.id), { kroko: p.text, lang: p.lang, krokoAt: +(fed / 16000 - p.end).toFixed(2) });
+      if (process.env.TOKENS) { const [en, es] = taken.splice(0, 2); Object.assign(phrases.get(p.id), { en, es }); }
+    }
   };
   for (let i = 0; i < audio.length; i += 1600) await step(audio.subarray(i, i + 1600));
   for (let k = 0; k < 20; k++) await step(new Float32Array(1600));

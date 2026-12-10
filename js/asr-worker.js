@@ -123,8 +123,8 @@ async function decode(input_features, encoder_outputs, language, seconds, withSc
   return { text, lang: language, score };
 }
 
-async function transcribe({ audio, lang, kind }) {
-  const r = await transcribeOnce(audio, lang, kind);
+async function transcribe({ audio, lang, kind, hint }) {
+  const r = await transcribeOnce(audio, lang, kind, hint);
   if (kind !== 'final') return r;
   // Frase con los dos idiomas sin pausa: poco texto para su duración. Se corta en la pausa interna más
   // larga y cada parte se transcribe con su propio idioma detectado.
@@ -149,7 +149,9 @@ async function transcribe({ audio, lang, kind }) {
 // El idioma lo decide la detección de idioma de Whisper (solo entre inglés y español). No se transcribe
 // con los dos idiomas para quedarse con el más probable: un modelo grande como large-v3-turbo, obligado a
 // escribir en inglés una frase en español, la traduce con mucha seguridad, y el español nunca ganaba.
-async function transcribeOnce(audio, lang, kind) {
+// hint: idioma que el motor en vivo (Parakeet) ya mostró para esta frase. Si la detección de Whisper no coincide,
+// se sigue la pista: Parakeet reconoce el idioma de forma fiable y Whisper, en algunas tarjetas gráficas, no.
+async function transcribeOnce(audio, lang, kind, hint) {
   const inputs = await processor(audio);
   const input_features = inputs.input_features;
   // El codificador se ejecuta una sola vez y se reutiliza para detectar el idioma y transcribir.
@@ -160,7 +162,11 @@ async function transcribeOnce(audio, lang, kind) {
     generation_config: model.generation_config,
   });
   const encoder_outputs = prepared.encoder_outputs;
-  const language = await detectLang(encoder_outputs, input_features);
+  let language = await detectLang(encoder_outputs, input_features);
+  if ((hint === 'en' || hint === 'es') && hint !== language) {
+    console.info(`Whisper detectó «${language}» y Parakeet «${hint}»: se transcribe en «${hint}».`);
+    language = hint;
+  }
   // Con un solo idioma elegido, lo que esté en el otro no se transcribe.
   if ((lang === 'en' || lang === 'es') && language !== lang) return { text: '', lang: language, score: 0 };
   return decode(input_features, encoder_outputs, language, audio.length / 16000, false);

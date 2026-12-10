@@ -2,6 +2,12 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.0.0-rc.5] - 2026-12-10
+
+### Interfaz
+- Ajustes en una sola pantalla, sin pestañas: Fuente de audio, Idioma, Apariencia, e Historial y grabaciones. Las opciones técnicas quedan plegadas en «Opciones avanzadas».
+- Un único modo de frases, «Respuesta inmediata» (decisión tras comparar los tres modos en cuatro llamadas reales: 23 % de error frente a 21 % de «Frases completas», con la mitad de espera). Se retira el selector de frases.
+
 ## [1.0.0-rc.4] - 2026-12-10
 
 ### Corregido

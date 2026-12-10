@@ -6,7 +6,7 @@
 
 Sin costo, sin anuncios y sin registro. El reconocimiento de voz se realiza en su propio equipo.
 
-**Versión candidata v1.0.0-rc.4** · [Cambios](CHANGELOG.md)
+**Versión candidata v1.0.0-rc.5** · [Cambios](CHANGELOG.md)
 
 [**▶ Abrir Interpreter Pro**](https://poldkent.github.io/Interpreter-Pro/) · [**♥ Apoyar el proyecto**](SUPPORT.md) · [Reportar un problema](https://github.com/PoldKent/Interpreter-Pro/issues)
 
@@ -49,10 +49,10 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 ## Uso
 
 1. Abra **[poldkent.github.io/Interpreter-Pro](https://poldkent.github.io/Interpreter-Pro/)** en Chrome o Edge.
-2. En **Ajustes → Básico**, elija la fuente de audio (micrófono, audio del sistema o ambos) y, si lo desea, el micrófono y la entrada del sistema.
+2. En **Ajustes**, elija la fuente de audio (micrófono, audio del sistema o ambos) y, si lo desea, el micrófono y la entrada del sistema.
 3. Pulse **Empezar** (o **Grabar** en el modo Manual). La primera vez se descargan los modelos; las siguientes veces se cargan desde el equipo.
 
-> **Dispositivos predeterminados:** se utiliza el micrófono configurado en Windows como *predeterminado para comunicaciones*. Puede cambiarse en Ajustes → Básico → Fuente de audio.
+> **Dispositivos predeterminados:** se utiliza el micrófono configurado en Windows como *predeterminado para comunicaciones*. Puede cambiarse en Ajustes → Fuente de audio.
 >
 > **Audio del sistema sin compartir la pantalla:** la aplicación detecta automáticamente un cable virtual (VB-Cable, VoiceMeeter) o la *Mezcla estéreo* de Windows. Configuración recomendada con [VB-Cable](https://vb-audio.com/Cable/):
 >
@@ -64,7 +64,7 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 
 ### Historial: Automático o Manual con grabación
 
-Se elige en Ajustes → Más opciones → Historial y grabaciones.
+Se elige en Ajustes → Historial y grabaciones.
 
 - **Automático** (predeterminado): todo el texto se agrega a un único historial continuo, que puede descargarse en formato .txt.
 - **Manual con grabación:** el botón principal pasa a ser *Grabar*. Cada grabación, por ejemplo cada llamada, se guarda por separado con su texto y una copia del audio original en Opus: unos 11 MB por hora con una fuente y 14 MB por hora con dos (estéreo, con el micrófono a la izquierda y el sistema a la derecha).
@@ -114,13 +114,13 @@ En el audio sintético los dos motores son casi perfectos; en la llamada real, q
 ### Recomendaciones
 
 - **Reducción de ruido externa (opcional):** además de la reducción integrada, puede utilizar **[NoiseClear v0.2.1](https://getnoiseclear.com/NoiseClear-Setup-0.2.1.exe)** (se recomienda esta versión, no la más reciente) junto con **VB-Cable**, y configurar «CABLE Output» como micrófono predeterminado para comunicaciones. En ese caso, desactive la reducción integrada para no procesar la voz dos veces. Mientras VB-Cable esté ocupado por NoiseClear, la aplicación no lo usa como audio del sistema; para los altavoces utilice Mezcla estéreo, otro cable virtual o «Compartir audio del sistema».
-- **Segmentación:** el modo predeterminado, *Frases completas*, agrupa el habla en frases de al menos 4 segundos, que es lo más preciso; mientras la persona habla se muestra un texto provisional (en equipos con margen de CPU). *Respuesta inmediata* muestra el texto final antes, con más errores.
+- **Segmentación:** la aplicación utiliza un único modo, *Respuesta inmediata*, que muestra cada frase casi al instante. Se evaluaron también frases más largas (4–15 s): eran ligeramente más precisas (21 % de error frente a 23 % en cuatro llamadas reales), pero el texto tardaba el doble en aparecer, sobre todo en equipos modestos.
 
 ### Solución de problemas
 
 | Problema | Solución |
 | --- | --- |
-| No aparece texto del audio del sistema | Compruebe en Ajustes → Básico que la entrada del sistema sea «CABLE Output», «Mezcla estéreo» o «VoiceMeeter Out», y que Windows envíe el sonido a ese dispositivo. |
+| No aparece texto del audio del sistema | Compruebe en Ajustes → Fuente de audio que la entrada del sistema sea «CABLE Output», «Mezcla estéreo» o «VoiceMeeter Out», y que Windows envíe el sonido a ese dispositivo. |
 | Se oye su propia voz dos veces en el texto | El micrófono y el audio del sistema son el mismo dispositivo. Elija entradas distintas. |
 | El texto llega con retraso | Debajo del botón principal se indica cuánto tarda cada frase. Cierre otras pestañas y aplicaciones pesadas. |
 | La ventana flotante no queda encima | Requiere Chrome o Edge 116 o posterior. En versiones anteriores se abre una ventana convencional. |
@@ -162,11 +162,9 @@ La configuración está calibrada y no se elige en la interfaz:
 
 ### Segmentación de frases
 
-Detector de voz por energía con un nivel de ruido de fondo que se recalcula de forma continua. Una pausa corta solo cierra la frase cuando esta ya dura el mínimo establecido; una pausa larga la cierra siempre. Se conservan 600 ms después de la última voz para no cortar la última palabra. Modos (sensibilidad / pausa / mínimo / pausa larga / máximo):
+Detector de voz por energía con un nivel de ruido de fondo que se recalcula de forma continua. Una pausa corta solo cierra la frase cuando esta ya dura el mínimo establecido; una pausa larga la cierra siempre. Se conservan 600 ms después de la última voz para no cortar la última palabra. Modo único, *Respuesta inmediata* (`SEGMENTATION` en `js/main.js`): sensibilidad 6, pausa 400 ms, mínimo 1,5 s, pausa larga 0,9 s, máximo 6 s.
 
-- Frases completas: 5 / 700 ms / 4 s / 1,4 s / 15 s (predeterminado)
-- Respuesta inmediata: 6 / 400 ms / 1,5 s / 0,9 s / 6 s
-- Llamadas y ruido: 3 / 700 ms / 4 s / 1,4 s / 12 s
+Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde el final de la frase hasta el texto en el Zenbook): Respuesta inmediata 23,4 % / ~4 s; Frases completas (5 / 700 ms / 4 s / 1,4 s / 15 s) 21,0 % / ~9 s; Llamadas y ruido (3 / 700 ms / 4 s / 1,4 s / 12 s) 22,6 % / ~8 s.
 
 ### Estructura
 

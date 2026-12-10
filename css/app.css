@@ -117,9 +117,6 @@ dialog.screen[open] { animation: ip-fade .15s ease-out; }
   padding: 14px max(3vw, 16px); background: var(--bg); border-bottom: 1px solid var(--line);
 }
 .screen-head h2 { margin: 0; font-size: 20px; }
-.tabs { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); }
-.tabs button { min-height: 36px; padding: 6px 14px; border: 0; background: transparent; font-weight: 600; color: var(--muted); }
-.tabs button[aria-selected="true"] { background: var(--accent); color: #fff; }
 .screen-head .done { margin-left: auto; min-width: 96px; }
 .screen-body {
   display: grid; gap: 14px; padding: 18px max(3vw, 16px) 28px; max-width: 1180px; margin: 0 auto;
@@ -127,6 +124,11 @@ dialog.screen[open] { animation: ip-fade .15s ease-out; }
 }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
 .card.wide-card { grid-column: 1 / -1; }
+/* Opciones avanzadas: plegadas por defecto, para no abrumar con ajustes técnicos. */
+details.advanced { padding: 0; background: transparent; border-style: dashed; }
+details.advanced > summary { cursor: pointer; padding: 14px 16px; font-weight: 600; color: var(--muted); }
+details.advanced[open] > summary { border-bottom: 1px dashed var(--line); }
+.advanced-grid { display: grid; gap: 14px; padding: 14px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items: start; }
 .card h3 { display: flex; align-items: center; gap: 8px; font-size: 15px; margin: 0 0 12px; }
 .card .num { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; background: var(--accent); color: #fff; }
 .card label { margin: 12px 0 0; }

@@ -370,7 +370,7 @@ const norm = (t) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').rep
 
 function clean(text) {
   // Quita anotaciones tipo [Música] o (risas) y frases que Whisper inventa en silencio.
-  let t = text.replace(/\[[^\]]*\]|\([^)]*\)|♪+/g, ' ').replace(/\s+/g, ' ').trim();
+  let t = text.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|♪+/g, ' ').replace(/\s+/g, ' ').trim();
   // Sin ninguna letra (solo ".", ",", "...") no es una frase.
   if (!/[A-Za-zÀ-ÿ]/.test(t)) return '';
   if (HALLUCINATIONS.includes(norm(t))) return '';
@@ -425,7 +425,7 @@ function similarity(a, b) {
   for (const w of A) if (B.has(w)) common++;
   return (2 * common) / (A.size + B.size);
 }
-const AGREE = 0.34;
+const AGREE = 0.25;
 const textOf = (r) => (r.parts && r.parts.length > 1 ? r.parts.map((p) => p.text).join(' ') : r.text) || '';
 
 // Elige la versión final de una frase. Whisper large-v3-turbo suele ser más preciso, pero en algunos equipos
@@ -434,8 +434,13 @@ const textOf = (r) => (r.parts && r.parts.length > 1 ? r.parts.map((p) => p.text
 function chooseFinal(pk, wh) {
   const p = clean(textOf(pk)), w = clean(textOf(wh));
   if (!w) return pk;
-  if (!p) return whisperTrusted ? wh : pk;
+  // Sin texto de Parakeet suele ser un ruido (un timbre, una respiración), donde Whisper inventa frases cortas
+  // («Phone ringing.»); solo se acepta si tiene al menos 3 palabras.
+  if (!p) return whisperTrusted && wordsOf(w).length >= 3 ? wh : pk;
   const sim = similarity(p, w);
+  // Parakeet con 1 o 2 palabras que Whisper también escribe («Okay.» frente a «Okay. Thank you.»): vale Whisper.
+  const pw = wordsOf(p), ww = new Set(wordsOf(w));
+  const contained = pw.length <= 2 && pw.every((x) => ww.has(x));
   if (wordsOf(p).length >= 3 && wordsOf(w).length >= 3) {
     agreement.push(sim >= AGREE);
     if (agreement.length > 10) agreement.shift();
@@ -449,7 +454,7 @@ function chooseFinal(pk, wh) {
     }
   }
   if (sim < AGREE) console.info('Frase final de Parakeet (Whisper no coincide):', { parakeet: p, whisper: w, similitud: sim });
-  return whisperTrusted && sim >= AGREE ? wh : pk;
+  return whisperTrusted && (sim >= AGREE || contained) ? wh : pk;
 }
 
 function onResult(m, kind) {

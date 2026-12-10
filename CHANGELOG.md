@@ -2,6 +2,12 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.0.0-rc.11] - 2026-12-10
+
+### Corregido
+- Ventana discreta: la barra de controles ya no tapa los subtítulos. Antes aparecía encima de las primeras líneas al pasar el ratón (en ventanas estrechas ocupaba dos o tres filas) y, aun oculta, impedía seleccionar el texto que quedaba debajo. Ahora la barra tiene su propio espacio encima del texto, de una sola fila, y solo se hace visible al pasar el ratón; todo el texto se puede ver y seleccionar en cualquier tamaño de ventana.
+- Con la captura detenida, la barra de la ventana discreta queda visible para tener a mano el botón Empezar.
+
 ## [1.0.0-rc.10] - 2026-12-10
 
 ### Más rápido

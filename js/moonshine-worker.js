@@ -14,8 +14,11 @@ import {
 } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
 import { meanLogProb, pickBest, disposeOutputs, shouldCheckSplit, splitByLanguage } from './score.js';
 import { beamSearch } from './beam.js';
+import { installRobustFetch, downloadInfo } from './download.js';
 
 env.allowLocalModels = false;
+// Las descargas de huggingface.co se reintentan y se reanudan si la conexión se corta (ver download.js).
+installRobustFetch();
 
 const MOONSHINE = {
   en: { tiny: 'onnx-community/moonshine-tiny-ONNX', base: 'onnx-community/moonshine-base-ONNX' },
@@ -170,6 +173,6 @@ self.onmessage = async (e) => {
       self.postMessage({ type: 'result', kind: msg.kind, segment: msg.segment, text: r.text, lang: r.lang, parts: r.parts ? r.parts.map((p) => ({ text: p.text, lang: p.lang })) : undefined, ms: Math.round(performance.now() - t0), seconds: msg.audio.length / 16000 });
     }
   } catch (err) {
-    self.postMessage({ type: 'error', kind: msg.kind, segment: msg.segment, message: String((err && err.message) || err) });
+    self.postMessage({ type: 'error', kind: msg.kind, segment: msg.segment, message: String((err && err.message) || err), ...downloadInfo(err) });
   }
 };

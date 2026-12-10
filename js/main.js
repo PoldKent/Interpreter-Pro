@@ -209,6 +209,8 @@ function renderMeters(levels, active) {
 const downloads = {}; // progreso de descarga de todos los motores
 const engineInfo = {};
 
+// Con más de estos segundos de audio esperando, las frases finales se transcriben en modo ligero.
+const LIGHT_BACKLOG = 2;
 class Engine {
   constructor(kind) { this.kind = kind; this.worker = null; this.ready = false; this.loading = null; this.loadedKey = ''; this.busy = false; this.queue = []; }
   key() {
@@ -253,7 +255,7 @@ class Engine {
           this.loading = null; this.worker.terminate(); this.worker = null;
           reject(new Error(m.message));
         } else if (m.type === 'result' || m.type === 'error') {
-          this.busy = false;
+          this.busy = false; this.busyFinal = 0;
           if (m.type === 'result' && m.seconds > 1) this.rtf = this.rtf == null ? m.ms / 1000 / m.seconds : 0.7 * this.rtf + 0.3 * (m.ms / 1000 / m.seconds);
           if (m.type === 'error') {
             console.error(m.message);
@@ -276,8 +278,15 @@ class Engine {
   // Las frases cerradas tienen prioridad; la línea en vivo solo se calcula si no hay nada pendiente.
   submitFinal(seg, audio, hint) {
     this.queue = this.queue.filter((j) => !(j.kind === 'live' && j.segment === seg.id));
-    this.queue.push({ kind: 'final', segment: seg.id, audio, hint });
+    // Si ya hay frases esperando (el motor va más lento que el habla, como en un teléfono), esta se transcribe
+    // en modo ligero para que la cola no crezca y el texto siga llegando en tiempo real.
+    const light = this.backlog() > LIGHT_BACKLOG || (this.rtf != null && this.rtf > 0.6);
+    this.queue.push({ kind: 'final', segment: seg.id, audio, hint, light });
     this.pump();
+  }
+  // Segundos de audio de frases finales que esperan o se están procesando.
+  backlog() {
+    return this.queue.reduce((t, j) => t + (j.kind === 'final' ? j.audio.length / 16000 : 0), 0) + (this.busyFinal || 0);
   }
   submitLive(seg, audio) {
     if (!this.ready || this.busy || this.queue.length) return false;
@@ -289,7 +298,10 @@ class Engine {
     if (!this.ready || this.busy || !this.queue.length) return;
     const job = this.queue.shift();
     this.busy = true;
-    this.worker.postMessage({ type: 'transcribe', kind: job.kind, segment: job.segment, audio: job.audio, lang: settings.lang, hint: job.hint }, [job.audio.buffer]);
+    this.busyFinal = job.kind === 'final' ? job.audio.length / 16000 : 0;
+    // Una frase que ya esperaba en la cola pasa a modo ligero si la cola sigue llena.
+    const light = job.light || (job.kind === 'final' && this.backlog() - this.busyFinal > LIGHT_BACKLOG);
+    this.worker.postMessage({ type: 'transcribe', kind: job.kind, segment: job.segment, audio: job.audio, lang: settings.lang, hint: job.hint, light }, [job.audio.buffer]);
   }
 }
 
@@ -505,7 +517,8 @@ function onSamples(samples) {
       // Parakeet vuelve a procesar toda la frase en cada paso: el texto provisional se calcula cada ~1 s y solo
       // en equipos con margen (en uno lento, como el Zenbook, se reserva la CPU para las frases finales).
       const live = asr.live();
-      const step = live.kind === 'whisper' ? 9600 : live.kind === 'parakeet' ? 16000 : 4000;
+      // En un ordenador rápido (Parakeet a menos de 0,15 s por segundo de audio), cada ~0,5 s.
+      const step = live.kind === 'whisper' ? 9600 : live.kind === 'parakeet' ? (live.rtf != null && live.rtf < 0.15 ? 8000 : 16000) : 4000;
       // Sin medición todavía: si Parakeet solo hace el texto provisional (otra unidad hace el final), se prueba.
       const roomy = live.kind !== 'parakeet' || (live.rtf == null ? asr.final() !== live : live.rtf < 0.3);
       if (roomy && ev.seg.length - lastLiveLen >= step && ev.seg.voiced > 3) {

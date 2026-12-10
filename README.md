@@ -6,7 +6,7 @@
 
 Sin costo, sin anuncios y sin registro. El reconocimiento de voz se realiza en su propio equipo.
 
-**Versión candidata v1.0.0-rc.6** · [Cambios](CHANGELOG.md)
+**Versión candidata v1.0.0-rc.7** · [Cambios](CHANGELOG.md)
 
 [**▶ Abrir Interpreter Pro**](https://poldkent.github.io/Interpreter-Pro/) · [**♥ Apoyar el proyecto**](SUPPORT.md) · [Reportar un problema](https://github.com/PoldKent/Interpreter-Pro/issues)
 
@@ -154,7 +154,7 @@ La configuración está calibrada y no se elige en la interfaz:
 
 - **Perfil por equipo:** en un ordenador con tarjeta gráfica real (WebGPU) y más de 4 GB de memoria, la aplicación usa *Rápido y preciso*: Parakeet escribe el texto provisional y [Whisper large-v3-turbo](https://huggingface.co/onnx-community/whisper-large-v3-turbo) en fp16 en la GPU transcribe cada frase final. Si la GPU no está disponible, usa Parakeet solo. Parakeet y Whisper transcriben cada frase a la vez: la versión de Whisper solo se muestra si coincide razonablemente con la de Parakeet (al menos un tercio de las palabras en común); si no, se muestra la de Parakeet. Si en las primeras frases casi nunca coinciden (por ejemplo, porque la tarjeta gráfica da resultados incorrectos), la aplicación sigue solo con Parakeet durante esa sesión. En los demás equipos (por ejemplo, el Zenbook), Parakeet en la CPU.
 - **Ordenador sin tarjeta gráfica:** [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) de NVIDIA (CC-BY-4.0), exportación int8 de [sherpa-onnx](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8), ejecutado con ONNX Runtime Web 1.22 en WebAssembly. El preprocesado (espectrograma mel de 128 bandas) y la decodificación voraz TDT están en `js/parakeet.js`. El modelo se guarda en la caché del navegador tras la primera descarga.
-- **Varios núcleos:** `coi-sw.js` es un service worker que añade las cabeceras COOP/COEP (GitHub Pages no permite configurarlas). Con el aislamiento de origen, ONNX Runtime usa hasta 8 hilos (todos los núcleos menos uno).
+- **Varios núcleos:** `coi-sw.js` es un service worker que añade las cabeceras COOP/COEP (GitHub Pages no permite configurarlas). Con el aislamiento de origen, ONNX Runtime usa hasta 8 hilos en el ordenador (todos los núcleos menos uno) y hasta 4 en el teléfono (Moonshine). La corrección de cada frase reutiliza el resultado del codificador; si se acumulan más de 2 s de audio por corregir, las frases en espera se corrigen con una sola pasada en el idioma ya reconocido.
 - **Frases con los dos idiomas:** si una frase tiene poco texto para su duración, se corta en la pausa interna más larga y cada parte se transcribe por separado (`js/score.js`). Si las partes están en idiomas distintos, cada una va en su propia línea. El idioma de cada línea se deduce del texto.
 - **Texto provisional:** se recalcula cada segundo de audio nuevo solo si el equipo procesa la frase en menos del 30 % de su duración; en equipos lentos la CPU se reserva para el texto final.
 - **Teléfonos y modelo de respaldo:** Moonshine base en inglés y en español con Transformers.js 3.8.1 (`js/moonshine-worker.js`), cada frase con los dos motores y la versión más probable.

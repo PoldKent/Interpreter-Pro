@@ -56,8 +56,20 @@ async function load({ modelKey }) {
   self.postMessage({ type: 'ready', device: 'wasm', model: 'moonshine-' + size });
 }
 
-async function run(m, audio, withScore = false) {
+// El codificador se ejecuta una sola vez por modelo y frase; su resultado se reutiliza para transcribir,
+// puntuar y, si hace falta, para la búsqueda en haz (antes se calculaba hasta tres veces).
+async function encode(m, audio) {
   const inputs = await m.processor(audio);
+  return m.model._prepare_encoder_decoder_kwargs_for_generation({
+    inputs_tensor: inputs.input_values,
+    model_inputs: { ...inputs },
+    model_input_name: 'input_values',
+    generation_config: m.model.generation_config,
+  });
+}
+
+async function run(m, audio, withScore = false, enc = null) {
+  const inputs = enc || await encode(m, audio);
   const seconds = audio.length / 16000;
   const out = await m.model.generate({
     ...inputs,
@@ -78,8 +90,8 @@ async function run(m, audio, withScore = false) {
 // En las pruebas redujo el error con voces de fondo a 10 dB de 9,9 % a 6,1 %. Solo se usa cuando la
 // confianza es baja, para no perder el tiempo real en equipos antiguos.
 const LOW_CONFIDENCE = -0.15;
-async function refine(m, audio) {
-  const inputs = await m.processor(audio);
+async function refine(m, audio, enc) {
+  const inputs = enc || await encode(m, audio);
   const maxNew = Math.min(200, Math.ceil((audio.length / 16000) * 6.5) + 10);
   const r = await beamSearch(m.model, inputs, 'input_values', Tensor, { K: 3, penalty: 1.1, maxNew });
   return (m.tokenizer.decode(r.ids, { skip_special_tokens: true }) || '').trim();
@@ -87,16 +99,36 @@ async function refine(m, audio) {
 
 // Transcribe con los dos motores y se queda con la versión más probable.
 async function runBoth(audio) {
-  const en = { ...(await run(asr.en, audio, true)), lang: 'en' };
-  const es = { ...(await run(asr.es, audio, true)), lang: 'es' };
+  const enc = { en: await encode(asr.en, audio), es: await encode(asr.es, audio) };
+  const en = { ...(await run(asr.en, audio, true, enc.en)), lang: 'en' };
+  const es = { ...(await run(asr.es, audio, true, enc.es)), lang: 'es' };
   const best = pickBest([en, es]);
-  return { best, other: best === en ? es : en };
+  return { best, other: best === en ? es : en, enc };
+}
+
+// Modo ligero (light), cuando la aplicación se está quedando atrás (por ejemplo, en un teléfono): una sola
+// pasada con el idioma ya decidido para la frase, sin división por idiomas ni búsqueda en haz. Cuesta
+// alrededor de la cuarta parte; solo se prueba el otro idioma si el resultado es muy dudoso.
+const DOUBTFUL = -0.35;
+async function transcribeLight(segment, audio, lang) {
+  const fixed = lang === 'en' || lang === 'es';
+  const l = fixed ? lang : segLang.get(segment) || lastLang;
+  let r = { ...(await run(asr[l], audio, !fixed)), lang: l };
+  if (!fixed && r.score < DOUBTFUL) {
+    const o = l === 'en' ? 'es' : 'en';
+    r = pickBest([r, { ...(await run(asr[o], audio, true)), lang: o }]);
+  }
+  return r;
 }
 
 // lang: idioma elegido por el usuario ('auto' = inglés y español).
-async function transcribe({ kind, segment, audio, lang }) {
+async function transcribe({ kind, segment, audio, lang, light }) {
   let r;
-  if (kind === 'final' || (!segLang.has(segment) && audio.length >= 16000)) {
+  if (kind === 'final' && light) {
+    r = await transcribeLight(segment, audio, lang);
+    segLang.delete(segment);
+    lastLang = r.lang;
+  } else if (kind === 'final' || (!light && !segLang.has(segment) && audio.length >= 16000)) {
     // Al cerrar la frase, o la primera vez que hay al menos 1 s de voz, se comparan los dos idiomas.
     const both = await runBoth(audio);
     r = both.best;
@@ -107,7 +139,7 @@ async function transcribe({ kind, segment, audio, lang }) {
     }
     if (kind === 'final' && !r.parts && r.score < LOW_CONFIDENCE && r.score > -Infinity) {
       try {
-        const text = await refine(asr[r.lang], audio);
+        const text = await refine(asr[r.lang], audio, both.enc[r.lang]);
         if (/[A-Za-zÀ-ÿ]/.test(text)) r = { ...r, text };
       } catch (e) { /* si la segunda pasada falla, se conserva el texto de la primera */ }
     }

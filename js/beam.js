@@ -11,7 +11,8 @@ export async function beamSearch(model, inputs, inputName, Tensor, { K = 3, pena
   const gc = model.generation_config;
   const start = gc.decoder_start_token_id;
   const eos = Array.isArray(gc.eos_token_id) ? gc.eos_token_id[0] : gc.eos_token_id;
-  const prep = await model._prepare_encoder_decoder_kwargs_for_generation({
+  // Si el codificador ya se ejecutó (inputs.encoder_outputs), se reutiliza.
+  const prep = inputs.encoder_outputs ? inputs : await model._prepare_encoder_decoder_kwargs_for_generation({
     inputs_tensor: inputs[inputName],
     model_inputs: { ...inputs },
     model_input_name: inputName,

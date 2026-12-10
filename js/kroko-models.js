@@ -1,0 +1,18 @@
+// Modelos Kroko de Banafo (https://huggingface.co/Banafo/Kroko-ASR, licencia CC-BY-SA 4.0), en la exportación
+// ONNX de sherpa-onnx (k2-fsa). Metadatos del codificador copiados del archivo ONNX, porque ONNX Runtime Web no
+// los expone: definen las formas del estado inicial del Zipformer en streaming.
+const COMMON = { T: '141', decode_chunk_len: '128', value_head_dims: '12,12,12,12,12,12', left_context_len: '256,128,64,32,64,128', query_head_dims: '32,32,32,32,32,32', num_heads: '4,4,4,8,4,4', cnn_module_kernels: '31,31,15,15,15,31' };
+export const KROKO_MODELS = {
+  en: {
+    dir: 'sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06',
+    repo: 'https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06/resolve/main/',
+    sizes: { encoder: 70092599, decoder: 617488, joiner: 336817, tokens: 6310 },
+    meta: { ...COMMON, num_encoder_layers: '2,2,3,4,3,2', encoder_dims: '192,256,384,512,384,256' },
+  },
+  es: {
+    dir: 'sherpa-onnx-streaming-zipformer-es-kroko-2025-08-06',
+    repo: 'https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-es-kroko-2025-08-06/resolve/main/',
+    sizes: { encoder: 154878102, decoder: 617488, joiner: 336817, tokens: 6385 },
+    meta: { ...COMMON, num_encoder_layers: '2,2,4,5,4,2', encoder_dims: '192,256,512,768,512,256' },
+  },
+};

@@ -1,5 +1,7 @@
 # Banco de pruebas de precisión y velocidad
 
+> Desde la v1.0.0-rc.9, los ordenadores sin tarjeta gráfica usan Kroko en streaming. Comparación con llamadas reales en [`streaming/README.md`](streaming/README.md); simulación de la aplicación en `stream.mjs`.
+
 Mide la tasa de error por palabra (WER) y el factor de tiempo real (RTF: segundos de cálculo por segundo de audio) de los motores de Interpreter Pro con frases de atención telefónica en inglés y en español.
 
 ## Resultados (9 de diciembre de 2026)

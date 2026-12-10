@@ -17,4 +17,8 @@ Las referencias y los audios están en la carpeta privada del proyecto (`benchma
 - Parakeet como segunda pasada en las frases dudosas no mejora el total (21,9–24 %).
 - Velocidad en WebAssembly, 1 hilo, Xeon Sapphire Rapids: Kroko EN 0,098 y ES 0,149 s por segundo de audio (sherpa-onnx WASM y onnxruntime-web dan lo mismo). Memoria con los dos modelos: ~370 MB. Descarga: 70 + 155 MB.
 
+**Código de la aplicación** (`bench/stream.mjs`: mismo detector de frases, `js/kroko.js` y elección de idioma que la aplicación, con onnxruntime-node): llamada 70 s 10,1–10,7 %, español 17,7 %, inglés 15,0 %, acento 30,7 %, **total 20,0 %**; audio de prueba: llamada 1,0 %, mezcla 0,8 %, voces 3 dB 43 %. Con onnxruntime-web (WebAssembly, 1 hilo por modelo): 0,104 s (inglés) y 0,160 s (español) por segundo de audio, llamada 70 s 10,1 %. Texto provisional 0,9 s (p90 1,4 s) después de cada palabra y frase definitiva 1,1–1,2 s (p90 1,6 s) después de su final, sin contar el tiempo de cálculo.
+
+`KROKO=/ruta/modelos node ../stream.mjs salida.json llamada.wav` (añada `ORT=web` para WebAssembly).
+
 Reproducir: `bench.py parakeet <nombre>` (frases de `real.mjs DUMP`), `cont.py '<modelo>' <nombre>` (streaming continuo con marcas de tiempo), `pick3.py <en> <es>` (elección de idioma), `table.py`, `portion.py`, `packscore.py`; velocidad WASM con `kroko-wasm.js`, `ortweb.mjs` y `both.js`. Modelos: releases `asr-models` de k2-fsa/sherpa-onnx.

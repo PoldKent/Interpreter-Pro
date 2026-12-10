@@ -89,6 +89,7 @@ Se configura en Ajustes → Privacidad y datos.
   - Tiempos: carga de los modelos y megabytes descargados, tiempo desde que termina cada frase hasta que se muestra (mediana, percentil 90 y máximo), velocidad de cada modelo, prueba de la tarjeta gráfica, corrección de Whisper, errores y avisos técnicos.
   - **Nunca** se envía audio, texto transcrito, nombres de dispositivos (los micrófonos suelen llevar el nombre de su dueño) ni identificadores persistentes, y los informes se guardan sin la dirección IP. Cada informe lleva un número aleatorio propio, distinto en cada envío.
   - En «Ver la información que se comparte» se muestra el informe exacto, que también puede copiarse o descargarse. Sin conexión, el informe se envía en la siguiente visita.
+  - Los informes se guardan en una base de datos Supabase del proyecto. La aplicación solo puede añadir informes: no puede leerlos, modificarlos ni borrarlos (ver `docs/supabase-informes.sql`).
 - **Borrar todos los datos de la aplicación:** elimina de este navegador los modelos descargados, el historial, las grabaciones con su audio y los ajustes, previa confirmación. Solo se borra lo que pertenece a Interpreter Pro: otras páginas publicadas en la misma dirección (poldkent.github.io) conservan sus datos. La caché general del navegador no es accesible para las páginas web; se vacía con la opción «Borrar datos de navegación» del navegador.
 
 ### Teléfonos y tabletas
@@ -230,6 +231,7 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 | `js/diagnostics.js` | Informe técnico opcional y anónimo para el desarrollo: equipo, configuración y tiempos |
 | `js/data-reset.js` | Espacio ocupado y «Borrar todos los datos de la aplicación», limitado a los datos propios |
 | `js/privacy-ui.js` | Sección «Privacidad y datos» de Ajustes y confirmación del borrado |
+| `docs/supabase-informes.sql` | Tabla de informes técnicos en Supabase, con permiso solo para añadir |
 | `js/recordings-ui.js` | Lista de grabaciones y vista con audio y texto |
 | `js/captions-view.js` | Representa los subtítulos sin interrumpir la selección |
 | `js/transcript.js` | Historial continuo guardado en el navegador y exportación .txt |

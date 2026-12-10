@@ -31,7 +31,7 @@ export function initPrivacyUI(app) {
     let text = '';
     if (diag.on && canSend()) {
       text = diag.sent
-        ? `Gracias. Informes enviados desde este navegador: ${diag.sent} (el último, ${new Date(diag.lastSent).toLocaleString()}).`
+        ? `Gracias. Informes enviados desde este navegador: ${diag.sent} (el último, ${new Date(diag.lastSent).toLocaleString('es', { dateStyle: 'short', timeStyle: 'short' })}).`
         : 'Gracias. El primer informe se enviará al detener los subtítulos.';
       if (pending) text += ` ${pending === 1 ? 'Hay 1 informe pendiente' : `Hay ${pending} informes pendientes`}: se enviará cuando haya conexión.`;
     } else if (diag.on) text = 'El informe se actualiza al detener los subtítulos. Cópielo o descárguelo para enviarlo.';

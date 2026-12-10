@@ -11,10 +11,14 @@
 
 import { modelBytes } from './data-reset.js';
 
-// Destino de los informes: tabla «informes» de Supabase (plan gratuito). La clave publicable solo permite añadir
-// informes, no leerlos ni modificarlos (políticas RLS). Sin destino, no se envía nada: solo se puede copiar o
-// descargar el informe.
-const ENDPOINT = null;
+// Destino de los informes: tabla «informes» del proyecto Supabase «Interpreter-Pro» (plan gratuito). La clave
+// publicable es pública por diseño y solo permite AÑADIR informes: no leerlos, cambiarlos ni borrarlos (permisos y
+// políticas RLS en docs/supabase-informes.sql). Con ENDPOINT = null no se envía nada: el informe solo puede copiarse
+// o descargarse.
+const ENDPOINT = {
+  url: 'https://wxasanawkyutvpfqqlzz.supabase.co/rest/v1/informes',
+  key: 'sb_publishable_CzVPSA0pQKl-qfBKbln8nA_hFgai0sm',
+};
 
 const STATE_KEY = 'ip.diag.v1'; // { on, model, sent, last, report }
 const QUEUE_KEY = 'ip.diag.queue'; // informes pendientes de envío (sin conexión), como máximo MAX_QUEUE

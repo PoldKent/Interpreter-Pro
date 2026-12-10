@@ -5,6 +5,8 @@ import { CaptionsView } from './captions-view.js';
 import { Recording, purgeOlderThan } from './sessions.js';
 import { initRecordingsUI } from './recordings-ui.js';
 import { DualStream } from './kroko.js';
+import { diag } from './diagnostics.js';
+import { initPrivacyUI } from './privacy-ui.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -280,7 +282,7 @@ class Engine {
         const m = e.data;
         if (loadMessage(this.kind, m)) return;
         if (m.type === 'ready') {
-          this.ready = true; this.loadedKey = key; this.loading = null; this.device = m.device; this.warmMs = m.warmMs;
+          this.ready = true; this.loadedKey = key; this.loading = null; this.device = m.device; this.warmMs = m.warmMs; this.threads = m.threads;
           engineInfo[this.kind] = `${labelOf(m.model)} en ${m.device === 'webgpu' ? 'GPU' : 'CPU'}${m.threads > 1 ? ` (${m.threads} hilos)` : ''}`;
           resolve();
         } else if (m.type === 'error' && !this.ready) {
@@ -292,6 +294,7 @@ class Engine {
           if (m.type === 'result' && m.seconds > 1) this.rtf = this.rtf == null ? m.ms / 1000 / m.seconds : 0.7 * this.rtf + 0.3 * (m.ms / 1000 / m.seconds);
           if (m.type === 'error') {
             console.error(m.message);
+            diag.error(m.message);
             if (!(this.kind === 'whisper' && pairs.has(m.segment))) showNote('Error de transcripción: ' + m.message);
             if (m.kind === 'final') onResult({ ...m, type: 'result', text: '', lang: '', failed: true }, this.kind);
           } else onResult(m, this.kind);
@@ -361,7 +364,7 @@ class StreamEngine {
         if (loadMessage(this.kind, m)) return;
         if (m.type === 'ready') { resolve(); return; }
         if (m.type === 'error' && !this.ready) { reject(loadError(m)); return; }
-        if (m.type === 'error') { console.error(m.message); showNote('Error de transcripción: ' + m.message); return; }
+        if (m.type === 'error') { console.error(m.message); diag.error(m.message); showNote('Error de transcripción: ' + m.message); return; }
         if (m.type === 'tokens') this.onTokens(m);
       };
       w.onerror = (e) => { if (!this.ready) reject(new Error(e.message || 'No se pudo iniciar el motor de reconocimiento.')); };
@@ -437,6 +440,7 @@ const asr = {
       // Si el modelo no puede cargarse (memoria insuficiente, navegador sin soporte, descarga fallida), se usa
       // Moonshine, más ligero, en esta sesión. La próxima vez se vuelve a intentar.
       console.warn(settings.engine, 'no disponible:', e);
+      diag.note('modelo ligero en lugar de ' + settings.engine, e.download ? `descarga: ${e.download.reason}` : (e.message || String(e)));
       settings.engine = 'moonshine';
       showNote(e.download
         ? `No se pudo completar la descarga del modelo de reconocimiento: ${e.download.reason}${fileNote(e.download)}. Se utiliza el modelo ligero en esta sesión.`
@@ -529,6 +533,7 @@ const corrector = {
         return;
       }
       this.state = 'ready'; this.why = '';
+      diag.gpuReady({ prueba_ms: Math.round(ms) });
       showEngineInfo();
     }).catch((e) => {
       console.warn('Corrección con la tarjeta gráfica no disponible:', e);
@@ -550,6 +555,7 @@ const corrector = {
   off(reason, why) {
     engines.whisper.stop(); delete engineInfo.whisper;
     this.state = 'off'; this.reason = reason; this.why = why;
+    diag.note('sin corrección de la tarjeta gráfica', `${reason} (${why})`);
     // Las frases que esperaban la corrección se quedan con la versión de Kroko.
     for (const [id, pair] of pairs) if (!pair.whisper) pairResult({ type: 'result', kind: 'final', segment: id, text: '', lang: '', skipped: true }, 'whisper');
     showEngineInfo();
@@ -606,9 +612,13 @@ function rememberSlowGpu(ms) {
 // continúa donde quedó el anterior. Al terminar, la corrección con la tarjeta gráfica se activa sola.
 const GPU_RETRY_WAITS = [20e3, 60e3, 180e3, 300e3, 600e3];
 const gpuRetry = { state: 'idle' }; // idle · downloading · ready · failed
+const bgWorkers = new Set(); // descargas en segundo plano (se detienen antes de «Borrar todos los datos»)
 function downloadOnly(file, msg) {
   return new Promise((resolve, reject) => {
     const w = new Worker(new URL(file, import.meta.url), { type: 'module' });
+    bgWorkers.add(w);
+    const end = w.terminate.bind(w);
+    w.terminate = () => { bgWorkers.delete(w); end(); };
     w.onmessage = (e) => {
       const m = e.data;
       if (m.type === 'downloaded') { w.terminate(); resolve(); }
@@ -832,6 +842,7 @@ function commitFinal(m) {
   for (const l of made) { l.start = begin; if (r) r.track(l); }
   if (r && r !== recording && made.length) r.save();
   const rtf = m.seconds ? m.ms / 1000 / m.seconds : 0;
+  diag.phrase({ ms: m.ms, seconds: m.seconds, corrMs: m.corrMs, text: first.text, failed: m.failed }, m.stream ? Math.max(engines.kroko.lag.en, engines.kroko.lag.es) : 0);
   if (m.stream) {
     const lag = Math.max(engines.kroko.lag.en, engines.kroko.lag.es);
     $('speed').textContent = `Frase final ${secs(m.ms || 0)} s después de terminar${m.corrMs ? ` (corrección de la tarjeta gráfica: ${secs(m.corrMs)} s)` : ''}`
@@ -897,15 +908,20 @@ async function start() {
   // La pantalla ya compartida en el clic pasa a esta captura.
   const display = settings.source !== 'mic' ? pendingDisplay : null;
   if (display) pendingDisplay = null; else dropPendingDisplay();
+  let stage = 'carga del modelo';
   try {
     setStatus('Cargando el modelo…', 'busy');
     await engineDefaultReady;
+    await diag.loadStart();
     await asr.load();
+    diag.loadEnd({ modelos: Object.values(engineInfo).join(' · ') });
+    stage = 'captura del audio';
     setStatus('Solicitando acceso al audio…', 'busy');
     capture.onSourceEnded = (kind, label, alive) => {
       if (!running) return;
       const name = kind === 'mic' ? `el micrófono (${label || 'sin nombre'})` : 'el audio del sistema';
       console.warn('Fuente terminada:', kind, label);
+      diag.note('fuente interrumpida', kind === 'mic' ? 'micrófono' : 'audio del sistema');
       if (alive) { showNote(`Se interrumpió ${name}. La captura continúa con la otra fuente.`); setStatus(listeningText(), 'on'); }
       else { stop(); setStatus(`Se interrumpió ${name} y no queda ninguna fuente activa. Pulse Empezar para reanudar.`, 'error'); }
     };
@@ -915,11 +931,14 @@ async function start() {
     if (settings.historyMode === 'manual') startRecording();
     if (streaming()) engines.kroko.reset();
     running = true;
+    diag.sessionStart();
     document.body.dataset.running = 'true';
     syncToggle();
     setStatus(listeningText(), 'on');
     keepAwake(true);
   } catch (err) {
+    // El permiso denegado o la pantalla no compartida son decisiones de la persona, no fallos de la aplicación.
+    if (!['NotAllowedError', 'ShareError'].includes(err && err.name)) diag.failed(stage, err);
     capture.stop();
     if (display) display.getTracks().forEach((t) => t.stop());
     setStatus(friendlyError(err), 'error');
@@ -941,6 +960,7 @@ function stop() {
   // llegaba duplicado (dos capturas a la vez) y el texto salía sin sentido.
   if (rec) rec.stop().then(() => { recUI.refresh(); if (!running) capture.stop(); });
   else capture.stop();
+  if (running) diag.sessionEnd();
   running = false;
   document.body.dataset.running = 'false';
   syncToggle();
@@ -1421,6 +1441,38 @@ setStatus(readyText());
 if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
   setStatus(window.isSecureContext ? 'Este navegador no permite capturar audio.' : 'La captura de audio requiere abrir la página con https://.', 'error');
 }
+
+// ---------- Privacidad y datos ----------
+// Cómo llega el audio del sistema, sin el nombre del dispositivo.
+function systemVia() {
+  const id = resolveSysDevice();
+  if (id === DISPLAY) return 'compartir pantalla';
+  const d = inputs.find((x) => x.deviceId === id);
+  return ['cable virtual', 'VoiceMeeter', 'mezcla estéreo'][d ? loopbackRank(d.label) : -1] || 'otra entrada';
+}
+diag.init({
+  version: (($('app-version') || document.querySelector('.version') || {}).textContent || '').trim().replace(/^v/, ''),
+  mobile: MOBILE,
+  context: () => ({
+    engine: settings.engine, source: settings.source, systemVia: settings.source === 'mic' ? '' : systemVia(), lang: settings.lang,
+    denoise: settings.denoise && !MOBILE && settings.source !== 'system', history: settings.historyMode, live: settings.live,
+    engines: Object.fromEntries(Object.values(engines).filter((e) => e.ready).map((e) => [e.kind, { device: e.device, rtf: e.rtf, warmMs: e.warmMs, threads: e.threads }])),
+    corrector: gpuProfile() ? { state: corrector.state, why: corrector.why } : null,
+    agreement: agreement.length ? agreement.filter(Boolean).length / agreement.length : null,
+  }),
+});
+initPrivacyUI({
+  download, showNote,
+  isRunning: () => running || starting || !!recording,
+  // Antes de borrar: se detienen los modelos y las descargas en segundo plano, y se cierra la ventana flotante,
+  // para que nada vuelva a escribir en el almacenamiento mientras se borra.
+  beforeWipe() {
+    for (const e of Object.values(engines)) e.stop();
+    for (const w of [...bgWorkers]) w.terminate();
+    lastRecording = null;
+    if (floating && floating.win) { try { floating.win.close(); } catch (e) { /* */ } }
+  },
+});
 
 // Para pruebas automáticas.
 window.__ip = { get floating() { return floating; }, transcript, settings, asr, segmenter, capture, onSamples, onResult, openFloating, MOBILE, corrector };

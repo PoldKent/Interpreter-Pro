@@ -5,7 +5,7 @@
 // fuente. Es la mejor relación calidad/tamaño para voz: unos 14 MB por hora. El audio se guarda en bloques
 // de 10 s mientras se graba, para no perderlo si se cierra la pestaña.
 
-const DB_NAME = 'interpreter-pro';
+export const DB_NAME = 'interpreter-pro';
 const DB_VERSION = 1;
 let dbp = null;
 
@@ -21,7 +21,13 @@ function db() {
           c.createIndex('sid', 'sid');
         }
       };
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => {
+        const d = req.result;
+        // Si otra parte de la aplicación borra la base de datos («Borrar todos los datos»), se cierra la conexión
+        // para no bloquear el borrado.
+        d.onversionchange = () => { d.close(); dbp = null; };
+        resolve(d);
+      };
       req.onerror = () => reject(req.error);
     });
   }

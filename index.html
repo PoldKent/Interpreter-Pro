@@ -9,6 +9,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 rx=%273%27 fill=%27%232f7cf6%27/%3E%3Crect x=%273%27 y=%279%27 width=%2710%27 height=%272%27 fill=%27white%27/%3E%3Crect x=%273%27 y=%275%27 width=%277%27 height=%272%27 fill=%27white%27/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/captions.css">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/privacy.css">
 <script>
 // Aislamiento de origen para usar varios núcleos de la CPU (ver coi-sw.js), también en el teléfono:
 // con 4 núcleos el reconocimiento es ~1,7 veces más rápido. Se recarga una sola vez al instalarse.
@@ -50,7 +51,7 @@
       <a href="https://github.com/PoldKent/Interpreter-Pro#readme" target="_blank" rel="noopener">Guía de uso</a>
       <a href="https://github.com/PoldKent/Interpreter-Pro" target="_blank" rel="noopener">GitHub</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version">v1.0.0-rc.14</a>
+      <a id="app-version" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version">v1.0.0-rc.15</a>
     </nav>
   </footer>
 </main>
@@ -185,6 +186,30 @@
       </label>
     </section>
 
+    <!-- Privacidad y datos (js/privacy-ui.js): información técnica opcional y borrado de todo lo guardado. -->
+    <section id="privacy-section" class="card privacy">
+      <h3><span class="num">5</span> Privacidad y datos</h3>
+      <label class="check"><input type="checkbox" id="diag-optin"> <span id="diag-optin-text">Compartir información técnica para mejorar la aplicación</span></label>
+      <p class="hint">Opcional y desactivado de forma predeterminada. Al detener los subtítulos se envía un informe anónimo con el tipo de equipo, el navegador, el modelo de reconocimiento y los tiempos de carga y de respuesta. Nunca se envía audio, texto transcrito, nombres de dispositivos ni datos personales.</p>
+      <label id="diag-model-row" hidden>Modelo del equipo (opcional)
+        <input id="diag-model" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Por ejemplo: Asus Zenbook UX32VD">
+      </label>
+      <p id="diag-status" class="hint" role="status" hidden></p>
+      <details id="diag-details" class="diag-details">
+        <summary>Ver la información que se comparte</summary>
+        <pre id="diag-json" class="diag-json" tabindex="0"></pre>
+        <div class="row">
+          <button id="diag-copy" type="button" class="ghost small-btn">Copiar</button>
+          <button id="diag-download" type="button" class="ghost small-btn">Descargar (.json)</button>
+        </div>
+      </details>
+      <div class="data-box">
+        <p class="data-title">Datos guardados en este navegador</p>
+        <p id="storage-usage" class="hint">Calculando el espacio ocupado…</p>
+        <button id="wipe-all" type="button" class="ghost danger small-btn">Borrar todos los datos de la aplicación</button>
+      </div>
+    </section>
+
     <details class="card wide-card advanced">
       <summary>Opciones avanzadas</summary>
       <div class="advanced-grid">
@@ -299,6 +324,26 @@
       <button id="guide-open" type="button" class="primary big">Abrir subtítulos</button>
     </div>
   </section>
+</dialog>
+
+<!-- Confirmación de «Borrar todos los datos de la aplicación». -->
+<dialog id="wipe-dlg" class="guide wipe" aria-labelledby="wipe-title">
+  <button type="button" class="close guide-close" data-close aria-label="Cerrar">✕</button>
+  <h2 id="wipe-title">¿Borrar todos los datos de la aplicación?</h2>
+  <p>Se eliminará de este navegador todo lo que Interpreter Pro guardó:</p>
+  <ul class="wipe-list">
+    <li>Los modelos de reconocimiento descargados<span id="wipe-models-size"></span>. Se descargarán de nuevo la próxima vez que pulse Empezar.</li>
+    <li><strong>El historial de subtítulos y todas las grabaciones con su audio<span id="wipe-rec-count"></span>.</strong> Si desea conservarlos, descárguelos antes desde Historial.</li>
+    <li>Los ajustes, que volverán a sus valores iniciales.</li>
+  </ul>
+  <p class="wipe-warn">Esta acción no se puede deshacer.</p>
+  <p class="hint">La caché general del navegador no es accesible para las páginas web; para vaciarla, utilice la opción «Borrar datos de navegación» del navegador.</p>
+  <p id="wipe-running" class="guide-error" role="alert" hidden>Detenga los subtítulos antes de borrar los datos.</p>
+  <p id="wipe-progress" class="wipe-progress" role="status"></p>
+  <div class="guide-actions">
+    <button id="wipe-confirm" type="button" class="primary wipe-btn">Borrar todo</button>
+    <button id="wipe-cancel" type="button" class="ghost" data-close>Cancelar</button>
+  </div>
 </dialog>
 
 <template id="float-template">

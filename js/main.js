@@ -3,12 +3,13 @@ import { Transcript } from './transcript.js';
 import { CaptionsView } from './captions-view.js';
 import { Recording, purgeOlderThan } from './sessions.js';
 import { initRecordingsUI } from './recordings-ui.js';
+import { DualStream } from './kroko.js';
 
 const $ = (id) => document.getElementById(id);
 
 // ---------- Ajustes ----------
 const DEFAULTS = {
-  source: 'mic', micDeviceId: '', denoise: true, sysDeviceId: '', lang: 'auto', engine: 'parakeet', settingsVersion: 0, mModel: 'base', model: 'base', device: 'auto', live: true,
+  source: 'mic', micDeviceId: '', denoise: true, sysDeviceId: '', lang: 'auto', engine: 'kroko', settingsVersion: 0, mModel: 'base', model: 'base', device: 'auto', live: true,
   floatCompact: true,
   fontSize: 28, lineHeight: 1.35, fontFamily: 'system-ui, "Segoe UI", Roboto, Arial, sans-serif', bold: false,
   theme: 'dark', textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, showLangTags: true, showTimes: false,
@@ -60,12 +61,12 @@ const saveSettings = () => {
   try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) { /* */ }
 };
 saveSettings();
-// Configuración calibrada (decisión del usuario), sin selector de modelos: Parakeet v3 en el ordenador
-// (inglés y español con un solo modelo) y Moonshine base en el teléfono, donde Parakeet (670 MB) no cabe.
+// Configuración calibrada (decisión del usuario), sin selector de modelos: Kroko en streaming en el ordenador
+// (texto mientras se habla; inglés y español a la vez) y Moonshine base en el teléfono.
 // Para pruebas, abrir la página con ?pruebas muestra de nuevo los selectores de motor y modelo.
 const TEST_MODE = new URLSearchParams(location.search).has('pruebas');
 document.body.dataset.test = String(TEST_MODE);
-if (!TEST_MODE) { settings.engine = MOBILE ? 'moonshine' : 'parakeet'; settings.mModel = 'base'; saveSettings(); }
+if (!TEST_MODE) { settings.engine = MOBILE ? 'moonshine' : 'kroko'; settings.mModel = 'base'; saveSettings(); }
 // Tarjeta gráfica útil para Whisper: WebGPU con un adaptador real (no emulado por la CPU) y respuesta en 3 s.
 // Equipos como el Zenbook UX32 (GeForce GT 620M, Windows 7, Chrome 109) no tienen WebGPU: nunca se intenta.
 const LOW_MEMORY = !!(navigator.deviceMemory && navigator.deviceMemory <= 4);
@@ -209,6 +210,23 @@ function renderMeters(levels, active) {
 const downloads = {}; // progreso de descarga de todos los motores
 const engineInfo = {};
 
+// Mensajes de progreso de la descarga y de estado, comunes a todos los motores. Devuelve true si lo atendió.
+function loadMessage(kind, m) {
+  if (m.type === 'progress') {
+    if (m.file) downloads[kind + m.file] = { loaded: m.loaded, total: m.total };
+    const all = Object.values(downloads);
+    const loaded = all.reduce((x, f) => x + f.loaded, 0);
+    const total = all.reduce((x, f) => x + f.total, 0);
+    setStatus(`Descargando los modelos: ${mb(loaded)} de ${mb(total)}. Esta descarga solo se realiza la primera vez.`, 'busy');
+    $('progress').hidden = false;
+    $('progress').value = total ? loaded / total : 0;
+    return true;
+  }
+  if (m.type === 'status') { setStatus(m.message, 'busy'); return true; }
+  if (m.type === 'warn') { showNote(m.message); return true; }
+  return false;
+}
+
 // Con más de estos segundos de audio esperando, las frases finales se transcriben en modo ligero.
 const LIGHT_BACKLOG = 2;
 class Engine {
@@ -234,19 +252,8 @@ class Engine {
     this.loading = new Promise((resolve, reject) => {
       this.worker.onmessage = (e) => {
         const m = e.data;
-        if (m.type === 'progress') {
-          if (m.file) downloads[this.kind + m.file] = { loaded: m.loaded, total: m.total };
-          const all = Object.values(downloads);
-          const loaded = all.reduce((x, f) => x + f.loaded, 0);
-          const total = all.reduce((x, f) => x + f.total, 0);
-          setStatus(`Descargando los modelos: ${mb(loaded)} de ${mb(total)}. Esta descarga solo se realiza la primera vez.`, 'busy');
-          $('progress').hidden = false;
-          $('progress').value = total ? loaded / total : 0;
-        } else if (m.type === 'status') {
-          setStatus(m.message, 'busy');
-        } else if (m.type === 'warn') {
-          showNote(m.message);
-        } else if (m.type === 'ready') {
+        if (loadMessage(this.kind, m)) return;
+        if (m.type === 'ready') {
           this.ready = true; this.loadedKey = key; this.loading = null; this.device = m.device;
           engineInfo[this.kind] = `${labelOf(m.model)} en ${m.device === 'webgpu' ? 'GPU' : 'CPU'}${m.threads > 1 ? ` (${m.threads} hilos)` : ''}`;
           resolve();
@@ -305,26 +312,109 @@ class Engine {
   }
 }
 
-const engines = { moonshine: new Engine('moonshine'), whisper: new Engine('whisper'), parakeet: new Engine('parakeet') };
+// Kroko: dos modelos en streaming (inglés y español), cada uno en su Web Worker, que reciben el audio sin cortes.
+// El texto aparece mientras se habla (bloques de 1,28 s). Al cerrarse cada frase (detector de voz), su texto se da
+// por definitivo cuando los dos modelos ya procesaron el audio hasta un poco después del final, y se elige el
+// idioma con lo que escribió cada modelo (ver js/kroko.js). Es el motor de los ordenadores sin tarjeta gráfica.
+class StreamEngine {
+  constructor() { this.kind = 'kroko'; this.workers = {}; this.ready = false; this.loading = null; this.loadedKey = ''; this.dual = null; this.synced = {}; }
+  key() { return 'kroko'; }
+  stale() { return false; }
+  stop() {
+    for (const w of Object.values(this.workers)) w.terminate();
+    this.workers = {}; this.ready = false; this.loading = null; this.loadedKey = ''; this.dual = null;
+  }
+  load() {
+    if (this.ready) return Promise.resolve();
+    if (this.loading) return this.loading;
+    this.loading = Promise.all(['en', 'es'].map((lang) => new Promise((resolve, reject) => {
+      const w = new Worker(new URL('./kroko-worker.js', import.meta.url), { type: 'module' });
+      this.workers[lang] = w;
+      w.onmessage = (e) => {
+        const m = e.data;
+        if (loadMessage(this.kind, m)) return;
+        if (m.type === 'ready') { resolve(); return; }
+        if (m.type === 'error' && !this.ready) { reject(new Error(m.message)); return; }
+        if (m.type === 'error') { console.error(m.message); showNote('Error de transcripción: ' + m.message); return; }
+        if (m.type === 'tokens') this.onTokens(m);
+      };
+      w.onerror = (e) => { if (!this.ready) reject(new Error(e.message || 'No se pudo iniciar el motor de reconocimiento.')); };
+      w.postMessage({ type: 'load', lang });
+    }))).then(() => {
+      this.ready = true; this.loadedKey = 'kroko'; this.loading = null; this.device = 'wasm';
+      engineInfo.kroko = 'Kroko (inglés y español en vivo) en CPU';
+    }, (err) => { this.stop(); throw err; });
+    return this.loading;
+  }
+  // Nueva secuencia: los modelos empiezan desde cero y el tiempo cuenta desde la siguiente muestra.
+  reset() {
+    this.dual = new DualStream(); this.base = segmenter.total + segmenter.pending.length; this.fed = 0;
+    this.synced = { en: false, es: false }; this.ends = new Map(); this.lag = { en: 0, es: 0 };
+    for (const w of Object.values(this.workers)) w.postMessage({ type: 'reset' });
+  }
+  feed(samples) {
+    if (!this.ready || !this.dual) return;
+    this.fed += samples.length;
+    for (const w of Object.values(this.workers)) w.postMessage({ type: 'audio', samples });
+  }
+  // Frase cerrada por el detector de voz.
+  endPhrase(seg) {
+    if (!this.dual) return;
+    const end = Math.max(0, (seg.end - this.base) / 16000);
+    this.ends.set(seg.id, { at: performance.now(), seconds: seg.length / 16000 });
+    this.dual.endPhrase(seg.id, end);
+    this.deliver();
+  }
+  onTokens(m) {
+    if (!this.dual) return;
+    // Se ignoran las piezas de la secuencia anterior hasta que el modelo confirma el reinicio.
+    if (m.reset) { this.synced[m.lang] = true; return; }
+    if (!this.synced[m.lang]) return;
+    this.dual.add(m.lang, m.toks, m.until);
+    // Retraso del modelo respecto al audio recibido (crece si la CPU no da abasto).
+    this.lag[m.lang] = Math.max(0, this.fed / 16000 - m.until);
+    if (m.ms) this.rtf = this.rtf == null ? m.ms / 1280 : 0.8 * this.rtf + 0.2 * (m.ms / 1280);
+    this.deliver();
+    if (settings.live && segmenter.seg) {
+      const live = this.dual.live();
+      const text = clean(live.text);
+      if (settings.lang !== 'auto' && live.lang !== settings.lang) return;
+      liveSeg = segmenter.seg.id;
+      transcript.setLive(text, live.lang);
+    }
+  }
+  deliver() {
+    for (const p of this.dual.ready()) {
+      const info = this.ends.get(p.id) || { at: performance.now(), seconds: 0 };
+      this.ends.delete(p.id);
+      const text = settings.lang !== 'auto' && p.lang !== settings.lang ? '' : p.text;
+      onResult({ type: 'result', kind: 'final', segment: p.id, text, lang: p.lang, ms: performance.now() - info.at, seconds: info.seconds, stream: true }, 'kroko');
+    }
+  }
+  // Al detener: un poco de silencio para que los modelos terminen la última frase.
+  flush() { if (this.ready && this.dual) for (let i = 0; i < 16; i++) this.feed(new Float32Array(1600)); }
+}
+
+const engines = { moonshine: new Engine('moonshine'), whisper: new Engine('whisper'), parakeet: new Engine('parakeet'), kroko: new StreamEngine() };
 const asr = {
   // Qué motor escribe el texto provisional y cuál la frase final, según el modo elegido.
   // «Rápido y preciso» en el ordenador: Parakeet escribe el texto provisional y Whisper large-v3-turbo (GPU) la frase final.
-  live() { return engines[settings.engine === 'parakeet' || (settings.engine === 'hybrid' && !MOBILE) ? 'parakeet' : settings.engine === 'whisper' ? 'whisper' : 'moonshine']; },
-  final() { return engines[settings.engine === 'parakeet' ? 'parakeet' : settings.engine === 'moonshine' ? 'moonshine' : 'whisper']; },
+  live() { return engines[settings.engine === 'kroko' ? 'kroko' : settings.engine === 'parakeet' || (settings.engine === 'hybrid' && !MOBILE) ? 'parakeet' : settings.engine === 'whisper' ? 'whisper' : 'moonshine']; },
+  final() { return engines[settings.engine === 'kroko' ? 'kroko' : settings.engine === 'parakeet' ? 'parakeet' : settings.engine === 'moonshine' ? 'moonshine' : 'whisper']; },
   markStale() { if (this.live().stale() || this.final().stale()) setStatus('El nuevo modelo se cargará al iniciar.'); },
   async load() {
     try { await this.loadNeeded(); } catch (e) {
       if (settings.engine === 'hybrid' && !TEST_MODE) {
-        // Sin Whisper en la tarjeta gráfica, Parakeet solo.
+        // Sin Whisper en la tarjeta gráfica, el motor de la CPU (Kroko).
         console.warn('Whisper en GPU no disponible:', e);
-        settings.engine = 'parakeet';
-        showNote('No se pudo usar la tarjeta gráfica; se utiliza Parakeet en la CPU. Detalle: ' + (e.message || e));
+        settings.engine = 'kroko';
+        showNote('No se pudo usar la tarjeta gráfica; se utiliza el reconocimiento en la CPU. Detalle: ' + (e.message || e));
         return this.load();
       }
-      if (settings.engine !== 'parakeet') throw e;
-      // Si Parakeet no puede cargarse (memoria insuficiente, navegador sin soporte), se usa Moonshine,
-      // más ligero, en esta sesión. La próxima vez se vuelve a intentar con Parakeet.
-      console.warn('Parakeet no disponible:', e);
+      if (settings.engine !== 'parakeet' && settings.engine !== 'kroko') throw e;
+      // Si el modelo no puede cargarse (memoria insuficiente, navegador sin soporte), se usa Moonshine,
+      // más ligero, en esta sesión. La próxima vez se vuelve a intentar.
+      console.warn(settings.engine, 'no disponible:', e);
       settings.engine = 'moonshine';
       showNote('No se pudo cargar el modelo de máxima precisión en este equipo; se utiliza el modelo ligero. Detalle: ' + (e.message || e));
       await this.loadNeeded();
@@ -332,12 +422,12 @@ const asr = {
   },
   async loadNeeded() {
     const need = new Set([this.live(), this.final()]);
-    for (const e of Object.values(engines)) if (!need.has(e) && e.worker) { e.stop(); delete engineInfo[e.kind]; }
+    for (const e of Object.values(engines)) if (!need.has(e) && (e.worker || (e.workers && Object.keys(e.workers).length))) { e.stop(); delete engineInfo[e.kind]; }
     await Promise.all([...need].map((e) => e.load()));
-    // Whisper large-v3-turbo sin GPU sería mucho más lento que el habla: se usa Parakeet solo.
+    // Whisper large-v3-turbo sin GPU sería mucho más lento que el habla: se usa el motor de la CPU (Kroko).
     if (settings.engine === 'hybrid' && !TEST_MODE && engines.whisper.device !== 'webgpu') {
       engines.whisper.stop(); delete engineInfo.whisper;
-      settings.engine = 'parakeet';
+      settings.engine = 'kroko';
       return this.loadNeeded();
     }
     $('progress').hidden = true;
@@ -346,6 +436,7 @@ const asr = {
       : `Modelo ${engineInfo[this.live().kind]}`;
   },
   submitFinal(seg, audio) {
+    if (settings.engine === 'kroko') { engines.kroko.endPhrase(seg); return; }
     // «Rápido y preciso» en el ordenador: Parakeet (CPU) y Whisper (GPU) transcriben la frase a la vez y se
     // comparan (ver chooseFinal). Whisper recibe como pista el idioma que Parakeet ya mostró en vivo.
     if (settings.engine === 'hybrid' && !MOBILE && engines.parakeet.ready) {
@@ -358,7 +449,7 @@ const asr = {
     }
     this.final().submitFinal(seg, audio);
   },
-  submitLive(seg, audio) { return this.live().submitLive(seg, audio); },
+  submitLive(seg, audio) { return settings.engine === 'kroko' ? false : this.live().submitLive(seg, audio); },
 };
 
 const HALLUCINATIONS = [
@@ -491,7 +582,10 @@ function onResult(m, kind) {
     for (const l of made) { l.start = begin; if (r) r.track(l); }
     if (r && r !== recording && made.length) r.save();
     const rtf = m.seconds ? m.ms / 1000 / m.seconds : 0;
-    $('speed').textContent = `Última frase: ${m.seconds.toFixed(1)} s de audio procesados en ${(m.ms / 1000).toFixed(1)} s${rtf > 1 ? ' (más lento que el habla: el texto llegará con algo de retraso)' : ''}`;
+    if (m.stream) {
+      const lag = Math.max(engines.kroko.lag.en, engines.kroko.lag.es);
+      $('speed').textContent = `Frase final ${(m.ms / 1000).toFixed(1)} s después de terminar${lag > 4 ? ' (el equipo va más lento que el habla: el texto llegará con retraso)' : ''}`;
+    } else $('speed').textContent = `Última frase: ${m.seconds.toFixed(1)} s de audio procesados en ${(m.ms / 1000).toFixed(1)} s${rtf > 1 ? ' (más lento que el habla: el texto llegará con algo de retraso)' : ''}`;
   } else if (m.kind === 'live' && segmenter.seg && segmenter.seg.id === m.segment) {
     liveSeg = m.segment;
     if (settings.engine === 'hybrid' && wordsOf(text).length >= 3) liveLangs.set(m.segment, m.lang);
@@ -507,6 +601,9 @@ let lastLiveLen = 0;
 
 function onSamples(samples) {
   renderMeters(capture.levels(), running);
+  // Kroko escucha sin cortes: recibe todo el audio, no solo las frases.
+  const streaming = settings.engine === 'kroko';
+  if (streaming && running) engines.kroko.feed(samples);
   for (const ev of segmenter.push(samples)) {
     if (ev.type === 'start') lastLiveLen = 0;
     // Menos de ~0,3 s de voz suele ser un golpe o un ruido: no se transcribe.
@@ -516,7 +613,7 @@ function onSamples(samples) {
       asr.submitFinal(ev.seg, Segmenter.audioOf(ev.seg));
     }
     else if (ev.type === 'end' && liveSeg === ev.seg.id) transcript.setLive('', '');
-    if (ev.type === 'grow' && settings.live) {
+    if (ev.type === 'grow' && settings.live && !streaming) {
       // Recalcula la línea en vivo en cuanto el motor queda libre: Moonshine cada ~0,25 s de audio nuevo,
       // Whisper cada ~0,6 s porque siempre procesa 30 s de audio aunque la frase sea corta.
       // Parakeet vuelve a procesar toda la frase en cada paso: el texto provisional se calcula cada ~1 s y solo
@@ -547,9 +644,11 @@ async function start() {
       if (alive) { showNote(`Se interrumpió ${name}. La captura continúa con la otra fuente.`); setStatus(listeningText(), 'on'); }
       else { stop(); setStatus(`Se interrumpió ${name} y no queda ninguna fuente activa. Pulse Empezar para reanudar.`, 'error'); }
     };
+    capture.stop(); // por si quedó abierta una captura anterior
     await capture.start(settings.source, micEffectiveId(), settings.source === 'mic' ? '' : resolveSysDevice(), { denoise: settings.denoise && !MOBILE });
     listDevices();
     if (settings.historyMode === 'manual') startRecording();
+    if (settings.engine === 'kroko') engines.kroko.reset();
     running = true;
     document.body.dataset.running = 'true';
     syncToggle();
@@ -566,10 +665,14 @@ async function start() {
 function stop() {
   const seg = segmenter.flush();
   if (seg && seg.voiced > 6) asr.submitFinal(seg, Segmenter.audioOf(seg));
+  if (settings.engine === 'kroko') engines.kroko.flush();
   // La grabación se cierra antes de liberar el micrófono para no perder los últimos segundos de audio.
   const rec = recording;
   recording = null;
-  if (rec) rec.stop().then(() => recUI.refresh());
+  // Se libera la captura (micrófono y sistema). Antes no se liberaba y, al pulsar Empezar de nuevo, el audio
+  // llegaba duplicado (dos capturas a la vez) y el texto salía sin sentido.
+  if (rec) rec.stop().then(() => { recUI.refresh(); if (!running) capture.stop(); });
+  else capture.stop();
   running = false;
   document.body.dataset.running = 'false';
   syncToggle();
@@ -900,12 +1003,12 @@ showCount();
 applyFloatLook();
 
 if (!('documentPictureInPicture' in window) && !MOBILE) $('float-hint').hidden = false;
-// El motor predeterminado ya se aplicó al cargar los ajustes (Parakeet en el ordenador, Moonshine en el teléfono).
+// El motor predeterminado ya se aplicó al cargar los ajustes (Kroko en el ordenador, Moonshine en el teléfono).
 // Perfil por equipo: en un ordenador con tarjeta gráfica real (WebGPU) y más de 4 GB, la frase final se
 // transcribe con Whisper large-v3-turbo (el modelo de Vibe), y Parakeet escribe el texto provisional.
-// En los demás equipos (como el Zenbook), Parakeet en la CPU.
+// En los demás equipos (como el Zenbook o un i7-3517U), Kroko en streaming en la CPU.
 const engineDefaultReady = (TEST_MODE || MOBILE) ? Promise.resolve() : capableGpu().then((ok) => {
-  if (ok && settings.engine === 'parakeet') { settings.engine = 'hybrid'; settings.model = 'turbo'; settings.device = 'auto'; showEngine(); }
+  if (ok && settings.engine === 'kroko') { settings.engine = 'hybrid'; settings.model = 'turbo'; settings.device = 'auto'; showEngine(); }
 });
 
 // Con GPU disponible, el modelo turbo es el más preciso y va rápido.

@@ -50,7 +50,7 @@
       <a href="https://github.com/PoldKent/Interpreter-Pro#readme" target="_blank" rel="noopener">Guía de uso</a>
       <a href="https://github.com/PoldKent/Interpreter-Pro" target="_blank" rel="noopener">GitHub</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version">v1.0.0-rc.8</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version">v1.0.0-rc.9</a>
     </nav>
   </footer>
 </main>
@@ -211,11 +211,13 @@
       <section class="card test-only">
         <h3>Modo de transcripción (pruebas)</h3>
         <div class="choice" data-choice="engine">
+          <button type="button" data-value="kroko">En vivo</button>
           <button type="button" data-value="parakeet">Máxima precisión</button>
           <button type="button" data-value="hybrid">Rápido y preciso</button>
           <button type="button" data-value="moonshine">Máxima velocidad</button>
         </div>
-        <p class="hint" data-when-engine="parakeet">Predeterminado en el ordenador. Parakeet v3 reconoce inglés y español con un solo modelo. La primera vez descarga unos 670 MB.</p>
+        <p class="hint" data-when-engine="kroko">Predeterminado en el ordenador sin tarjeta gráfica. Dos modelos Kroko (inglés y español) escuchan a la vez y el texto aparece mientras se habla. La primera vez descarga unos 225 MB.</p>
+        <p class="hint" data-when-engine="parakeet">Parakeet v3 reconoce inglés y español con un solo modelo, frase por frase. La primera vez descarga unos 670 MB.</p>
         <p class="hint" data-when-engine="hybrid">El texto aparece al instante y se corrige al finalizar cada frase con Whisper. Recomendado solo para equipos con tarjeta gráfica: sin ella, «Máxima velocidad» resultó más precisa y mucho más rápida en las pruebas.</p>
         <p class="hint" data-when-engine="moonshine whisper">Predeterminado en el teléfono. Funciona en tiempo real en cualquier equipo, pero comete más errores.</p>
       </section>
@@ -237,6 +239,12 @@
           </select>
         </label>
         <p id="turbo-hint" class="hint" hidden>Se detectó una tarjeta gráfica. Se recomienda «Máxima precisión».</p>
+      </section>
+
+      <section class="card">
+        <h3>Créditos de los modelos</h3>
+        <p class="hint">Ordenador sin tarjeta gráfica: modelos <a href="https://huggingface.co/Banafo/Kroko-ASR" target="_blank" rel="noopener">Kroko ASR</a> de Banafo (inglés y español), licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0</a>, en la exportación ONNX de <a href="https://github.com/k2-fsa/sherpa-onnx" target="_blank" rel="noopener">sherpa-onnx</a>; la aplicación no los modifica.</p>
+        <p class="hint">Ordenador con tarjeta gráfica: <a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3" target="_blank" rel="noopener">Parakeet TDT 0.6B v3</a> de NVIDIA (CC BY 4.0) y <a href="https://huggingface.co/openai/whisper-large-v3-turbo" target="_blank" rel="noopener">Whisper large-v3-turbo</a> de OpenAI (MIT). Teléfono: <a href="https://github.com/moonshine-ai/moonshine" target="_blank" rel="noopener">Moonshine</a>. Todos se ejecutan con <a href="https://onnxruntime.ai/" target="_blank" rel="noopener">ONNX Runtime</a>.</p>
       </section>
       </div>
     </details>

@@ -1,0 +1,7 @@
+const sherpa = require('/tmp/wasm/node_modules/sherpa-onnx');
+const mk = (dir) => sherpa.createOnlineRecognizer({ featConfig: { sampleRate: 16000, featureDim: 80 }, modelConfig: { transducer: { encoder: `${dir}/encoder.onnx`, decoder: `${dir}/decoder.onnx`, joiner: `${dir}/joiner.onnx` }, paraformer: { encoder: '', decoder: '' }, zipformer2Ctc: { model: '' }, nemoCtc: { model: '' }, toneCtc: { model: '' }, tokens: `${dir}/tokens.txt`, numThreads: 1, provider: 'cpu', debug: 0, modelType: '', modelingUnit: 'cjkchar', bpeVocab: '' }, decodingMethod: 'greedy_search', maxActivePaths: 4, enableEndpoint: 1, rule1MinTrailingSilence: 2.4, rule2MinTrailingSilence: 0.8, rule3MinUtteranceLength: 20, hotwordsFile: '', hotwordsScore: 1.5, ctcFstDecoderConfig: { graph: '', maxActive: 3000 }, ruleFsts: '', ruleFars: '' });
+const base = process.memoryUsage().rss;
+const a = mk('/tmp/models/sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06'); const b = mk('/tmp/models/sherpa-onnx-streaming-zipformer-es-kroko-2025-08-06');
+const sa = a.createStream(), sb = b.createStream(); const x = new Float32Array(16000 * 20).map(() => (Math.random() - 0.5) * 0.05);
+for (let i = 0; i < x.length; i += 1600) { sa.acceptWaveform(16000, x.subarray(i, i + 1600)); sb.acceptWaveform(16000, x.subarray(i, i + 1600)); while (a.isReady(sa)) a.decode(sa); while (b.isReady(sb)) b.decode(sb); }
+console.log(JSON.stringify({ baseMB: Math.round(base / 1e6), rssMB: Math.round(process.memoryUsage().rss / 1e6) }));

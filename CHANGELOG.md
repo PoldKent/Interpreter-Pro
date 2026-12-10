@@ -2,6 +2,19 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.0.0-rc.9] - 2026-12-10
+
+### Texto en vivo en ordenadores sin tarjeta gráfica
+- Nuevo motor para los ordenadores sin tarjeta gráfica (por ejemplo, el Zenbook o un Core i7-3517U): dos modelos Kroko en streaming, uno de inglés y otro de español, escuchan a la vez y sin cortes. Las palabras aparecen mientras se habla, aproximadamente un segundo después de decirlas; antes, en estos equipos, cada frase aparecía unos 4 s después de terminarla.
+- Cada frase se muestra en el idioma en que se dijo: se elige al cerrarla, con lo que escribió cada modelo.
+- Precisión con las cuatro llamadas reales: 20,0 % de error frente a 22,0 % de Parakeet (llamada de 70 s 10,1 %, español 17,7 %, inglés 15,0 %, inglés con acento 30,7 %). Frases que mezclan inglés y español en el audio de prueba: 0,8 %.
+- Descarga única de unos 225 MB (antes, 670 MB) y alrededor de 0,5 GB de memoria (antes, unos 2,2 GB). Se necesita aproximadamente una décima parte del cálculo de Parakeet.
+- El perfil con tarjeta gráfica no cambia (Parakeet y Whisper large-v3-turbo); si la tarjeta no está disponible, se usa Kroko.
+- Créditos de los modelos en Ajustes → Opciones avanzadas y en el README (Kroko ASR de Banafo, licencia CC BY-SA 4.0).
+
+### Corregido
+- Al pulsar Detener y después Empezar, el audio llegaba duplicado (quedaban dos capturas abiertas) y el texto salía sin sentido. Ahora Detener libera el micrófono y el audio del sistema.
+
 ## [1.0.0-rc.8] - 2026-12-10
 
 ### Precisión

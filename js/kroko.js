@@ -1,0 +1,268 @@
+// Reconocimiento en streaming con los modelos Kroko (Banafo, licencia CC-BY-SA 4.0): un modelo de inglés y otro
+// de español (Zipformer transducer en streaming, exportación de sherpa-onnx) escuchan a la vez y sin cortes.
+// Cada modelo procesa el audio en bloques de 1,28 s, así que el texto aparece mientras se habla.
+// Al cerrarse cada frase se elige el idioma con las palabras que cada modelo escribió en ese tramo.
+// Este archivo no depende del navegador: el mismo código se usa en el banco de pruebas (bench/) con Node.js.
+
+const SR = 16000;
+const FRAME_LEN = 400, FRAME_SHIFT = 160, N_FFT = 512, N_MELS = 80;
+const PREEMPH = 0.97, LOW_FREQ = 20, HIGH_FREQ = SR / 2 - 400;
+const FLT_EPS = 1.1920928955078125e-7;
+const OUT_SHIFT = 0.04; // segundos por salida del codificador (10 ms x submuestreo 4)
+
+// ---------- Características: banco de filtros mel de Kaldi (kaldi-native-fbank, igual que sherpa-onnx) ----------
+const melScale = (f) => 1127 * Math.log(1 + f / 700);
+const MEL = (() => {
+  const bins = N_FFT / 2, width = SR / N_FFT;
+  const lo = melScale(LOW_FREQ), hi = melScale(HIGH_FREQ), delta = (hi - lo) / (N_MELS + 1);
+  const rows = [];
+  for (let m = 0; m < N_MELS; m++) {
+    const left = lo + m * delta, center = lo + (m + 1) * delta, right = lo + (m + 2) * delta;
+    const w = []; let first = -1;
+    for (let k = 0; k < bins; k++) {
+      const mel = melScale(width * k);
+      if (mel > left && mel < right) {
+        if (first < 0) first = k;
+        w.push(mel <= center ? (mel - left) / (center - left) : (right - mel) / (right - center));
+      } else if (first >= 0) break;
+    }
+    rows.push({ first, w: Float64Array.from(w) });
+  }
+  return rows;
+})();
+const POVEY = Float64Array.from({ length: FRAME_LEN }, (_, i) => Math.pow(0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (FRAME_LEN - 1)), 0.85));
+const REV = (() => { const r = new Uint16Array(N_FFT); for (let i = 0, j = 0; i < N_FFT; i++) { r[i] = j; let b = N_FFT >> 1; while (j & b) { j ^= b; b >>= 1; } j |= b; } return r; })();
+const COS = Float64Array.from({ length: N_FFT / 2 }, (_, i) => Math.cos((2 * Math.PI * i) / N_FFT));
+const SIN = Float64Array.from({ length: N_FFT / 2 }, (_, i) => -Math.sin((2 * Math.PI * i) / N_FFT));
+const re = new Float64Array(N_FFT), im = new Float64Array(N_FFT), frame = new Float64Array(FRAME_LEN), pow = new Float64Array(N_FFT / 2 + 1);
+
+function fbankFrame(get, start, out) {
+  let mean = 0;
+  for (let i = 0; i < FRAME_LEN; i++) { frame[i] = get(start + i); mean += frame[i]; }
+  mean /= FRAME_LEN;
+  for (let i = 0; i < FRAME_LEN; i++) frame[i] -= mean;
+  for (let i = FRAME_LEN - 1; i > 0; i--) frame[i] -= PREEMPH * frame[i - 1];
+  frame[0] -= PREEMPH * frame[0];
+  for (let i = 0; i < N_FFT; i++) { re[REV[i]] = i < FRAME_LEN ? frame[i] * POVEY[i] : 0; im[i] = 0; }
+  for (let size = 2; size <= N_FFT; size <<= 1) {
+    const half = size >> 1, step = N_FFT / size;
+    for (let i = 0; i < N_FFT; i += size) {
+      for (let j = 0, k = 0; j < half; j++, k += step) {
+        const a = i + j, b = a + half;
+        const tr = re[b] * COS[k] - im[b] * SIN[k], ti = re[b] * SIN[k] + im[b] * COS[k];
+        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+      }
+    }
+  }
+  for (let k = 0; k <= N_FFT / 2; k++) pow[k] = re[k] * re[k] + im[k] * im[k];
+  for (let m = 0; m < N_MELS; m++) {
+    const { first, w } = MEL[m]; let e = 0;
+    for (let k = 0; k < w.length; k++) e += w[k] * pow[first + k];
+    out[m] = Math.log(Math.max(e, FLT_EPS));
+  }
+}
+
+// Calcula los cuadros de 25 ms cada 10 ms a medida que llega el audio (snip_edges = false: el primer cuadro
+// empieza 120 muestras antes del inicio y se completa reflejando el audio).
+class OnlineFbank {
+  constructor() { this.buf = new Float32Array(SR * 4); this.len = 0; this.off = 0; this.head = null; this.next = 0; }
+  accept(samples) {
+    if (this.len + samples.length > this.buf.length) {
+      const keep = this.buf.subarray(0, this.len);
+      const bigger = new Float32Array(Math.max(this.buf.length * 2, this.len + samples.length));
+      bigger.set(keep); this.buf = bigger;
+    }
+    this.buf.set(samples, this.len); this.len += samples.length;
+    if (!this.head && this.off + this.len >= FRAME_LEN) this.head = this.buf.slice(0, FRAME_LEN); // para el reflejo del cuadro 0
+  }
+  // Devuelve los cuadros nuevos (Float32Array de 80 valores cada uno).
+  frames() {
+    const out = [];
+    const total = this.off + this.len;
+    for (;;) {
+      const start = this.next * FRAME_SHIFT + FRAME_SHIFT / 2 - FRAME_LEN / 2;
+      if (start + FRAME_LEN > total) break;
+      const f = new Float32Array(N_MELS);
+      if (start < 0) fbankFrame((s) => this.head[s < 0 ? -s - 1 : s], start, f);
+      else { const base = start - this.off; fbankFrame((s) => this.buf[base + s - start], start, f); }
+      out.push(f); this.next++;
+    }
+    // Se descarta el audio que ya no necesita ningún cuadro.
+    const keepFrom = this.next * FRAME_SHIFT + FRAME_SHIFT / 2 - FRAME_LEN / 2;
+    const drop = Math.max(0, keepFrom - this.off);
+    if (drop > SR) { this.buf.copyWithin(0, drop, this.len); this.len -= drop; this.off += drop; }
+    return out;
+  }
+}
+
+// ---------- Modelo ----------
+// files: { encoder, decoder, joiner: Uint8Array, tokens: string }.
+export async function createKroko(ort, files, opts = {}) {
+  const so = { executionProviders: ['wasm'], graphOptimizationLevel: 'all', ...(opts.sessionOptions || {}) };
+  if (opts.cpu) so.executionProviders = ['cpu'];
+  const encoder = await ort.InferenceSession.create(files.encoder, so);
+  const decoder = await ort.InferenceSession.create(files.decoder, so);
+  const joiner = await ort.InferenceSession.create(files.joiner, so);
+  const syms = [];
+  for (const line of files.tokens.split('\n')) {
+    const k = line.lastIndexOf(' ');
+    if (k > 0) syms[Number(line.slice(k + 1))] = line.slice(0, k).replace(/▁/g, ' ');
+  }
+  const unk = syms.indexOf('<unk>');
+  // meta: metadatos del codificador (ONNX Runtime Web no los expone; ver KROKO_MODELS en kroko-worker.js).
+  const { meta } = opts;
+  return {
+    ort, encoder, decoder, joiner, syms, unk,
+    T: Number(meta.T), shift: Number(meta.decode_chunk_len), // bloque de 141 cuadros (1,28 s + margen), avance 128
+    inputs: encoder.inputNames, outputs: encoder.outputNames, stateShapes: stateShapes(meta),
+  };
+}
+
+// Estado inicial del codificador (todo ceros), con lote de 1.
+function initStates(model) {
+  const out = {};
+  for (const [name, shape, type] of model.stateShapes) {
+    const n = shape.reduce((a, b) => a * b, 1);
+    out[name] = type === 'int64' ? new model.ort.Tensor('int64', new BigInt64Array(n), shape) : new model.ort.Tensor('float32', new Float32Array(n), shape);
+  }
+  return out;
+}
+
+// Una secuencia de audio continua para un modelo. accept() recibe audio a 16 kHz; decode() procesa los bloques
+// completos y devuelve las piezas nuevas: { tok, t (segundos desde el inicio), lp (log-probabilidad) }.
+export class KrokoStream {
+  constructor(model) {
+    this.m = model; this.fb = new OnlineFbank(); this.feats = []; this.base = 0; // índice del primer cuadro guardado
+    this.processed = 0; this.states = initStates(model); this.ctx = [-1, 0]; this.decOut = null; this.offset = 0;
+  }
+  accept(samples) { this.fb.accept(samples); for (const f of this.fb.frames()) this.feats.push(f); }
+  // Segundos de audio cuyo texto ya es definitivo.
+  get until() { return this.processed * 0.01; }
+  ready() { return this.processed + this.m.T < this.base + this.feats.length; }
+  async runDecoder() {
+    const { ort } = this.m;
+    const y = new ort.Tensor('int64', BigInt64Array.from(this.ctx.map(BigInt)), [1, 2]);
+    const r = await this.m.decoder.run({ [this.m.decoder.inputNames[0]]: y });
+    this.decOut = r[this.m.decoder.outputNames[0]];
+  }
+  async decode() {
+    const { ort, T, shift } = this.m;
+    const toks = [];
+    while (this.ready()) {
+      const x = new Float32Array(T * N_MELS);
+      const from = this.processed - this.base;
+      for (let i = 0; i < T; i++) x.set(this.feats[from + i], i * N_MELS);
+      this.processed += shift;
+      const feeds = { [this.m.inputs[0]]: new ort.Tensor('float32', x, [1, T, N_MELS]), ...this.states };
+      const r = await this.m.encoder.run(feeds);
+      const enc = r[this.m.outputs[0]];
+      for (let i = 1; i < this.m.outputs.length; i++) this.states[this.m.inputs[i]] = r[this.m.outputs[i]];
+      // Se descartan los cuadros que ya no se usarán.
+      const drop = this.processed - this.base;
+      if (drop > 0) { this.feats.splice(0, drop); this.base = this.processed; }
+      if (!this.decOut) await this.runDecoder();
+      const frames = enc.dims[1], dim = enc.dims[2];
+      for (let t = 0; t < frames; t++) {
+        const e = new ort.Tensor('float32', enc.data.subarray(t * dim, (t + 1) * dim), [1, dim]);
+        const jr = await this.m.joiner.run({ [this.m.joiner.inputNames[0]]: e, [this.m.joiner.inputNames[1]]: this.decOut });
+        const logit = jr[this.m.joiner.outputNames[0]].data;
+        let y = 0, best = logit[0];
+        for (let k = 1; k < logit.length; k++) if (logit[k] > best) { best = logit[k]; y = k; }
+        if (y !== 0 && y !== this.m.unk) {
+          // Log-probabilidad con temperatura 2, como sherpa-onnx (ys_probs).
+          let mx = -Infinity; for (let k = 0; k < logit.length; k++) mx = Math.max(mx, logit[k] / 2);
+          let z = 0; for (let k = 0; k < logit.length; k++) z += Math.exp(logit[k] / 2 - mx);
+          toks.push({ tok: this.m.syms[y], t: +((this.offset + t) * OUT_SHIFT).toFixed(2), lp: logit[y] / 2 - mx - Math.log(z) });
+          this.ctx = [this.ctx[1], y];
+          await this.runDecoder();
+        }
+      }
+      this.offset += frames;
+    }
+    return toks;
+  }
+}
+
+// Formas de los estados (sin el lote) a partir de los metadatos del codificador, como GetEncoderInitStates de sherpa-onnx.
+export function stateShapes(meta) {
+  const list = (k) => String(meta[k]).split(',').map(Number);
+  const layers = list('num_encoder_layers'), dims = list('encoder_dims'), heads = list('num_heads');
+  const qd = list('query_head_dims'), vd = list('value_head_dims'), left = list('left_context_len'), kern = list('cnn_module_kernels');
+  const out = []; let idx = 0;
+  for (let i = 0; i < dims.length; i++) {
+    const key = qd[i] * heads[i], val = vd[i] * heads[i], nl = (3 * dims[i]) / 4;
+    for (let j = 0; j < layers[i]; j++) {
+      out.push([`cached_key_${idx}`, [left[i], 1, key], 'float32']);
+      out.push([`cached_nonlin_attn_${idx}`, [1, 1, left[i], nl], 'float32']);
+      out.push([`cached_val1_${idx}`, [left[i], 1, val], 'float32']);
+      out.push([`cached_val2_${idx}`, [left[i], 1, val], 'float32']);
+      out.push([`cached_conv1_${idx}`, [1, dims[i], Math.floor(kern[i] / 2)], 'float32']);
+      out.push([`cached_conv2_${idx}`, [1, dims[i], Math.floor(kern[i] / 2)], 'float32']);
+      idx++;
+    }
+  }
+  out.push(['embed_states', [1, 128, 3, (((N_MELS - 1) / 2 | 0) - 1) / 2 | 0], 'float32']);
+  out.push(['processed_lens', [1], 'int64']);
+  return out;
+}
+
+// ---------- Elección del idioma de cada frase ----------
+const fold = (t) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const EN_WORDS = new Set('the and you to i it that is a of for this on my your have what we me be can was with so do in not are but just okay ok yes yeah thank hello right he she they will would about there know if at all one get go no'.split(' '));
+const ES_WORDS = new Set(fold('el la de que y en los las un una por con para es no se le lo su al del me mi yo como pero si sí más esta este está eso usted ustedes entonces bueno gracias hola qué cómo porque también hay muy ya dónde puede tiene sale').split(' '));
+const wordsIn = (t) => fold(t).match(/[a-zñ']+/g) || [];
+// El punto o la coma que cierra una frase a veces llega cuando el modelo ya oye la siguiente: no debe abrirla.
+function dropLeadingPunct(toks) { let k = 0; while (k < toks.length && /^\s*[.,;:!?]+\s*$/.test(toks[k].tok)) k++; return k ? toks.slice(k) : toks; }
+export const textOf = (toks) => toks.map((x) => x.tok).join('').trim();
+const meanLp = (toks) => toks.reduce((s, x) => s + x.lp, 0) / toks.length;
+
+// Devuelve 'en' o 'es'. Medido con las cuatro llamadas reales: el idioma equivocado solo en 10 de 318 frases.
+export function chooseLang(en, es, prev) {
+  const te = textOf(en), ts = textOf(es);
+  // Con menos de 3 palabras no hay bastante información: se mantiene el idioma de la frase anterior.
+  if (prev && Math.max(te.split(/\s+/).filter(Boolean).length, ts.split(/\s+/).filter(Boolean).length) < 3) return prev;
+  if (!ts) return 'en';
+  if (!te) return 'es';
+  const we = wordsIn(te), ws = wordsIn(ts);
+  const fe = we.filter((w) => EN_WORDS.has(w)).length / Math.max(1, we.length);
+  const fs = ws.filter((w) => ES_WORDS.has(w)).length / Math.max(1, ws.length);
+  const score = (fe - fs) * 2 + (meanLp(en) - meanLp(es)) + (prev === 'en' ? 0.3 : prev === 'es' ? -0.3 : 0);
+  return score >= 0 ? 'en' : 'es';
+}
+
+// Junta las piezas de los dos modelos y las reparte en frases. Las frases las marca el detector de voz de la
+// aplicación (Segmenter); el texto de una frase se da por definitivo cuando los dos modelos ya procesaron el
+// audio hasta un poco después de su final.
+export class DualStream {
+  constructor() { this.toks = { en: [], es: [] }; this.until = { en: 0, es: 0 }; this.pending = []; this.prev = null; this.lastEnd = 0; }
+  add(lang, toks, until) { for (const x of toks) this.toks[lang].push(x); this.until[lang] = until; }
+  // Frase cerrada por el detector de voz: end = segundos desde el inicio de la secuencia.
+  endPhrase(id, end, info = {}) { const e = Math.max(end, this.lastEnd); this.pending.push({ id, end: e, info }); this.lastEnd = e; }
+  // Piezas de un idioma hasta el final de la frase, sin partir la última palabra.
+  take(lang, end) {
+    const a = this.toks[lang]; let n = 0;
+    while (n < a.length && a[n].t <= end) n++;
+    while (n < a.length && n > 0 && !/^\s/.test(a[n].tok)) n++;
+    return dropLeadingPunct(a.splice(0, n));
+  }
+  // Frases ya definitivas: [{ id, text, lang, info }].
+  ready(margin = 0.3) {
+    const out = [];
+    while (this.pending.length && Math.min(this.until.en, this.until.es) >= this.pending[0].end + margin) {
+      const p = this.pending.shift();
+      const en = this.take('en', p.end), es = this.take('es', p.end);
+      const lang = chooseLang(en, es, this.prev);
+      const text = textOf(lang === 'en' ? en : es);
+      if (text) this.prev = lang;
+      out.push({ id: p.id, text, lang, end: p.end, info: p.info });
+    }
+    return out;
+  }
+  // Texto provisional de la frase en curso (lo que aún no pertenece a ninguna frase cerrada).
+  live() {
+    const after = this.pending.length ? this.pending[this.pending.length - 1].end : -1;
+    const en = dropLeadingPunct(this.toks.en.filter((x) => x.t > after)), es = dropLeadingPunct(this.toks.es.filter((x) => x.t > after));
+    const lang = chooseLang(en, es, this.prev);
+    return { text: textOf(lang === 'en' ? en : es), lang };
+  }
+}

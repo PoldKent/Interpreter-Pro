@@ -286,6 +286,7 @@ export class Segmenter {
     this.nextId = 1;
     this.level = 0;
     this.n = 0;
+    this.total = 0; // muestras analizadas desde el principio (para situar cada frase en el tiempo)
   }
 
   set({ silenceMs = 700, minSeconds = 4, longPauseMs = 1400, maxSeconds = 15, sensitivity = 5 } = {}) {
@@ -308,7 +309,8 @@ export class Segmenter {
   }
 
   newSeg(chunks, rmsList) {
-    const seg = { id: this.nextId++, chunks, rms: rmsList, length: chunks.length * FRAME, silence: 0, voiced: 0, peak: 0 };
+    // start/end: posición en muestras desde que se creó el detector (end se fija al cerrar la frase).
+    const seg = { id: this.nextId++, chunks, rms: rmsList, length: chunks.length * FRAME, silence: 0, voiced: 0, peak: 0, start: this.total - chunks.length * FRAME, end: 0 };
     for (const r of rmsList) if (r > this.thr()) { seg.voiced++; seg.peak = Math.max(seg.peak, r); }
     return seg;
   }
@@ -326,6 +328,7 @@ export class Segmenter {
     let i = 0;
     for (; i + FRAME <= data.length; i += FRAME) {
       const f = data.subarray(i, i + FRAME);
+      this.total += FRAME;
       let sum = 0;
       for (let k = 0; k < f.length; k++) sum += f[k] * f[k];
       const rms = Math.sqrt(sum / f.length);
@@ -350,6 +353,7 @@ export class Segmenter {
         // Una pausa corta cierra la frase solo si ya dura lo mínimo; una pausa larga la cierra siempre.
         const enough = s.chunks.length - s.silence >= this.minFrames;
         if (s.silence >= this.longPauseFrames || (enough && s.silence >= this.silenceFrames)) {
+          s.end = this.total;
           events.push({ type: 'end', seg: s, reason: 'pause' });
           this.seg = null;
         } else if (s.chunks.length >= this.maxFrames) {
@@ -362,6 +366,7 @@ export class Segmenter {
           const restR = s.rms.splice(cut + 1);
           s.length = s.chunks.length * FRAME;
           s.silence = 0;
+          s.end = this.total - restC.length * FRAME;
           events.push({ type: 'end', seg: s, reason: 'max' });
           this.seg = this.newSeg(restC, restR);
           events.push({ type: 'start', seg: this.seg });
@@ -376,7 +381,7 @@ export class Segmenter {
   // Fuerza el cierre de la frase en curso (al detener).
   flush() {
     if (!this.seg) return null;
-    const s = this.seg; this.seg = null; return s;
+    const s = this.seg; this.seg = null; s.end = this.total; return s;
   }
 
   static audioOf(seg, trimSilence = true) {

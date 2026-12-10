@@ -230,6 +230,19 @@ function loadMessage(kind, m) {
   return false;
 }
 
+// Error al cargar un motor. Si la causa fue la descarga (conexión cortada tras varios intentos, ver download.js),
+// lleva download = { file, host, reason } para explicarlo con claridad.
+function loadError(m) {
+  const e = new Error(m.message);
+  if (m.download) e.download = { file: m.file || '', host: m.host || '', reason: m.reason || m.message };
+  // Otros fallos de red sin más datos («Failed to fetch» en Chrome y Edge, «NetworkError» en Firefox,
+  // «Load failed» en Safari) también son de descarga.
+  else if (/failed to fetch|network ?error|load failed/i.test(m.message || '')) e.download = { file: '', host: '', reason: 'la conexión se interrumpió' };
+  return e;
+}
+// «(archivo encoder_model_fp16.onnx de huggingface.co)», si se conoce.
+const fileNote = (d) => (d.file ? ` (archivo ${d.file}${d.host ? ` de ${d.host}` : ''})` : '');
+
 // Con más de estos segundos de audio esperando, las frases finales se transcriben en modo ligero.
 const LIGHT_BACKLOG = 2;
 class Engine {
@@ -263,7 +276,7 @@ class Engine {
         } else if (m.type === 'error' && !this.ready) {
           // Error al cargar (por ejemplo, sin memoria suficiente para el modelo).
           this.loading = null; this.worker.terminate(); this.worker = null;
-          reject(new Error(m.message));
+          reject(loadError(m));
         } else if (m.type === 'result' || m.type === 'error') {
           this.busy = false; this.busyFinal = 0;
           if (m.type === 'result' && m.seconds > 1) this.rtf = this.rtf == null ? m.ms / 1000 / m.seconds : 0.7 * this.rtf + 0.3 * (m.ms / 1000 / m.seconds);
@@ -337,7 +350,7 @@ class StreamEngine {
         const m = e.data;
         if (loadMessage(this.kind, m)) return;
         if (m.type === 'ready') { resolve(); return; }
-        if (m.type === 'error' && !this.ready) { reject(new Error(m.message)); return; }
+        if (m.type === 'error' && !this.ready) { reject(loadError(m)); return; }
         if (m.type === 'error') { console.error(m.message); showNote('Error de transcripción: ' + m.message); return; }
         if (m.type === 'tokens') this.onTokens(m);
       };
@@ -406,20 +419,34 @@ const asr = {
   final() { return engines[settings.engine === 'kroko' ? 'kroko' : settings.engine === 'parakeet' ? 'parakeet' : settings.engine === 'moonshine' ? 'moonshine' : 'whisper']; },
   markStale() { if (this.live().stale() || this.final().stale()) setStatus('El nuevo modelo se cargará al iniciar.'); },
   async load() {
+    // Los modelos de la tarjeta gráfica terminaron de descargarse en segundo plano: se vuelve a usar la GPU.
+    if (gpuRetry.state === 'ready' && settings.engine === 'kroko') { settings.engine = 'hybrid'; gpuRetry.state = 'idle'; }
     try { await this.loadNeeded(); } catch (e) {
       if (settings.engine === 'hybrid' && !TEST_MODE) {
         // Sin Whisper en la tarjeta gráfica, el motor de la CPU (Kroko).
-        console.warn('Whisper en GPU no disponible:', e);
+        console.warn('Perfil con tarjeta gráfica no disponible:', e);
         settings.engine = 'kroko';
-        showNote('No se pudo usar la tarjeta gráfica; se utiliza el reconocimiento en la CPU. Detalle: ' + (e.message || e));
+        if (e.download) {
+          // La tarjeta gráfica ni siquiera llegó a usarse: falló la descarga de un archivo del modelo.
+          const d = e.download;
+          showNote(`No se pudo completar la descarga del modelo de alta precisión para la tarjeta gráfica: ${d.reason}`
+            + `${fileNote(d)}. El problema está en la descarga, no en la tarjeta gráfica.`
+            + ' Mientras tanto se utiliza el reconocimiento en la CPU. La descarga continúa en segundo plano;'
+            + ' cuando termine, la tarjeta gráfica se utilizará al pulsar Empezar de nuevo.');
+          retryGpuDownload();
+        } else {
+          showNote('No se pudo iniciar el modelo de alta precisión con la tarjeta gráfica; se utiliza el reconocimiento en la CPU. Detalle: ' + (e.message || e));
+        }
         return this.load();
       }
       if (settings.engine !== 'parakeet' && settings.engine !== 'kroko') throw e;
-      // Si el modelo no puede cargarse (memoria insuficiente, navegador sin soporte), se usa Moonshine,
-      // más ligero, en esta sesión. La próxima vez se vuelve a intentar.
+      // Si el modelo no puede cargarse (memoria insuficiente, navegador sin soporte, descarga fallida), se usa
+      // Moonshine, más ligero, en esta sesión. La próxima vez se vuelve a intentar.
       console.warn(settings.engine, 'no disponible:', e);
       settings.engine = 'moonshine';
-      showNote('No se pudo cargar el modelo de máxima precisión en este equipo; se utiliza el modelo ligero. Detalle: ' + (e.message || e));
+      showNote(e.download
+        ? `No se pudo completar la descarga del modelo de reconocimiento: ${e.download.reason}${fileNote(e.download)}. Se utiliza el modelo ligero en esta sesión.`
+        : 'No se pudo cargar el modelo de máxima precisión en este equipo; se utiliza el modelo ligero. Detalle: ' + (e.message || e));
       await this.loadNeeded();
     }
   },
@@ -454,6 +481,49 @@ const asr = {
   },
   submitLive(seg, audio) { return settings.engine === 'kroko' ? false : this.live().submitLive(seg, audio); },
 };
+
+// Descarga en segundo plano de los modelos del perfil con tarjeta gráfica, después de un corte de la conexión.
+// Mientras tanto se transcribe con la CPU (Kroko). Cada archivo terminado queda en la caché, así que cada intento
+// continúa donde quedó el anterior. Al terminar, la siguiente vez que se pulse Empezar se usa la tarjeta gráfica.
+const GPU_RETRY_WAITS = [20e3, 60e3, 180e3, 300e3, 600e3];
+const gpuRetry = { state: 'idle' }; // idle · downloading · ready · failed
+function downloadOnly(file, msg) {
+  return new Promise((resolve, reject) => {
+    const w = new Worker(new URL(file, import.meta.url), { type: 'module' });
+    w.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === 'downloaded') { w.terminate(); resolve(); }
+      else if (m.type === 'error') { w.terminate(); reject(loadError(m)); }
+    };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message || 'No se pudo iniciar la descarga.')); };
+    w.postMessage({ type: 'download', ...msg });
+  });
+}
+function retryGpuDownload() {
+  if (gpuRetry.state !== 'idle') return;
+  gpuRetry.state = 'downloading';
+  (async () => {
+    for (const wait of GPU_RETRY_WAITS) {
+      await new Promise((r) => setTimeout(r, wait));
+      try {
+        // Se espera a que terminen las dos descargas, aunque una falle, para no repetir la otra a la vez.
+        const done = await Promise.allSettled([
+          downloadOnly('./parakeet-worker.js', {}),
+          downloadOnly('./asr-worker.js', { modelKey: 'turbo', devicePref: settings.device }),
+        ]);
+        const failed = done.find((r) => r.status === 'rejected');
+        if (failed) throw failed.reason;
+        gpuRetry.state = 'ready';
+        showNote(running
+          ? 'Ya se descargó el modelo de alta precisión para la tarjeta gráfica. Se utilizará la próxima vez que pulse Empezar.'
+          : 'Ya se descargó el modelo de alta precisión para la tarjeta gráfica. Se utilizará al pulsar Empezar.');
+        return;
+      } catch (e) { console.warn('Descarga en segundo plano sin completar:', e); }
+    }
+    gpuRetry.state = 'failed';
+    showNote('No fue posible descargar el modelo para la tarjeta gráfica. En esta sesión se sigue utilizando la CPU; se volverá a intentar la próxima vez que abra la aplicación.');
+  })();
+}
 
 const HALLUCINATIONS = [
   'gracias por ver el video', 'gracias por ver', 'subtitulos realizados por la comunidad de amaraorg',

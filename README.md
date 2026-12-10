@@ -137,6 +137,7 @@ En el audio sintético los dos motores son casi perfectos; en la llamada real, q
 | Se oye su propia voz dos veces en el texto | El micrófono y el audio del sistema son el mismo dispositivo. Elija entradas distintas. |
 | El texto llega con retraso | Debajo del botón principal se indica cuánto tarda cada frase. Cierre otras pestañas y aplicaciones pesadas. |
 | La ventana flotante no queda encima | Requiere Chrome o Edge 116 o posterior. En versiones anteriores se abre una ventana convencional. |
+| «No se pudo completar la descarga del modelo…» | La conexión con huggingface.co se interrumpió varias veces seguidas. Cada descarga se reintenta y continúa donde se cortó; si aun así no termina, la aplicación sigue con el reconocimiento en la CPU y descarga el modelo en segundo plano. Cuando termina, se usa la tarjeta gráfica al pulsar Empezar de nuevo. Si el aviso se repite, compruebe que la red, un proxy o el antivirus no bloquean huggingface.co ni hf.co. |
 
 ## ♥ Apoyar Interpreter Pro
 
@@ -192,6 +193,7 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 | `js/kroko-models.js` | Direcciones, tamaños y metadatos de los dos modelos Kroko |
 | `js/parakeet.js` | Parakeet v3: espectrograma mel, decodificación TDT, idioma del texto y división de frases |
 | `js/parakeet-worker.js` | Descarga, caché y ejecución de Parakeet en un Web Worker |
+| `js/download.js` | Descargas de modelos con reintentos, reanudación tras un corte (cabecera Range) y caché del navegador |
 | `coi-sw.js` | Service worker de aislamiento de origen (varios núcleos) |
 | `js/moonshine-worker.js` | Moonshine (inglés y español) con Transformers.js, para teléfonos y como respaldo |
 | `js/asr-worker.js` | Whisper con Transformers.js en un Web Worker (solo en el modo de pruebas) |

@@ -2,6 +2,15 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.0.0-rc.13] - 2026-12-10
+
+### Corregido
+- En un Acer Swift 16 (Intel Core Ultra 9 185H, gráfica Intel Arc) apareció «No se pudo usar la tarjeta gráfica… Detalle: Failed to fetch». La tarjeta gráfica no llegó a usarse: falló la descarga de uno de los archivos del modelo desde huggingface.co, y un solo corte de la conexión anulaba toda la carga.
+- Todas las descargas de modelos (Whisper large-v3-turbo, Parakeet, Kroko y Moonshine) se reintentan con esperas crecientes. Si una descarga se corta a mitad, continúa desde el último byte recibido en lugar de empezar de cero; si se queda 30 s sin recibir datos, se reconecta.
+- Si aun así no se completa la descarga del perfil con tarjeta gráfica, se transcribe con la CPU (Kroko) y la descarga sigue en segundo plano. Cuando termina, se avisa y la tarjeta gráfica se usa al pulsar Empezar de nuevo.
+- Mensajes más claros: indican qué archivo y qué servidor fallaron, el motivo (conexión interrumpida, sin conexión, servidor sin respuesta, código de error) y distinguen un fallo de descarga de un fallo de la tarjeta gráfica.
+- Una copia de un modelo guardada incompleta por una versión anterior se descarta y se descarga de nuevo.
+
 ## [1.0.0-rc.12] - 2026-12-10
 
 ### Ayuda para capturar el sonido del equipo

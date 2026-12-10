@@ -6,13 +6,17 @@
 import {
   AutoTokenizer,
   AutoProcessor,
+  AutoConfig,
   WhisperForConditionalGeneration,
   Tensor,
   env,
 } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
 import { meanLogProb, disposeOutputs, hasLetters, splitPoint } from './score.js';
+import { installRobustFetch, downloadToCache, downloadInfo } from './download.js';
 
 env.allowLocalModels = false;
+// Las descargas de huggingface.co se reintentan y se reanudan si la conexión se corta (ver download.js).
+installRobustFetch();
 
 const MODELS = {
   tiny: 'onnx-community/whisper-tiny',
@@ -45,10 +49,40 @@ async function pickDevice(pref) {
   return 'wasm';
 }
 
+// En GPU: codificador en fp16 (o fp32) y decodificador en q4. En CPU: todo en q8.
+// El codificador de Whisper en fp16 sobre WebGPU puede dar texto basura ("." o "no no no…"),
+// así que tiny, base y small van en fp32. Solo turbo usa fp16, porque en fp32 pesa ~2,5 GB.
+function dtypeFor(modelKey, device) {
+  const encoder = device === 'webgpu' && modelKey === 'turbo' && hasF16 ? 'fp16' : (device === 'webgpu' ? 'fp32' : 'q8');
+  return device === 'webgpu'
+    ? { encoder_model: encoder, decoder_model_merged: 'q4' }
+    : { encoder_model: 'q8', decoder_model_merged: 'q8' };
+}
+
+// Solo descarga los archivos del modelo a la caché de Transformers.js, sin cargarlo (descarga en segundo plano
+// después de un corte de la conexión). La próxima carga los lee de la caché.
+const SUFFIX = { fp32: '', fp16: '_fp16', q8: '_quantized', q4: '_q4' };
+async function download({ modelKey, devicePref }) {
+  const id = MODELS[modelKey] || MODELS.base;
+  const device = await pickDevice(devicePref);
+  const dtype = dtypeFor(modelKey, device);
+  // Archivos pequeños: configuración, tokenizador y preprocesador (Transformers.js los guarda en su caché).
+  const config = await AutoConfig.from_pretrained(id);
+  await AutoTokenizer.from_pretrained(id);
+  await AutoProcessor.from_pretrained(id);
+  const ext = (config['transformers.js_config'] || {}).use_external_data_format;
+  const base = `${env.remoteHost.replace(/\/+$/, '')}/${id}/resolve/main/onnx/`;
+  for (const [name, dt] of Object.entries(dtype)) {
+    const file = `${name}${SUFFIX[dt]}.onnx`;
+    await downloadToCache('transformers-cache', base + file);
+    const chunks = +(ext && typeof ext === 'object' ? (ext[file] ?? ext[name] ?? false) : (ext || false));
+    for (let i = 0; i < chunks; i++) await downloadToCache('transformers-cache', `${base}${file}_data${i ? '_' + i : ''}`);
+  }
+}
+
 async function load({ modelKey, devicePref }) {
   const id = MODELS[modelKey] || MODELS.base;
   const device = await pickDevice(devicePref);
-  // En GPU: codificador en fp16 (o fp32) y decodificador en q4. En CPU: todo en q8.
   // large-v3-turbo en fp32 pesa ~2,5 GB, así que en GPU solo se usa en fp16.
   if (device === 'webgpu' && modelKey === 'turbo' && !hasF16) {
     self.postMessage({ type: 'warn', message: 'La tarjeta gráfica no admite fp16; el modelo large-v3-turbo será muy exigente. Se recomienda la opción «Alta».' });
@@ -56,12 +90,7 @@ async function load({ modelKey, devicePref }) {
   if (device === 'wasm' && modelKey === 'turbo') {
     self.postMessage({ type: 'warn', message: 'Sin tarjeta gráfica, el modelo large-v3-turbo será muy lento. En CPU se recomiendan las opciones «Básica» o «Media».' });
   }
-  // El codificador de Whisper en fp16 sobre WebGPU puede dar texto basura ("." o "no no no…"),
-  // así que tiny, base y small van en fp32. Solo turbo usa fp16, porque en fp32 pesa ~2,5 GB.
-  const encoder = device === 'webgpu' && modelKey === 'turbo' && hasF16 ? 'fp16' : (device === 'webgpu' ? 'fp32' : 'q8');
-  const dtype = device === 'webgpu'
-    ? { encoder_model: encoder, decoder_model_merged: 'q4' }
-    : { encoder_model: 'q8', decoder_model_merged: 'q8' };
+  const dtype = dtypeFor(modelKey, device);
 
   const progress_callback = (p) => {
     if (p.status === 'progress' || p.status === 'initiate' || p.status === 'done') {
@@ -177,6 +206,9 @@ self.onmessage = async (e) => {
   try {
     if (msg.type === 'load') {
       await load(msg);
+    } else if (msg.type === 'download') {
+      await download(msg);
+      self.postMessage({ type: 'downloaded' });
     } else if (msg.type === 'transcribe') {
       if (!model) return;
       const t0 = performance.now();
@@ -184,6 +216,6 @@ self.onmessage = async (e) => {
       self.postMessage({ type: 'result', id: msg.id, kind: msg.kind, segment: msg.segment, text: r.text, lang: r.lang, parts: r.parts ? r.parts.map((p) => ({ text: p.text, lang: p.lang })) : undefined, ms: Math.round(performance.now() - t0), seconds: msg.audio.length / 16000 });
     }
   } catch (err) {
-    self.postMessage({ type: 'error', id: msg.id, kind: msg.kind, segment: msg.segment, message: String(err && err.message || err) });
+    self.postMessage({ type: 'error', id: msg.id, kind: msg.kind, segment: msg.segment, message: String(err && err.message || err), ...downloadInfo(err) });
   }
 };

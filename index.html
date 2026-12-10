@@ -51,7 +51,7 @@
       <a href="https://github.com/PoldKent/Interpreter-Pro#readme" target="_blank" rel="noopener">Guía de uso</a>
       <a href="https://github.com/PoldKent/Interpreter-Pro" target="_blank" rel="noopener">GitHub</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version">v1.0.0-rc.4</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version">v1.0.0-rc.5</a>
     </nav>
   </footer>
 </main>
@@ -96,14 +96,10 @@
 <dialog id="settings-dlg" class="screen" aria-label="Ajustes">
   <header class="screen-head">
     <h2>Ajustes</h2>
-    <div class="tabs" role="tablist">
-      <button type="button" role="tab" data-tab="basic" aria-selected="true">Básico</button>
-      <button type="button" role="tab" data-tab="more" aria-selected="false">Más opciones</button>
-    </div>
     <button type="button" class="primary done" data-close>Listo</button>
   </header>
 
-  <div class="screen-body" data-panel="basic">
+  <div class="screen-body">
     <section class="card wide-card">
       <h3><span class="num">1</span> Fuente de audio</h3>
       <div class="choice" data-choice="source">
@@ -146,19 +142,7 @@
         <button type="button" data-value="en">Inglés</button>
         <button type="button" data-value="es">Español</button>
       </div>
-      <p class="hint">Cada frase se transcribe a la vez con un motor en inglés y otro en español, y se conserva la versión más probable. Con un solo idioma, se omite lo que se diga en el otro.</p>
-    </section>
-
-    <section class="card test-only">
-      <h3>Modo de transcripción (pruebas)</h3>
-      <div class="choice" data-choice="engine">
-        <button type="button" data-value="parakeet">Máxima precisión</button>
-        <button type="button" data-value="hybrid">Rápido y preciso</button>
-        <button type="button" data-value="moonshine">Máxima velocidad</button>
-      </div>
-      <p class="hint" data-when-engine="parakeet">Predeterminado en el ordenador. Parakeet v3 reconoce inglés y español con un solo modelo. La primera vez descarga unos 670 MB.</p>
-      <p class="hint" data-when-engine="hybrid">El texto aparece al instante y se corrige al finalizar cada frase con Whisper. Recomendado solo para equipos con tarjeta gráfica: sin ella, «Máxima velocidad» resultó más precisa y mucho más rápida en las pruebas.</p>
-      <p class="hint" data-when-engine="moonshine whisper">Predeterminado en el teléfono. Funciona en tiempo real en cualquier equipo, pero comete más errores.</p>
+      <p class="hint">La aplicación reconoce el inglés y el español sin tener que elegir, y marca cada frase con su idioma. Con un solo idioma, se omite lo que se diga en el otro.</p>
     </section>
 
     <section class="card">
@@ -180,21 +164,8 @@
       </div>
     </section>
 
-  </div>
-
-  <div class="screen-body" data-panel="more" hidden>
     <section class="card">
-      <h3>Segmentación de frases</h3>
-      <div class="choice" data-choice="vadPreset">
-        <button type="button" data-value="conversation">Frases completas</button>
-        <button type="button" data-value="noisy">Llamadas y ruido</button>
-        <button type="button" data-value="fast">Respuesta inmediata</button>
-      </div>
-      <p id="preset-help" class="hint"></p>
-    </section>
-
-    <section class="card">
-      <h3>Historial y grabaciones</h3>
+      <h3><span class="num">4</span> Historial y grabaciones</h3>
       <div class="choice" data-choice="historyMode">
         <button type="button" data-value="auto">Automático</button>
         <button type="button" data-value="manual">Manual con grabación</button>
@@ -212,48 +183,64 @@
       </label>
     </section>
 
-    <section class="card">
-      <h3>Contenido de los subtítulos</h3>
-      <label class="check"><input type="checkbox" data-setting="live"> Mostrar el texto provisional mientras se habla</label>
-      <label class="check"><input type="checkbox" data-setting="showLangTags"> Mostrar la etiqueta de idioma (EN / ES)</label>
-      <label class="check"><input type="checkbox" data-setting="showTimes"> Mostrar la hora de cada frase</label>
-      <p class="hint">Las etiquetas y la hora no se incluyen al copiar el texto.</p>
-    </section>
+    <details class="card wide-card advanced">
+      <summary>Opciones avanzadas</summary>
+      <div class="advanced-grid">
+      <section class="card">
+        <h3>Contenido de los subtítulos</h3>
+        <label class="check"><input type="checkbox" data-setting="live"> Mostrar el texto provisional mientras se habla</label>
+        <label class="check"><input type="checkbox" data-setting="showLangTags"> Mostrar la etiqueta de idioma (EN / ES)</label>
+        <label class="check"><input type="checkbox" data-setting="showTimes"> Mostrar la hora de cada frase</label>
+        <p class="hint">Las etiquetas y la hora no se incluyen al copiar el texto.</p>
+      </section>
 
-    <section class="card desktop-only">
-      <h3>Tamaño inicial de la ventana</h3>
-      <div class="pair">
-        <label>Ancho <input type="number" min="240" max="2400" step="10" data-setting="winWidth"></label>
-        <label>Alto <input type="number" min="120" max="1600" step="10" data-setting="winHeight"></label>
+      <section class="card desktop-only">
+        <h3>Tamaño inicial de la ventana</h3>
+        <div class="pair">
+          <label>Ancho <input type="number" min="240" max="2400" step="10" data-setting="winWidth"></label>
+          <label>Alto <input type="number" min="120" max="1600" step="10" data-setting="winHeight"></label>
+        </div>
+        <p id="float-hint" class="hint" hidden>Este navegador no admite ventanas siempre visibles (disponibles en Chrome y Edge 116 o posterior). Se abrirá una ventana convencional.</p>
+      </section>
+
+      <section class="card desktop-only">
+        <h3>Reducción de ruido del micrófono</h3>
+        <p class="hint">La aplicación incluye su propia reducción de ruido (casilla «Reducir el ruido del micrófono» en Fuente de audio). Como alternativa opcional, se recomienda <a href="https://getnoiseclear.com/NoiseClear-Setup-0.2.1.exe">NoiseClear v0.2.1</a> (esta versión, no la más reciente) junto con <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable</a>: configure «CABLE Output» como micrófono predeterminado para comunicaciones o selecciónelo en «Micrófono».</p>
+        <p class="hint">Si utiliza NoiseClear, desactive la casilla de reducción integrada para no procesar la voz dos veces. Mientras VB-Cable esté ocupado por NoiseClear, la aplicación no lo usará como audio del sistema: para los altavoces utilice Mezcla estéreo, otro cable virtual o «Compartir audio del sistema».</p>
+      </section>
+
+      <section class="card test-only">
+        <h3>Modo de transcripción (pruebas)</h3>
+        <div class="choice" data-choice="engine">
+          <button type="button" data-value="parakeet">Máxima precisión</button>
+          <button type="button" data-value="hybrid">Rápido y preciso</button>
+          <button type="button" data-value="moonshine">Máxima velocidad</button>
+        </div>
+        <p class="hint" data-when-engine="parakeet">Predeterminado en el ordenador. Parakeet v3 reconoce inglés y español con un solo modelo. La primera vez descarga unos 670 MB.</p>
+        <p class="hint" data-when-engine="hybrid">El texto aparece al instante y se corrige al finalizar cada frase con Whisper. Recomendado solo para equipos con tarjeta gráfica: sin ella, «Máxima velocidad» resultó más precisa y mucho más rápida en las pruebas.</p>
+        <p class="hint" data-when-engine="moonshine whisper">Predeterminado en el teléfono. Funciona en tiempo real en cualquier equipo, pero comete más errores.</p>
+      </section>
+
+      <section class="card test-only">
+        <h3>Modelos de reconocimiento (pruebas)</h3>
+        <label>Transcripción en vivo (Moonshine)
+          <select data-setting="mModel">
+            <option value="base">Preciso (~65 MB)</option>
+            <option value="tiny">Ligero, para equipos de bajo rendimiento (~30 MB)</option>
+          </select>
+        </label>
+        <label data-when-engine="hybrid whisper">Corrección de frases (Whisper)
+          <select data-setting="model">
+            <option value="turbo">Máxima precisión, requiere tarjeta gráfica (~1 GB)</option>
+            <option value="small">Alta (~250 MB)</option>
+            <option value="base">Media (~80 MB)</option>
+            <option value="tiny">Básica (~40 MB)</option>
+          </select>
+        </label>
+        <p id="turbo-hint" class="hint" hidden>Se detectó una tarjeta gráfica. Se recomienda «Máxima precisión».</p>
+      </section>
       </div>
-      <p id="float-hint" class="hint" hidden>Este navegador no admite ventanas siempre visibles (disponibles en Chrome y Edge 116 o posterior). Se abrirá una ventana convencional.</p>
-    </section>
-
-    <section class="card test-only">
-      <h3>Modelos de reconocimiento (pruebas)</h3>
-      <label>Transcripción en vivo (Moonshine)
-        <select data-setting="mModel">
-          <option value="base">Preciso (~65 MB)</option>
-          <option value="tiny">Ligero, para equipos de bajo rendimiento (~30 MB)</option>
-        </select>
-      </label>
-      <label data-when-engine="hybrid whisper">Corrección de frases (Whisper)
-        <select data-setting="model">
-          <option value="turbo">Máxima precisión, requiere tarjeta gráfica (~1 GB)</option>
-          <option value="small">Alta (~250 MB)</option>
-          <option value="base">Media (~80 MB)</option>
-          <option value="tiny">Básica (~40 MB)</option>
-        </select>
-      </label>
-      <p id="turbo-hint" class="hint" hidden>Se detectó una tarjeta gráfica. Se recomienda «Máxima precisión».</p>
-    </section>
-
-    <section class="card desktop-only">
-      <h3>Reducción de ruido del micrófono</h3>
-      <p class="hint">La aplicación incluye su propia reducción de ruido (casilla «Reducir el ruido del micrófono» en Básico). Como alternativa opcional, se recomienda <a href="https://getnoiseclear.com/NoiseClear-Setup-0.2.1.exe">NoiseClear v0.2.1</a> (esta versión, no la más reciente) junto con <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable</a>: configure «CABLE Output» como micrófono predeterminado para comunicaciones o selecciónelo en «Micrófono».</p>
-      <p class="hint">Si utiliza NoiseClear, desactive la casilla de reducción integrada para no procesar la voz dos veces. Mientras VB-Cable esté ocupado por NoiseClear, la aplicación no lo usará como audio del sistema: para los altavoces utilice Mezcla estéreo, otro cable virtual o «Compartir audio del sistema».</p>
-    </section>
-
+    </details>
   </div>
 </dialog>
 

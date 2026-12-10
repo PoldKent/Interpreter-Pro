@@ -9,7 +9,7 @@ const $ = (id) => document.getElementById(id);
 // ---------- Ajustes ----------
 const DEFAULTS = {
   source: 'mic', micDeviceId: '', denoise: true, sysDeviceId: '', lang: 'auto', engine: 'parakeet', settingsVersion: 0, mModel: 'base', model: 'base', device: 'auto', live: true,
-  vadPreset: 'conversation', sensitivity: 5, silenceMs: 700, minSeconds: 4, longPauseMs: 1400, maxSeconds: 15, floatCompact: true,
+  floatCompact: true,
   fontSize: 28, lineHeight: 1.35, fontFamily: 'system-ui, "Segoe UI", Roboto, Arial, sans-serif', bold: false,
   theme: 'dark', textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, showLangTags: true, showTimes: false,
   winWidth: 720, winHeight: 260, historyMode: 'auto', recDays: 0,
@@ -17,19 +17,11 @@ const DEFAULTS = {
 const SKEY = 'ip.settings.v1';
 let recording = null; // grabación en curso (modo Manual)
 let lastRecording = null; // la última, que aún recibe la frase final tras Detener
-// Modos de corte de frases: sensibilidad (1-10), pausa en ms, duración mínima y máxima en s y pausa larga en ms.
-// Una frase no se cierra con una pausa corta hasta durar minSeconds: así "um", "and…" o un respiro no la parten
-// en trozos de 2 palabras y Whisper recibe la frase entera, con contexto. Una pausa larga (longPauseMs) la cierra siempre.
-const PRESETS = {
-  conversation: { sensitivity: 5, silenceMs: 700, minSeconds: 4, longPauseMs: 1400, maxSeconds: 15,
-    help: 'Predeterminado. Agrupa el habla en frases completas: es lo más preciso. El texto provisional se muestra mientras la persona habla.' },
-  noisy: { sensitivity: 3, silenceMs: 700, minSeconds: 4, longPauseMs: 1400, maxSeconds: 12,
-    help: 'Para llamadas, videos o entornos con ruido de fondo. Ignora mejor el ruido y también agrupa frases completas.' },
-  fast: { sensitivity: 6, silenceMs: 400, minSeconds: 1.5, longPauseMs: 900, maxSeconds: 6,
-    help: 'Muestra cada frase casi al instante, pero con menos precisión: las frases cortas tienen poco contexto.' },
-  custom: { help: 'Se están utilizando valores personalizados. Seleccione una opción para restablecer los valores recomendados.' },
-};
-const VAD_KEYS = ['sensitivity', 'silenceMs', 'minSeconds', 'longPauseMs', 'maxSeconds'];
+// Corte de frases único (decisión del usuario, diciembre de 2026): «Respuesta inmediata».
+// Sensibilidad 6 (1-10), cierre con 400 ms de pausa a partir de 1,5 s, pausa larga de 0,9 s y máximo de 6 s.
+// Se probaron también frases de 4-15 s: algo más precisas (21 % frente a 23 % en llamadas reales), pero el texto
+// tardaba el doble en aparecer, sobre todo en el Zenbook.
+const SEGMENTATION = { sensitivity: 6, silenceMs: 400, minSeconds: 1.5, longPauseMs: 900, maxSeconds: 6 };
 // Combinaciones de colores probadas para leer bien a cualquier distancia.
 const THEMES = {
   dark: { textColor: '#ffffff', bgColor: '#101418' },
@@ -45,32 +37,25 @@ let settings = { ...DEFAULTS };
 try {
   const saved = JSON.parse(localStorage.getItem(SKEY) || '{}');
   settings = { ...DEFAULTS, ...saved };
-  // Versiones anteriores guardaban 700 ms / 12 s: se pasa al modo recomendado.
   // Moonshine es el motor principal desde diciembre de 2026: los ajustes antiguos (sin motor) pasan a Moonshine.
   if (!saved.engine) settings.engine = 'moonshine';
   // Versión 3: el modo "Rápido y preciso" (Moonshine + Whisper) se elige solo si hay tarjeta gráfica (ver chooseDefaultEngine).
   // Versión 4: la ventana discreta (sin barra fija) pasa a ser la predeterminada.
   if ((saved.settingsVersion || 0) < 4) settings.floatCompact = true;
-  // Versión 5: frases completas (mínimo de segundos y pausa larga). Se aplican los nuevos valores del modo elegido.
-  if ((saved.settingsVersion || 0) < 5 && PRESETS[settings.vadPreset] && settings.vadPreset !== 'custom') {
-    Object.assign(settings, pick(PRESETS[settings.vadPreset], VAD_KEYS));
-  }
-  // Versión 6 (decisión del usuario): «Máxima velocidad» y «Respuesta inmediata» son los predeterminados en
-  // todos los equipos, también con tarjeta gráfica. Se aplican una vez; después se respeta lo que se elija.
+  // Versión 6: «Máxima velocidad» (Moonshine) pasó a ser el predeterminado en todos los equipos.
   if ((saved.settingsVersion || 0) < 6) {
-    Object.assign(settings, { engine: 'moonshine', vadPreset: 'fast' }, pick(PRESETS.fast, VAD_KEYS));
+    settings.engine = 'moonshine';
     settings.settingsVersion = 6;
   }
-  // Versión 7: con la llamada real del usuario, Parakeet v3 con frases completas cometió la mitad de errores
-  // que Moonshine con frases cortas (10 % frente a 18-20 %). Pasa a ser el motor y el modo predeterminados.
+  // Versión 7: con la llamada real del usuario, Parakeet v3 cometió casi la mitad de errores que Moonshine.
+  // Pasa a ser el motor predeterminado. (El modo de frases ya no se guarda: es fijo, ver SEGMENTATION.)
   if ((saved.settingsVersion || 0) < 7) {
-    Object.assign(settings, { engine: 'parakeet', vadPreset: 'conversation' }, pick(PRESETS.conversation, VAD_KEYS));
+    settings.engine = 'parakeet';
     settings.settingsVersion = 7;
   }
   // Se descartan los ajustes de versiones anteriores que ya no existen (transparencia, etc.).
   for (const k of Object.keys(settings)) if (!(k in DEFAULTS)) delete settings[k];
 } catch (e) { /* sin almacenamiento */ }
-function pick(o, keys) { const r = {}; for (const k of keys) r[k] = o[k]; return r; }
 const saveSettings = () => {
   try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) { /* */ }
 };
@@ -157,19 +142,11 @@ function bindSettings() {
       if (el.type === 'range' || el.type === 'number') val = Number(val);
       settings[key] = val;
       showSetting(key);
-      if (key === 'vadPreset' && PRESETS[val] && val !== 'custom') {
-        Object.assign(settings, pick(PRESETS[val], VAD_KEYS));
-        VAD_KEYS.forEach(showSetting);
-      } else if (VAD_KEYS.includes(key) && settings.vadPreset !== 'custom') {
-        settings.vadPreset = 'custom';
-        showSetting('vadPreset');
-      }
       saveSettings();
       onSettingChanged(key);
     });
   }
   for (const key of Object.keys(DEFAULTS)) showSetting(key);
-  showPresetHelp();
   showEngine();
 }
 
@@ -177,14 +154,8 @@ function showEngine() {
   for (const el of document.querySelectorAll('[data-when-engine]')) el.hidden = !el.dataset.whenEngine.split(' ').includes(settings.engine);
 }
 
-function showPresetHelp() {
-  const p = PRESETS[settings.vadPreset] || PRESETS.custom;
-  $('preset-help').textContent = p.help;
-}
-
 function onSettingChanged(key) {
   views.forEach((v) => v.applySettings(settings));
-  if (key === 'vadPreset' || VAD_KEYS.includes(key)) { segmenter.set(settings); showPresetHelp(); }
   applyFloatLook();
   if (['engine', 'mModel', 'model', 'device', 'lang'].includes(key)) asr.markStale();
   if (key === 'theme' && THEMES[settings.theme]) {
@@ -442,7 +413,7 @@ function onResult(m, kind) {
 
 // ---------- Captura ----------
 const capture = new AudioCapture(onSamples);
-const segmenter = new Segmenter(settings);
+const segmenter = new Segmenter(SEGMENTATION);
 let running = false;
 let lastLiveLen = 0;
 
@@ -805,14 +776,6 @@ $('start').addEventListener('click', async () => {
   }
   else start();
 });
-
-// Pestañas de Ajustes.
-for (const tab of document.querySelectorAll('[data-tab]')) {
-  tab.addEventListener('click', () => {
-    for (const t of document.querySelectorAll('[data-tab]')) t.setAttribute('aria-selected', String(t === tab));
-    for (const panel of document.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== tab.dataset.tab;
-  });
-}
 
 // Menús de Historial y Ajustes.
 function openDialog(id) {

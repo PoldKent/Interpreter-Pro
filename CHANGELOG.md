@@ -2,6 +2,14 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.0.0-rc.16] - 2026-12-10
+
+### Privacidad y datos
+- Nueva sección en Ajustes: **Privacidad y datos**.
+- **Compartir información técnica para mejorar la aplicación** (opcional, desactivado de forma predeterminada). Al detener los subtítulos se envía un informe anónimo con el sistema operativo, el navegador, los núcleos, la memoria, la tarjeta gráfica, el modelo del equipo si la persona lo escribe, el perfil de reconocimiento y la fuente de audio, y los tiempos medidos: carga de los modelos y megabytes descargados, tiempo de respuesta de cada frase (mediana, percentil 90 y máximo), velocidad de cada modelo, prueba y correcciones de la tarjeta gráfica, errores y avisos. Si falla la carga del modelo, se envía un informe del error. Nunca se envía audio, texto transcrito, nombres de dispositivos ni identificadores persistentes.
+- «Ver la información que se comparte» muestra el informe exacto, que puede copiarse o descargarse en .json. Sin conexión, el informe queda pendiente y se envía en la siguiente visita; una sesión cerrada sin pulsar Detener también se envía en la siguiente visita.
+- **Borrar todos los datos de la aplicación**: tras una confirmación que advierte que incluye el historial y las grabaciones, elimina los modelos descargados (Cache Storage), las grabaciones (IndexedDB), el historial y los ajustes (localStorage) y el service worker, y recarga la página. Solo borra los datos de Interpreter Pro: otras páginas publicadas en poldkent.github.io conservan los suyos. Muestra cuánto espacio ocupa la aplicación en el navegador.
+
 ## [1.0.0-rc.15] - 2026-12-10
 
 ### Subtítulos en esta ventana o en una ventana flotante

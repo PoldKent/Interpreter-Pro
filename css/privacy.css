@@ -1,0 +1,26 @@
+/* Ajustes → «Privacidad y datos» y confirmación de «Borrar todos los datos» (js/privacy-ui.js). */
+.privacy input[type="text"] {
+  display: block; width: 100%; margin-top: 4px; font: 16px/1.3 inherit; padding: 9px 10px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-height: 44px;
+}
+.diag-details { margin-top: 12px; font-size: 14px; }
+.diag-details > summary { cursor: pointer; font-weight: 600; color: var(--accent); padding: 4px 0; }
+.diag-json {
+  margin: 8px 0; max-height: 280px; overflow: auto; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--bg); font: 12px/1.45 Consolas, "Cascadia Mono", Menlo, monospace; white-space: pre-wrap; word-break: break-word; user-select: text;
+}
+.data-box { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.data-title { margin: 0; font-weight: 600; font-size: 14px; }
+.data-box .hint { margin: 4px 0 10px; }
+.privacy button.danger { color: #c0392b; border-color: rgba(214, 69, 61, .55); }
+@media (prefers-color-scheme: dark) { .privacy button.danger { color: #ff8a84; } }
+.privacy button.danger:hover { background: rgba(214, 69, 61, .1); }
+
+dialog.wipe h2 { color: inherit; }
+.wipe-list { margin: 0 0 12px; padding-left: 20px; display: grid; gap: 6px; font-size: 15px; line-height: 1.45; }
+.wipe-warn { font-weight: 600; color: #c0392b; }
+@media (prefers-color-scheme: dark) { .wipe-warn { color: #ff8a84; } }
+.wipe-progress { min-height: 1.4em; margin: 8px 0 0 !important; font-weight: 600; color: var(--accent); }
+.wipe-progress:empty { display: none; }
+button.wipe-btn { background: #d6453d; border-color: #d6453d; color: #fff; }
+button.wipe-btn:hover:not(:disabled) { background: #bf3a33; border-color: #bf3a33; }

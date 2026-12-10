@@ -6,7 +6,7 @@
 
 Sin costo, sin anuncios y sin registro. El reconocimiento de voz se realiza en su propio equipo.
 
-**Versión candidata v1.0.0-rc.15** · [Cambios](CHANGELOG.md)
+**Versión candidata v1.0.0-rc.16** · [Cambios](CHANGELOG.md)
 
 [**▶ Abrir Interpreter Pro**](https://poldkent.github.io/Interpreter-Pro/) · [**♥ Apoyar el proyecto**](SUPPORT.md) · [Reportar un problema](https://github.com/PoldKent/Interpreter-Pro/issues)
 
@@ -28,7 +28,7 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 | 📋 **Texto seleccionable** | Se copia con Ctrl+C. El texto nuevo no interrumpe una selección activa. |
 | 💾 **Historial** | Automático (un historial continuo) o Manual con grabación (cada llamada por separado, con su texto y una copia del audio). |
 | 🔇 **Reducción de ruido** | RNNoise limpia el micrófono dentro de la aplicación, sin instalar nada. |
-| 🔒 **Privacidad** | El audio, el texto y las grabaciones no salen del equipo. |
+| 🔒 **Privacidad** | El audio, el texto y las grabaciones no salen del equipo. Compartir información técnica para el desarrollo es opcional y anónimo, y todo lo guardado se borra con un botón. |
 | 📱 **Teléfonos y tabletas** | Subtítulos a pantalla completa, con los ajustes a mano, usando el micrófono en Chrome para Android y Safari para iPhone y iPad. |
 
 ## Requisitos
@@ -78,6 +78,19 @@ Se elige en Ajustes → Historial y grabaciones.
   - Puede activar el borrado automático de las grabaciones con más de 7, 30, 90 o 365 días.
 - Todo se guarda solo en este equipo (almacenamiento del navegador). Si borra los datos de navegación, también se borran las grabaciones: exporte las importantes.
 - Antes de grabar una llamada, informe a los participantes y obtenga su consentimiento cuando la ley lo exija.
+
+### Privacidad y datos
+
+Se configura en Ajustes → Privacidad y datos.
+
+- **Compartir información técnica para mejorar la aplicación** (opcional, desactivado de forma predeterminada). Al detener los subtítulos se envía un informe anónimo que permite saber en qué equipos la aplicación funciona bien y en cuáles va lenta:
+  - Equipo: sistema operativo, navegador, número de núcleos, memoria (redondeada por el navegador), tarjeta gráfica y, si la persona lo escribe, el modelo del equipo (por ejemplo, «Asus Zenbook UX32VD»; los navegadores de ordenador no lo informan).
+  - Configuración: perfil de reconocimiento, fuente de audio (micrófono, sistema o ambos, y si el sistema llega por cable virtual, Mezcla estéreo o pantalla compartida), idioma y modo del historial.
+  - Tiempos: carga de los modelos y megabytes descargados, tiempo desde que termina cada frase hasta que se muestra (mediana, percentil 90 y máximo), velocidad de cada modelo, prueba de la tarjeta gráfica, corrección de Whisper, errores y avisos técnicos.
+  - **Nunca** se envía audio, texto transcrito, nombres de dispositivos (los micrófonos suelen llevar el nombre de su dueño) ni identificadores persistentes, y los informes se guardan sin la dirección IP. Cada informe lleva un número aleatorio propio, distinto en cada envío.
+  - En «Ver la información que se comparte» se muestra el informe exacto, que también puede copiarse o descargarse. Sin conexión, el informe se envía en la siguiente visita.
+  - Los informes se guardan en una base de datos Supabase del proyecto. La aplicación solo puede añadir informes: no puede leerlos, modificarlos ni borrarlos (ver `docs/supabase-informes.sql`).
+- **Borrar todos los datos de la aplicación:** elimina de este navegador los modelos descargados, el historial, las grabaciones con su audio y los ajustes, previa confirmación. Solo se borra lo que pertenece a Interpreter Pro: otras páginas publicadas en la misma dirección (poldkent.github.io) conservan sus datos. La caché general del navegador no es accesible para las páginas web; se vacía con la opción «Borrar datos de navegación» del navegador.
 
 ### Teléfonos y tabletas
 
@@ -215,6 +228,10 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 | `js/score.js` | Elección del idioma por probabilidad y división de frases con los dos idiomas |
 | `js/beam.js` | Búsqueda en haz para la segunda pasada |
 | `js/sessions.js` | Grabaciones del modo Manual en IndexedDB (MediaRecorder, Opus) |
+| `js/diagnostics.js` | Informe técnico opcional y anónimo para el desarrollo: equipo, configuración y tiempos |
+| `js/data-reset.js` | Espacio ocupado y «Borrar todos los datos de la aplicación», limitado a los datos propios |
+| `js/privacy-ui.js` | Sección «Privacidad y datos» de Ajustes y confirmación del borrado |
+| `docs/supabase-informes.sql` | Tabla de informes técnicos en Supabase, con permiso solo para añadir |
 | `js/recordings-ui.js` | Lista de grabaciones y vista con audio y texto |
 | `js/captions-view.js` | Representa los subtítulos sin interrumpir la selección |
 | `js/transcript.js` | Historial continuo guardado en el navegador y exportación .txt |

@@ -2,6 +2,11 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.0.0-rc.10] - 2026-12-10
+
+### Más rápido
+- En los ordenadores sin tarjeta gráfica (Kroko), cada frase se da por definitiva unos 0,1 s antes: la mediana pasa de 1,1–1,2 s a 1,0–1,1 s después de terminar de hablar. La precisión no cambia con las cuatro llamadas reales (20,0 %). Se siguen escuchando el inglés y el español a la vez.
+
 ## [1.0.0-rc.9] - 2026-12-10
 
 ### Texto en vivo en ordenadores sin tarjeta gráfica

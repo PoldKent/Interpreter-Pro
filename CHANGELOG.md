@@ -2,6 +2,19 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.0.0-rc.11] - 2026-12-10
+
+### Ayuda para capturar el sonido del equipo
+- Primer uso en el ordenador: al pulsar Empezar, la aplicación pregunta qué desea subtitular (el sonido del equipo, el sonido del equipo y el micrófono, o solo el micrófono). Antes, la fuente predeterminada era el micrófono y había que encontrar el cambio en Ajustes.
+- Sin cable virtual, una guía ilustrada muestra qué elegir en la ventana del navegador para compartir el sonido: «Toda la pantalla», «Compartir también el audio del sistema» (viene desactivado) y «Compartir». Los nombres se adaptan al navegador (Chrome, Edge), al sistema (Windows, macOS, Linux) y al idioma del navegador (español o inglés).
+- Si se comparte sin sonido, se elige una ventana o se cancela, la guía indica el paso que falta y lo resalta. Firefox y Safari, que no comparten el sonido, recomiendan Chrome o Edge.
+- Después de compartir correctamente una vez, Empezar abre directamente la ventana del navegador para compartir; la guía vuelve a aparecer solo si algo falla. Se puede consultar en Ajustes → Fuente de audio.
+
+### Corregido
+- Con Chrome 111 o posterior, «Compartir audio del sistema» fallaba la primera vez sin mostrar la ventana para compartir: la aplicación la pedía después de cargar los modelos, y Chrome solo la abre durante unos segundos tras el clic. Ahora se pide en el mismo clic, antes de cargar los modelos.
+- La imagen de la pantalla compartida se pide pequeña y a 1 imagen por segundo, para no consumir procesador (importante en equipos como el Zenbook).
+- Linux: las entradas «Monitor of …» se reconocen como audio del sistema.
+
 ## [1.0.0-rc.10] - 2026-12-10
 
 ### Más rápido

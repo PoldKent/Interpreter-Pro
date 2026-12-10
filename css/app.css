@@ -189,3 +189,73 @@ dialog.screen, dialog.drawer { height: 100vh; max-height: 100vh; height: 100dvh;
 
 /* Selectores de motor y modelo: solo en el modo de pruebas (?pruebas en la dirección). */
 body:not([data-test="true"]) .test-only { display: none !important; }
+
+/* Ayuda inicial: qué subtitular y cómo compartir el sonido del equipo. */
+dialog.guide {
+  width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow: auto;
+  border: 1px solid var(--line); border-radius: 16px; padding: 24px 24px 20px; background: var(--panel); color: var(--ink);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .35);
+}
+dialog.guide::backdrop { background: rgba(3, 6, 10, .6); }
+dialog.guide[open] { animation: ip-fade .15s ease-out; }
+@media (prefers-reduced-motion: reduce) { dialog.guide[open] { animation: none; } }
+.guide h2 { font-size: 21px; margin: 0 40px 6px 0; }
+.guide p { margin: 0 0 12px; }
+.guide-close { position: absolute; top: 12px; right: 12px; }
+.guide-options { display: grid; gap: 10px; margin-top: 16px; }
+.guide-options button {
+  display: grid; grid-template-columns: 56px 1fr; grid-template-rows: auto auto; column-gap: 12px; align-items: center;
+  text-align: left; padding: 14px 16px; border-radius: 12px; background: var(--bg); min-height: 72px;
+}
+.guide-options button:hover { border-color: var(--accent); }
+.guide-options button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.guide-options .gi { grid-row: 1 / 3; font-size: 24px; text-align: center; letter-spacing: -2px; }
+.guide-options strong { font-size: 16px; }
+.guide-options span:not(.gi) { font-weight: 400; font-size: 14px; color: var(--muted); }
+.guide-lead { font-weight: 600; }
+.guide-steps { margin: 14px 0 10px; padding: 0; list-style: none; counter-reset: gs; display: grid; gap: 8px; }
+.guide-steps li { counter-increment: gs; display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: start; font-size: 15px; line-height: 1.45; padding: 4px 6px; border-radius: 8px; }
+.guide-steps li::before { content: counter(gs); width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 700 13px/1 system-ui, sans-serif; background: var(--accent); color: #fff; margin-top: 1px; }
+.guide-steps li.focus { background: rgba(214, 69, 61, .12); box-shadow: inset 0 0 0 1px rgba(214, 69, 61, .5); }
+.guide-steps li.focus::before { background: #d6453d; }
+.guide .hint { margin: 8px 0 0; }
+.guide-error { flex-basis: 100%; margin: 0 !important; padding: 10px 12px; border-radius: 10px; font-weight: 600; font-size: 14px; color: #b3261e; background: rgba(214, 69, 61, .1); border: 1px solid rgba(214, 69, 61, .45); }
+@media (prefers-color-scheme: dark) { .guide-error { color: #ff9b94; } }
+.guide-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; }
+.guide-actions .big { box-shadow: none; }
+/* Los botones quedan siempre a la vista, también en pantallas bajas como la del Zenbook (768 px). */
+.guide-actions.sticky { position: sticky; bottom: -20px; margin: 12px -24px -20px; padding: 12px 24px 16px; background: var(--panel); border-top: 1px solid var(--line); z-index: 3; }
+@media (max-width: 480px) { .guide-actions.sticky { margin: 12px -14px -16px; padding: 10px 14px 14px; bottom: -16px; } }
+button.inline-link { display: inline; min-height: 0; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+#display-note p { margin: 0 0 8px; }
+
+/* Dibujo simplificado del selector del navegador para compartir la pantalla. */
+.pk { margin: 14px 0 4px; border-radius: 12px; border: 1px solid #d3d8de; background: #fff; color: #1f1f1f; font: 13px/1.3 system-ui, "Segoe UI", Roboto, Arial, sans-serif; box-shadow: 0 6px 18px rgba(0, 0, 0, .14); overflow: visible; user-select: none; }
+.pk-title { padding: 12px 14px 6px; font-weight: 600; font-size: 14px; }
+.pk-tabs { display: flex; gap: 2px; padding: 0 10px; border-bottom: 1px solid #e3e6ea; }
+.pk-tabs span { position: relative; padding: 8px 10px; color: #5f6368; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pk-tabs span.on { color: #0b57d0; font-weight: 600; box-shadow: inset 0 -3px 0 #0b57d0; overflow: visible; }
+.pk-body { padding: 10px 14px; display: flex; justify-content: flex-start; }
+.pk-thumb { position: relative; width: 140px; height: 80px; border-radius: 6px; background: linear-gradient(160deg, #6b8fd6, #2c4f9e); outline: 3px solid #0b57d0; outline-offset: 2px; }
+.pk-thumb i { position: absolute; left: 14px; top: 14px; width: 60px; height: 38px; border-radius: 3px; background: rgba(255, 255, 255, .85); }
+.pk-thumb u { position: absolute; left: 0; right: 0; bottom: 0; height: 12px; border-radius: 0 0 6px 6px; background: rgba(0, 0, 0, .35); }
+.pk-list { display: grid; gap: 6px; width: 100%; }
+.pk-list span { height: 22px; border-radius: 4px; background: #eef1f4; }
+.pk-list span.on { background: #d3e3fd; box-shadow: inset 0 0 0 2px #0b57d0; }
+.pk-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px 12px; border-top: 1px solid #e3e6ea; }
+.pk-audio { position: relative; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.pk-switch { width: 30px; height: 16px; border-radius: 8px; background: #0b57d0; position: relative; flex: none; }
+.pk-switch::after { content: ""; position: absolute; right: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+.pk-btns { display: inline-flex; gap: 8px; margin-left: auto; }
+.pk-btn { position: relative; padding: 6px 12px; border-radius: 16px; border: 1px solid #c7ccd1; color: #0b57d0; font-weight: 600; }
+.pk-btn.pri { background: #0b57d0; border-color: #0b57d0; color: #fff; }
+.pk .mk { position: absolute; top: -9px; right: -9px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font: 700 12px/1 system-ui, sans-serif; color: #fff; background: #f59e0b; box-shadow: 0 0 0 2px #fff; z-index: 1; }
+.pk-audio .mk { position: static; margin-left: 2px; }
+.pk[data-focus="2"] .mk[data-mk="2"], .pk[data-focus="3"] .mk[data-mk="3"] { background: #d6453d; animation: ip-mk 1.2s ease-in-out infinite; }
+@keyframes ip-mk { 50% { transform: scale(1.3); } }
+@media (prefers-reduced-motion: reduce) { .pk .mk { animation: none !important; } }
+@media (max-width: 480px) {
+  dialog.guide { padding: 18px 14px 16px; }
+  .pk-tabs span { padding: 8px 6px; font-size: 12px; }
+  .pk-thumb { width: 132px; height: 76px; }
+}

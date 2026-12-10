@@ -6,7 +6,7 @@
 
 Sin costo, sin anuncios y sin registro. El reconocimiento de voz se realiza en su propio equipo.
 
-**Versión candidata v1.0.0-rc.10** · [Cambios](CHANGELOG.md)
+**Versión candidata v1.0.0-rc.12** · [Cambios](CHANGELOG.md)
 
 [**▶ Abrir Interpreter Pro**](https://poldkent.github.io/Interpreter-Pro/) · [**♥ Apoyar el proyecto**](SUPPORT.md) · [Reportar un problema](https://github.com/PoldKent/Interpreter-Pro/issues)
 
@@ -50,8 +50,9 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 ## Uso
 
 1. Abra **[poldkent.github.io/Interpreter-Pro](https://poldkent.github.io/Interpreter-Pro/)** en Chrome o Edge.
-2. En **Ajustes**, elija la fuente de audio (micrófono, audio del sistema o ambos) y, si lo desea, el micrófono y la entrada del sistema.
-3. Pulse **Empezar** (o **Grabar** en el modo Manual). La primera vez se descargan los modelos; las siguientes veces se cargan desde el equipo.
+2. Pulse **Empezar** (o **Grabar** en el modo Manual). La primera vez, la aplicación pregunta qué desea subtitular: el sonido del equipo, el micrófono o ambos. Puede cambiarse después en Ajustes → Fuente de audio.
+3. Si eligió el sonido del equipo y no tiene un cable virtual, una guía ilustrada indica cómo compartirlo: pulse **Compartir el sonido**, elija **«Toda la pantalla»**, active **«Compartir también el audio del sistema»** (viene desactivado) y pulse **«Compartir»**. Si falta un paso, la guía señala cuál.
+4. La primera vez se descargan los modelos; las siguientes veces se cargan desde el equipo.
 
 > **Dispositivos predeterminados:** se utiliza el micrófono configurado en Windows como *predeterminado para comunicaciones*. Puede cambiarse en Ajustes → Fuente de audio.
 >
@@ -61,7 +62,7 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 > 2. En **Grabar** → propiedades de **CABLE Output** → **Escuchar**, active *Escuchar este dispositivo* y seleccione sus auriculares o altavoces.
 > 3. Verifique que su micrófono real sea el dispositivo de comunicaciones predeterminado.
 >
-> Compartir la pantalla («Toda la pantalla» con «Compartir también el audio del sistema») se reserva como último recurso.
+> **Sin cable virtual**, el sonido del equipo se obtiene compartiendo la pantalla con la guía integrada. Solo se utiliza el sonido: la imagen no se graba ni sale del equipo. Funciona en Chrome y Edge en Windows y ChromeOS; en macOS requiere macOS 14.2 y Chrome 142 o posteriores; en Linux solo se comparte el sonido de una pestaña. Firefox y Safari no permiten compartir el sonido.
 
 ### Historial: Automático o Manual con grabación
 

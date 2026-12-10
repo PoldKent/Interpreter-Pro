@@ -50,7 +50,7 @@
       <a href="https://github.com/PoldKent/Interpreter-Pro#readme" target="_blank" rel="noopener">Guía de uso</a>
       <a href="https://github.com/PoldKent/Interpreter-Pro" target="_blank" rel="noopener">GitHub</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version">v1.0.0-rc.11</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version">v1.0.0-rc.12</a>
     </nav>
   </footer>
 </main>
@@ -130,7 +130,10 @@
         <p>Alternativas: si su tarjeta de sonido ofrece <strong>Mezcla estéreo</strong>, habilítela en la pestaña Grabar (clic derecho, «Mostrar dispositivos deshabilitados»). Sin instalar nada, también puede usar «Compartir audio del sistema»: seleccione «Toda la pantalla» y active «Compartir también el audio del sistema».</p>
         <button id="sys-rescan" type="button" class="ghost small-btn">Buscar de nuevo</button>
       </details>
-      <p id="display-note" class="hint" hidden>Al iniciar, el navegador solicitará compartir la pantalla. Active la opción «Compartir audio».</p>
+      <div id="display-note" class="hint" hidden>
+        <p>Al pulsar Empezar, el navegador solicitará compartir la pantalla para obtener el sonido del equipo.</p>
+        <button id="open-share-guide" type="button" class="ghost small-btn">Ver cómo compartir el sonido del equipo</button>
+      </div>
       <p id="system-hint" class="hint desktop-only" hidden>Este navegador no permite compartir la pantalla. Utilice Mezcla estéreo o un cable virtual.</p>
     </section>
 
@@ -249,6 +252,53 @@
       </div>
     </details>
   </div>
+</dialog>
+
+<!-- Ayuda inicial: qué subtitular y cómo compartir el sonido del equipo sin instalar nada. -->
+<dialog id="guide-dlg" class="guide" aria-labelledby="guide-title">
+  <button type="button" class="close guide-close" data-close aria-label="Cerrar">✕</button>
+
+  <section data-guide="source">
+    <h2 id="guide-title">¿Qué desea subtitular?</h2>
+    <p class="muted">Puede cambiarlo más adelante en Ajustes.</p>
+    <div class="guide-options">
+      <button type="button" data-source="system">
+        <span class="gi" aria-hidden="true">🔊</span>
+        <strong>El sonido del equipo</strong>
+        <span>Llamadas, reuniones y vídeos que se oyen en este equipo.</span>
+      </button>
+      <button type="button" data-source="both">
+        <span class="gi" aria-hidden="true">🔊🎤</span>
+        <strong>El sonido del equipo y el micrófono</strong>
+        <span>Las dos partes de una conversación.</span>
+      </button>
+      <button type="button" data-source="mic">
+        <span class="gi" aria-hidden="true">🎤</span>
+        <strong>Solo el micrófono</strong>
+        <span>Su voz o la de las personas cercanas.</span>
+      </button>
+    </div>
+  </section>
+
+  <section data-guide="share" hidden>
+    <h2>Compartir el sonido del equipo</h2>
+    <p class="muted">Para escuchar el sonido del equipo, el navegador pide compartir la pantalla. Siga estos pasos:</p>
+    <div id="guide-share-body"></div>
+    <p id="guide-cable" class="hint">Para no tener que compartir la pantalla en cada uso, puede instalar VB-Cable. <button id="guide-cable-btn" type="button" class="inline-link">Ver los pasos en Ajustes</button></p>
+    <div class="guide-actions sticky">
+      <p id="guide-error" class="guide-error" role="alert" hidden></p>
+      <button id="guide-share" type="button" class="primary big">Compartir el sonido</button>
+      <button id="guide-mic" type="button" class="ghost">Usar solo el micrófono</button>
+    </div>
+  </section>
+
+  <section data-guide="ready" hidden>
+    <h2>✓ Sonido del equipo compartido</h2>
+    <p>Pulse «Abrir subtítulos» para ver el texto en la ventana flotante.</p>
+    <div class="guide-actions">
+      <button id="guide-open" type="button" class="primary big">Abrir subtítulos</button>
+    </div>
+  </section>
 </dialog>
 
 <template id="float-template">

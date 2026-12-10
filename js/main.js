@@ -1,5 +1,6 @@
 import { AudioCapture, Segmenter, DISPLAY, loopbackRank, isCable, requestDisplayAudio } from './audio.js';
 import { shareKind, renderShareGuide, shareErrorText, shareErrorStep } from './share-guide.js';
+import { renderCablePage, levelMeter, CABLE_PAGES } from './cable-guide.js';
 import { Transcript } from './transcript.js';
 import { CaptionsView } from './captions-view.js';
 import { Recording, purgeOlderThan } from './sessions.js';
@@ -12,6 +13,8 @@ const $ = (id) => document.getElementById(id);
 const DEFAULTS = {
   source: 'mic', micDeviceId: '', denoise: true, sysDeviceId: '', lang: 'auto', engine: 'kroko', settingsVersion: 0, mModel: 'base', model: 'base', device: 'auto', live: true,
   floatCompact: true,
+  // Dónde se muestran los subtítulos: en esta ventana, con los ajustes a un lado (acoplado), o en una ventana flotante.
+  view: 'docked', sidePanel: true,
   fontSize: 28, lineHeight: 1.35, fontFamily: 'system-ui, "Segoe UI", Roboto, Arial, sans-serif', bold: false,
   theme: 'dark', textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, showLangTags: true, showTimes: false,
   winWidth: 720, winHeight: 260, historyMode: 'auto', recDays: 0,
@@ -37,6 +40,9 @@ const MOBILE = !!((navigator.userAgentData && navigator.userAgentData.mobile)
   || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 document.body.dataset.mobile = String(MOBILE);
+// VB-Cable solo existe para Windows.
+const WIN = /Windows/.test(navigator.userAgent) && !MOBILE;
+document.body.dataset.win = String(WIN);
 let settings = { ...DEFAULTS };
 try {
   const saved = JSON.parse(localStorage.getItem(SKEY) || '{}');
@@ -103,6 +109,9 @@ const transcript = new Transcript();
 const views = new Set();
 const pageView = new CaptionsView($('page-captions'), transcript, settings);
 views.add(pageView);
+// Subtítulos del modo acoplado (en esta ventana, junto a los ajustes).
+const dockView = new CaptionsView($('ws-captions'), transcript, settings);
+views.add(dockView);
 
 function showSetting(key) {
   const v = settings[key];
@@ -111,10 +120,15 @@ function showSetting(key) {
   }
   if (key === 'source') {
     for (const el of document.querySelectorAll('[data-when-source]')) el.hidden = !el.dataset.whenSource.split(' ').includes(v);
+    document.body.dataset.source = MOBILE ? 'mic' : v;
+    if (floating) floating.doc.body.dataset.source = document.body.dataset.source;
   }
   if (key === 'historyMode') {
     for (const el of document.querySelectorAll('[data-when-history]')) el.hidden = el.dataset.whenHistory !== v;
     showStartLabels();
+  }
+  if (key === 'view') {
+    for (const el of document.querySelectorAll('[data-when-view]')) el.hidden = el.dataset.whenView !== v;
   }
   for (const el of document.querySelectorAll(`[data-setting="${key}"]`)) {
     if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
@@ -184,18 +198,30 @@ function onSettingChanged(key) {
     try { floating.win.resizeTo(settings.winWidth, settings.winHeight); } catch (e) { /* algunos navegadores no lo permiten */ }
   }
   if (['source', 'micDeviceId', 'sysDeviceId'].includes(key)) { showSysChoice(); syncToggle(); }
+  if (key === 'micDeviceId' && cableDlg.open && cablePage === 3) runCableCheck();
+  if (key === 'view') applyView();
   if (key === 'historyMode') { syncToggle(); if (!running) setStatus(readyText()); recUI.refresh(); }
   if (key === 'recDays') purgeOlderThan(Number(settings.recDays)).then((n) => n && recUI.refresh());
   if (key === 'source' && running) setStatus('La nueva fuente de audio se aplicará la próxima vez que se inicie.');
 }
 
 // ---------- Estado y medidores ----------
+// El estado se muestra en la portada, en la barra del modo acoplado y en la ventana flotante.
 function setStatus(msg, kind = '') {
-  const s = $('status');
   if (recording && kind === 'on') msg = `● Grabando · ${msg}`;
-  s.textContent = msg;
-  s.dataset.kind = kind;
+  for (const s of document.querySelectorAll('[data-status]')) {
+    s.textContent = msg;
+    s.dataset.kind = kind;
+    s.title = msg;
+  }
   if (floating) floating.status.textContent = msg;
+}
+// Barra de progreso de la descarga (null la oculta).
+function setProgress(v) {
+  for (const p of document.querySelectorAll('[data-progress]')) {
+    p.hidden = v == null;
+    if (v != null) p.value = v;
+  }
 }
 
 function renderMeters(levels, active) {
@@ -206,7 +232,7 @@ function renderMeters(levels, active) {
       const on = active && kind in levels;
       box.dataset.on = on ? 'true' : 'false';
       box.style.setProperty('--lvl', on ? levels[kind].toFixed(3) : '0');
-      box.title = on ? (kind === 'mic' ? 'Capturando el micrófono' : 'Capturando el audio del sistema') : 'Inactivo';
+      box.title = on ? (kind === 'mic' ? 'Capturando el micrófono' : 'Capturando el sonido del equipo') : 'Inactivo';
     }
   }
 }
@@ -231,8 +257,7 @@ function loadMessage(kind, m) {
     const loaded = all.reduce((x, f) => x + f.loaded, 0);
     const total = all.reduce((x, f) => x + f.total, 0);
     setStatus(`Descargando los modelos: ${mb(loaded)} de ${mb(total)}. Esta descarga solo se realiza la primera vez.`, 'busy');
-    $('progress').hidden = false;
-    $('progress').value = total ? loaded / total : 0;
+    setProgress(total ? loaded / total : 0);
     return true;
   }
   if (m.type === 'status') { setStatus(m.message, 'busy'); return true; }
@@ -454,7 +479,7 @@ const asr = {
       await engines.kroko.load();
       corrector.start();
     } else await Promise.all([...need].map((e) => e.load()));
-    $('progress').hidden = true;
+    setProgress(null);
     showEngineInfo();
   },
   // hint: { lang, text } que el texto en vivo mostraba al cerrarse la frase.
@@ -892,8 +917,9 @@ function onSamples(samples) {
 
 let starting = false;
 async function start() {
-  $('start').disabled = true;
+  setStartDisabled(true);
   starting = true;
+  showCaptionsHint();
   // La pantalla ya compartida en el clic pasa a esta captura.
   const display = settings.source !== 'mic' ? pendingDisplay : null;
   if (display) pendingDisplay = null; else dropPendingDisplay();
@@ -917,6 +943,8 @@ async function start() {
     running = true;
     document.body.dataset.running = 'true';
     syncToggle();
+    showCaptionsHint();
+    updateCoverShow();
     setStatus(listeningText(), 'on');
     keepAwake(true);
   } catch (err) {
@@ -926,7 +954,9 @@ async function start() {
     if (err && err.name === 'ShareError' && !MOBILE) openGuide('share', err);
   } finally {
     starting = false;
-    $('start').disabled = false;
+    setStartDisabled(false);
+    showCaptionsHint();
+    updateCoverShow();
   }
 }
 
@@ -944,6 +974,8 @@ function stop() {
   running = false;
   document.body.dataset.running = 'false';
   syncToggle();
+  showCaptionsHint();
+  updateCoverShow();
   renderMeters({}, false);
   keepAwake(false);
   setStatus(rec ? 'Grabación guardada. Puede escucharla en Historial → Grabaciones.' : 'Detenido. El historial se conserva.');
@@ -969,10 +1001,22 @@ transcript.subscribe((ev) => {
   else if (ev.type === 'add' || ev.type === 'insert' || ev.type === 'update') r.track(ev.line);
   if (r !== recording) r.save();
 });
-const readyText = () => (settings.historyMode === 'manual' ? 'Listo. Pulse Grabar.' : 'Listo. Pulse Empezar.');
+// En reposo no hace falta un mensaje: el botón principal ya dice qué hacer.
+const readyText = () => '';
+const startButtons = () => document.querySelectorAll('[data-action="start"]');
+function setStartDisabled(on) { for (const b of startButtons()) b.disabled = on; }
 function showStartLabels() {
-  const off = $('start').querySelector('.when-off');
-  if (off) off.textContent = settings.historyMode === 'manual' ? 'Grabar' : 'Empezar';
+  for (const off of document.querySelectorAll('[data-action="start"] .when-off')) off.textContent = settings.historyMode === 'manual' ? 'Grabar' : 'Empezar';
+}
+// Indicación tenue en los subtítulos vacíos: qué hacer, o que ya se está escuchando.
+function showCaptionsHint() {
+  const verb = settings.historyMode === 'manual' ? 'Grabar' : 'Empezar';
+  const live = running ? 'Escuchando. El texto aparecerá aquí en cuanto alguien hable.'
+    : starting ? 'Preparando el reconocimiento de voz…'
+    : `Pulse ${verb}. Los subtítulos aparecerán aquí.`;
+  dockView.root.style.setProperty('--cap-ph', JSON.stringify(live));
+  if (floating) floating.view.root.style.setProperty('--cap-ph', JSON.stringify(live));
+  pageView.root.style.setProperty('--cap-ph', JSON.stringify('Todavía no hay texto transcrito.'));
 }
 
 // Sin Mezcla estéreo ni cable virtual, el audio del sistema se obtiene compartiendo la pantalla.
@@ -981,16 +1025,16 @@ const needsShare = () => !MOBILE && settings.source !== 'mic' && resolveSysDevic
 function syncToggle() {
   if (!floating) return;
   const waiting = !running && needsShare();
-  floating.doc.getElementById('float-toggle').textContent = running ? 'Detener' : waiting ? 'Compartir audio del sistema' : settings.historyMode === 'manual' ? 'Grabar' : 'Empezar';
+  floating.doc.getElementById('float-toggle').textContent = running ? 'Detener' : waiting ? 'Compartir el sonido del equipo' : settings.historyMode === 'manual' ? 'Grabar' : 'Empezar';
   // Mientras espera ese clic, o con la captura detenida, la barra queda siempre visible aunque la ventana sea discreta.
-  const host = floating.root || floating.doc.body;
+  const host = floating.doc.body;
   host.classList.toggle('needs-share', waiting);
   host.classList.toggle('idle', !running);
 }
 
 function listeningText() {
   const mic = (capture.micLabel ? `micrófono (${capture.micLabel})` : 'micrófono') + (capture.denoised ? ' con reducción de ruido' : '');
-  const sys = capture.sysLabel ? `audio del sistema (${capture.sysLabel})` : 'audio del sistema';
+  const sys = capture.sysLabel ? `sonido del equipo (${capture.sysLabel})` : 'sonido del equipo';
   return { mic: `Escuchando: ${mic}`, system: `Escuchando: ${sys}`, both: `Escuchando: ${mic} y ${sys}` }[settings.source];
 }
 
@@ -1036,12 +1080,13 @@ async function listDevices() {
   defaultDev = all.find((d) => d.deviceId === 'default') || null;
   inputs = all.filter((d) => d.deviceId !== 'default' && d.deviceId !== 'communications');
   const named = inputs.some((d) => d.label);
-  $('dev-permission').hidden = named || !inputs.length;
+  $('dev-permission').hidden = named || !inputs.length || settings.source !== 'mic';
 
-  const mic = $('mic-device');
-  mic.replaceChildren(new Option(micDefaultText(), ''));
-  inputs.forEach((d, i) => mic.append(new Option(d.label || `Entrada de audio ${i + 1}`, d.deviceId)));
-  mic.value = inputs.some((d) => d.deviceId === settings.micDeviceId) ? settings.micDeviceId : '';
+  for (const mic of document.querySelectorAll('select[data-mic-list]')) {
+    mic.replaceChildren(new Option(micDefaultText(), ''));
+    inputs.forEach((d, i) => mic.append(new Option(d.label || `Entrada de audio ${i + 1}`, d.deviceId)));
+    mic.value = inputs.some((d) => d.deviceId === settings.micDeviceId) ? settings.micDeviceId : '';
+  }
 
   const sys = $('sys-device');
   const loops = loopbacks();
@@ -1084,22 +1129,88 @@ function resolveSysDevice() {
   return best ? best.deviceId : DISPLAY;
 }
 
+// Estado del sonido del equipo en Ajustes: qué entrada se usará y, si hace falta, la guía que corresponde.
 function showSysChoice() {
-  const wantsSys = settings.source !== 'mic';
+  showSourceSummary();
+  const box = $('sys-box');
+  if (!box) return;
   const id = resolveSysDevice();
   const dev = inputs.find((d) => d.deviceId === id);
   const named = inputs.some((d) => d.label);
-  $('sys-found').textContent = !wantsSys ? ''
-    : dev && isCable(dev.label) ? `Audio del sistema: ${dev.label}. Para que funcione, «CABLE Input» debe ser el dispositivo de reproducción predeterminado de Windows (vea los pasos a continuación).`
-    : dev ? `Audio del sistema: ${dev.label || 'entrada seleccionada'}.`
-    : id === DISPLAY && settings.sysDeviceId === DISPLAY ? 'Audio del sistema: compartir la pantalla con sonido.'
-    : !named ? 'Pulse el botón inferior para buscar Mezcla estéreo o un cable virtual.'
-    : 'No se encontró ningún cable virtual ni Mezcla estéreo: el sonido del equipo se obtendrá compartiendo la pantalla. Para evitarlo, siga los pasos a continuación.';
-  // La guía se muestra siempre que se use el audio del sistema; se abre sola si todavía falta configurarlo.
-  const help = $('sys-help');
-  help.hidden = !(wantsSys && named);
-  if (wantsSys && named && !dev) help.open = true;
-  $('display-note').hidden = !(wantsSys && id === DISPLAY);
+  const canShare = shareKind() !== 'none';
+  const cableName = (d) => (isCable(d.label) ? 'VB-Cable' : 'una entrada que capta el sonido del equipo');
+  let state; let icon; let title; let text; let actions = [];
+  if (dev) {
+    state = 'cable'; icon = '✓';
+    title = `Se usa ${cableName(dev)}`;
+    text = `El sonido del equipo llega por «${dev.label}», sin compartir la pantalla.`;
+    if (isCable(dev.label) && WIN) actions = [['Comprobar VB-Cable', 'cable:3']];
+  } else if (settings.sysDeviceId === DISPLAY && canShare) {
+    state = 'share'; icon = '🖥';
+    title = 'Se compartirá la pantalla';
+    text = 'Al pulsar Empezar, el navegador pedirá compartir la pantalla. Solo se utiliza el sonido.';
+    actions = [['Ver cómo compartir el sonido', 'share']];
+  } else if (!named && inputs.length) {
+    state = 'names'; icon = '?';
+    title = WIN ? '¿Tiene VB-Cable instalado?' : 'Buscar una entrada del sonido del equipo';
+    text = `Para comprobarlo, el navegador debe permitir el acceso al micrófono.${canShare ? ' Si no lo tiene, al pulsar Empezar se compartirá la pantalla para obtener el sonido.' : ''}`;
+    actions = [[WIN ? 'Buscar VB-Cable' : 'Buscar', 'scan', true]];
+    if (WIN) actions.push(['Guía de VB-Cable', 'cable:0']);
+  } else if (canShare) {
+    state = 'share'; icon = '🖥';
+    title = 'Se compartirá la pantalla';
+    text = WIN
+      ? 'Al pulsar Empezar, el navegador pedirá compartir la pantalla para obtener el sonido. Para no tener que hacerlo cada vez, instale VB-Cable (gratuito).'
+      : 'Al pulsar Empezar, el navegador pedirá compartir la pantalla para obtener el sonido. Solo se utiliza el sonido.';
+    actions = [['Ver cómo compartir el sonido', 'share']];
+    if (WIN) actions.unshift(['Instalar VB-Cable (recomendado)', 'cable:0', true]);
+  } else {
+    state = 'none'; icon = '!';
+    title = 'Este navegador no puede captar el sonido del equipo';
+    text = WIN ? 'Instale VB-Cable o abra Interpreter Pro en Google Chrome o Microsoft Edge.' : 'Abra Interpreter Pro en Google Chrome o Microsoft Edge, o utilice solo el micrófono.';
+    if (WIN) actions = [['Instalar VB-Cable', 'cable:0', true]];
+  }
+  box.dataset.state = state;
+  box.replaceChildren();
+  const ico = document.createElement('span');
+  ico.className = 'sb-ico';
+  ico.setAttribute('aria-hidden', 'true');
+  ico.textContent = icon;
+  const t = document.createElement('strong');
+  t.textContent = title;
+  const p = document.createElement('p');
+  p.textContent = text;
+  box.append(ico, t, p);
+  if (actions.length) {
+    const row = document.createElement('div');
+    row.className = 'sb-actions';
+    for (const [label, act, primary] of actions) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = primary ? 'primary small-btn' : 'ghost small-btn';
+      b.textContent = label;
+      b.dataset.sysAction = act;
+      row.append(b);
+    }
+    box.append(row);
+  }
+}
+
+// Resumen en la portada de lo que se va a escuchar, con acceso directo para cambiarlo.
+function showSourceSummary() {
+  const el = $('source-sum');
+  if (!el) return;
+  const change = $('source-change');
+  if (!MOBILE && !settings.onboarded) {
+    el.textContent = 'Al pulsar Empezar podrá elegir qué subtitular.';
+    change.hidden = true;
+    return;
+  }
+  change.hidden = MOBILE;
+  const dev = settings.source !== 'mic' ? inputs.find((d) => d.deviceId === resolveSysDevice()) : null;
+  const how = settings.source === 'mic' ? '' : dev && isCable(dev.label) ? ' con VB-Cable' : dev ? '' : ' (compartiendo la pantalla)';
+  const what = { mic: 'el micrófono', system: 'el sonido del equipo', both: 'el sonido del equipo y el micrófono' }[MOBILE ? 'mic' : settings.source];
+  el.replaceChildren('Escucha ', Object.assign(document.createElement('strong'), { textContent: what + how }), '.');
 }
 
 async function askDeviceNames() {
@@ -1110,42 +1221,87 @@ async function askDeviceNames() {
   await listDevices();
 }
 
-// ---------- Ventana flotante ----------
+// ---------- Dónde se ven los subtítulos ----------
+// Acoplado: en esta misma ventana, con los ajustes a un lado (también en teléfonos y tabletas, a pantalla
+// completa). Desacoplado: en una ventana flotante siempre visible (Document Picture-in-Picture en Chrome y
+// Edge 116 o posterior; ventana convencional en versiones anteriores). La portada queda como pantalla principal.
 let floating = null;
+const settingsBody = $('settings-body');
+const workspace = $('workspace');
+const isWorkspace = () => document.body.dataset.view === 'workspace';
+const WIDE = () => !MOBILE && window.innerWidth > 1000;
 
-// En teléfonos y tabletas los subtítulos ocupan toda la pantalla dentro de la misma página.
-function openStage() {
-  if (floating) return;
-  const root = $('stage');
-  root.innerHTML = $('float-template').innerHTML;
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'float-btn float-close';
-  close.textContent = 'Cerrar';
-  close.setAttribute('aria-label', 'Cerrar los subtítulos');
-  root.querySelector('.float-bar').append(close);
-  root.hidden = false;
-  const view = new CaptionsView(root.querySelector('#float-captions'), transcript, settings);
-  views.add(view);
-  floating = { win: null, doc: document, root, view, status: root.querySelector('#float-status') };
-  floating.status.textContent = $('status').textContent;
-  applyFloatLook();
-  root.querySelector('#float-toggle').addEventListener('click', () => floatToggle(null));
-  close.addEventListener('click', () => {
-    if (running) stop();
-    views.delete(view); view.destroy();
-    root.hidden = true; root.replaceChildren();
-    floating = null;
-    document.body.dataset.floating = 'false';
-  });
-  renderMeters(capture.levels(), running);
-  syncToggle();
-  document.body.dataset.floating = 'true';
+// El contenido de Ajustes se muestra en el diálogo (desde la portada) o en el panel lateral del modo acoplado.
+function placeSettings() {
+  const target = isWorkspace() && !$('settings-dlg').open ? $('ws-side-slot') : $('settings-dlg');
+  if (settingsBody.parentElement !== target) target.append(settingsBody);
+}
+function setSide(open, remember = false) {
+  workspace.dataset.side = open ? 'open' : 'closed';
+  $('ws-side-toggle').setAttribute('aria-expanded', String(open));
+  if (remember && WIDE()) { settings.sidePanel = open; saveSettings(); }
+  if (open) listDevices();
+}
+function showWorkspace() {
+  if (!isWorkspace()) {
+    document.body.dataset.view = 'workspace';
+    $('cover').hidden = true;
+    workspace.hidden = false;
+    setSide(WIDE() && settings.sidePanel !== false);
+    placeSettings();
+  }
+  dockView.toBottom();
+  updateCoverShow();
+}
+function showCover() {
+  document.body.dataset.view = 'cover';
+  workspace.hidden = true;
+  $('cover').hidden = false;
+  placeSettings();
+  updateCoverShow();
+}
+// Botón secundario de la portada mientras se escucha: volver a ver los subtítulos, o acoplarlos.
+function updateCoverShow() {
+  const b = $('cover-show');
+  const active = running || starting;
+  b.hidden = !floating && !active;
+  b.textContent = floating ? 'Mostrar los subtítulos aquí' : 'Ver los subtítulos';
 }
 
-// Devuelve true si la ventana de subtítulos quedó abierta.
+// Acoplar: los subtítulos vuelven a esta ventana y se cierra la ventana flotante.
+function dock() {
+  if (settings.view !== 'docked') { settings.view = 'docked'; showSetting('view'); saveSettings(); }
+  const f = floating;
+  showWorkspace();
+  if (f && f.win) { try { f.win.close(); } catch (e) { /* ya cerrada */ } }
+  try { window.focus(); } catch (e) { /* */ }
+}
+// Desacoplar: abre la ventana flotante y esta ventana vuelve a la portada. Debe llamarse dentro de un clic.
+async function undock() {
+  let opened = false;
+  let why = '';
+  try { opened = await openFloating(); } catch (e) { why = e && e.message; console.warn('Sin ventana flotante:', e); }
+  if (!opened) {
+    showNote(`No se pudo abrir la ventana flotante${why ? ` (${why})` : ''}. Los subtítulos siguen en esta ventana.`);
+    if (settings.view !== 'docked') { settings.view = 'docked'; showSetting('view'); saveSettings(); }
+    return false;
+  }
+  if (settings.view !== 'floating') { settings.view = 'floating'; showSetting('view'); saveSettings(); }
+  showCover();
+  return true;
+}
+// Al cambiar la opción con los subtítulos ya a la vista, el cambio se aplica en el acto.
+function applyView() {
+  if (MOBILE) return;
+  const active = running || starting || floating || isWorkspace();
+  if (!active) return;
+  if (settings.view === 'floating' && !floating) undock();
+  else if (settings.view === 'docked' && floating) dock();
+}
+
+// Devuelve true si la ventana flotante quedó abierta.
 async function openFloating() {
-  if (MOBILE) { openStage(); return true; }
+  if (MOBILE) return false;
   if (floating) { try { floating.win.focus(); } catch (e) { /* */ } return true; }
   let win;
   const w = settings.winWidth, h = settings.winHeight;
@@ -1153,7 +1309,7 @@ async function openFloating() {
     win = await window.documentPictureInPicture.requestWindow({ width: w, height: h });
   } else {
     win = window.open('', 'ip-subtitulos', `popup=yes,width=${w},height=${h}`);
-    if (!win) { setStatus('El navegador bloqueó la ventana. Permita las ventanas emergentes para este sitio.', 'error'); return false; }
+    if (!win) { setStatus('El navegador bloqueó la ventana flotante. Permita las ventanas emergentes para este sitio.', 'error'); return false; }
     win.document.open();
     win.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Subtítulos</title></head><body></body></html>');
     win.document.close();
@@ -1170,16 +1326,26 @@ async function openFloating() {
   doc.body.innerHTML = $('float-template').innerHTML;
   const view = new CaptionsView(doc.getElementById('float-captions'), transcript, settings);
   views.add(view);
-  floating = { win, doc, view, status: doc.getElementById('float-status') };
-  floating.status.textContent = $('status').textContent;
+  const state = { win, doc, view, status: doc.getElementById('float-status') };
+  floating = state;
+  floating.status.textContent = document.querySelector('[data-status]').textContent;
   applyFloatLook();
   doc.getElementById('float-toggle').addEventListener('click', () => floatToggle(win));
+  doc.getElementById('float-dock').addEventListener('click', () => dock());
   renderMeters(capture.levels(), running);
   syncToggle();
-  const onClose = () => { views.delete(view); view.destroy(); floating = null; document.body.dataset.floating = 'false'; };
+  showCaptionsHint();
+  const onClose = () => {
+    if (floating !== state) return;
+    views.delete(view); view.destroy(); floating = null; document.body.dataset.floating = 'false';
+    // Si se cierra la ventana flotante mientras se escucha, los subtítulos siguen en esta ventana.
+    if ((running || starting) && !isWorkspace()) showWorkspace();
+    updateCoverShow();
+  };
   win.addEventListener('pagehide', onClose);
   win.addEventListener('unload', onClose);
   document.body.dataset.floating = 'true';
+  updateCoverShow();
   return true;
 }
 
@@ -1187,8 +1353,8 @@ async function openFloating() {
 // (siempre encima del texto, nunca sobre él).
 function applyFloatLook() {
   if (!floating) return;
-  if (floating.root) { floating.root.style.background = settings.bgColor; return; }
   floating.doc.body.style.background = settings.bgColor;
+  floating.doc.body.dataset.source = document.body.dataset.source || 'mic';
   floating.doc.body.classList.toggle('compact', !!settings.floatCompact);
 }
 
@@ -1210,10 +1376,15 @@ const mb = (b) => (b / 1048576).toFixed(0) + ' MB';
 const secs = (ms) => (ms / 1000).toFixed(1).replace('.', ',');
 const labelOf = (k) => ({ parakeet: 'Parakeet v3', 'moonshine-tiny': 'Moonshine tiny', 'moonshine-base': 'Moonshine base', tiny: 'Whisper tiny', base: 'Whisper base', small: 'Whisper small', turbo: 'Whisper large-v3-turbo' }[k] || k);
 
+// Avisos (descargas, ventanas bloqueadas, errores): en la portada y en el modo acoplado; se pueden cerrar.
 function showNote(msg) {
-  const n = $('note');
-  n.textContent = msg;
-  n.hidden = false;
+  for (const n of document.querySelectorAll('[data-note]')) {
+    n.firstElementChild.textContent = msg;
+    n.hidden = false;
+  }
+}
+for (const b of document.querySelectorAll('[data-note] .note-close')) {
+  b.addEventListener('click', () => { for (const n of document.querySelectorAll('[data-note]')) n.hidden = true; });
 }
 
 function download(name, data) {
@@ -1229,9 +1400,11 @@ function download(name, data) {
 bindSettings();
 listDevices();
 if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', listDevices);
-// Un solo botón: abre la ventana flotante y empieza a escuchar; si ya escucha, se detiene.
-$('start').addEventListener('click', async () => {
+// Botón principal (portada y modo acoplado): empieza a escuchar y muestra los subtítulos donde se eligió;
+// si ya escucha, se detiene.
+async function onStartClick() {
   if (running) { stop(); return; }
+  if (starting) return;
   // El audio debe activarse dentro del mismo clic: Safari en iPhone y iPad no lo permite después.
   capture.prime(settings.denoise && !MOBILE);
   // Primer uso en el ordenador: se pregunta qué se quiere subtitular.
@@ -1242,8 +1415,9 @@ $('start').addEventListener('click', async () => {
     if (!settings.shareOk || shareKind() === 'none') { openGuide('share'); return; }
     try { await shareSystemAudio(); } catch (e) { openGuide('share', e); return; }
   }
-  launch(share);
-});
+  launch();
+}
+for (const b of startButtons()) b.addEventListener('click', onStartClick);
 
 // ---------- Ayuda inicial: qué subtitular y cómo compartir el sonido del equipo ----------
 // La pantalla se comparte en el mismo clic, antes de cargar los modelos: Chrome 111 o posterior solo abre el
@@ -1262,17 +1436,25 @@ async function shareSystemAudio(win = null) {
   if (!settings.shareOk) { settings.shareOk = true; saveSettings(); }
 }
 
-// Abre la ventana de subtítulos y empieza a escuchar. Tras compartir la pantalla, Chrome 139 o posterior permite
-// abrir la ventana sin otro clic; en versiones anteriores se ofrece el botón «Abrir subtítulos».
-async function launch(afterShare = false) {
+// Muestra los subtítulos donde se eligió y empieza a escuchar. Si la ventana flotante no puede abrirse (por
+// ejemplo, porque el clic ya se usó para compartir la pantalla en un Chrome anterior al 139), los subtítulos
+// se muestran en esta ventana y el botón «Ventana flotante» permite abrirla con un nuevo clic.
+async function launch() {
   if ($('settings-dlg').open) $('settings-dlg').close();
-  let opened = false;
-  try { opened = await openFloating(); } catch (e) { console.warn('Sin ventana flotante:', e); }
+  if (MOBILE || settings.view !== 'floating') showWorkspace();
+  else {
+    let opened = false;
+    try { opened = await openFloating(); } catch (e) { console.warn('Sin ventana flotante:', e); }
+    if (opened) showCover();
+    else {
+      showWorkspace();
+      showNote('No se pudo abrir la ventana flotante. Los subtítulos se muestran en esta ventana; pulse «Ventana flotante» para abrirla.');
+    }
+  }
   if (!running && !starting) start();
-  if (!opened && afterShare) openGuide('ready');
 }
 
-// Botón de la ventana de subtítulos: el selector se abre con el clic hecho en esa ventana.
+// Botón de la ventana flotante: el selector se abre con el clic hecho en esa ventana.
 async function floatToggle(win) {
   if (running) { stop(); return; }
   if (starting) return;
@@ -1291,7 +1473,9 @@ async function floatToggle(win) {
 
 const guide = $('guide-dlg');
 let guideKeep = false; // al cerrar la guía tras compartir, la pantalla compartida se conserva para la captura
-function openGuide(step, err = null) {
+let guidePick = false; // «Cambiar» en la portada: solo se elige la fuente, sin empezar
+function openGuide(step, err = null, pick = false) {
+  guidePick = pick;
   for (const sec of guide.querySelectorAll('[data-guide]')) sec.hidden = sec.dataset.guide !== step;
   if (step === 'source') {
     for (const b of guide.querySelectorAll('[data-source]')) b.setAttribute('aria-pressed', String(settings.onboarded && b.dataset.source === settings.source));
@@ -1301,11 +1485,11 @@ function openGuide(step, err = null) {
     renderShareGuide($('guide-share-body'), kind);
     $('guide-share').hidden = kind === 'none';
     $('guide-share').textContent = running ? 'Detener y compartir el sonido' : 'Compartir el sonido';
-    $('guide-cable').hidden = kind !== 'system';
+    $('guide-cable').hidden = !(kind === 'system' && WIN);
     showGuideError(err);
   }
   if (!guide.open) { if (guide.showModal) guide.showModal(); else guide.setAttribute('open', ''); }
-  const focus = guide.querySelector(step === 'share' ? '#guide-share:not([hidden])' : step === 'ready' ? '#guide-open' : '[data-source]');
+  const focus = guide.querySelector(step === 'share' ? '#guide-share:not([hidden])' : '[data-source]');
   if (focus) focus.focus();
 }
 function closeGuide(keep = false) {
@@ -1334,7 +1518,8 @@ guide.querySelector('[data-guide="source"]').addEventListener('click', (e) => {
   setSetting('source', b.dataset.source);
   settings.onboarded = true;
   saveSettings();
-  if (running) { closeGuide(); return; }
+  showSourceSummary();
+  if (running || guidePick) { closeGuide(); return; }
   if (needsShare()) { openGuide('share'); return; }
   closeGuide();
   launch();
@@ -1347,38 +1532,155 @@ $('guide-share').addEventListener('click', async () => {
   btn.disabled = true;
   try { await shareSystemAudio(); } catch (e) { showGuideError(e); return; } finally { btn.disabled = false; }
   closeGuide(true);
-  launch(true);
+  launch();
 });
 $('guide-mic').addEventListener('click', () => {
   capture.prime(settings.denoise && !MOBILE);
   setSetting('source', 'mic');
   settings.onboarded = true;
   saveSettings();
+  showSourceSummary();
   closeGuide();
   if (running) stop();
   launch();
 });
-$('guide-open').addEventListener('click', async () => {
-  closeGuide(true);
-  try { await openFloating(); } catch (e) { console.warn('Sin ventana flotante:', e); }
-  if (!running && !starting) start();
+$('source-change').addEventListener('click', () => openGuide('source', null, true));
+
+// ---------- Guía de VB-Cable ----------
+const cableDlg = $('cable-dlg');
+let cablePage = 0;
+let stopCableLevel = null;
+function openCable(page = 0) {
+  if (guide.open) closeGuide();
+  if (!cableDlg.open) { if (cableDlg.showModal) cableDlg.showModal(); else cableDlg.setAttribute('open', ''); }
+  showCablePage(page);
+}
+function showCablePage(n) {
+  cablePage = Math.max(0, Math.min(CABLE_PAGES - 1, n));
+  for (const b of cableDlg.querySelectorAll('[data-cable-page]')) {
+    const i = Number(b.dataset.cablePage);
+    if (i === cablePage) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+    b.classList.toggle('done', i < cablePage);
+  }
+  renderCablePage($('cable-body'), cablePage);
+  const last = cablePage === CABLE_PAGES - 1;
+  $('cable-check').hidden = !last;
+  $('cable-recheck').hidden = !last;
+  $('cable-prev').hidden = cablePage === 0;
+  $('cable-next').textContent = last ? 'Listo' : 'Siguiente';
+  cableDlg.querySelector('.cable-intro').hidden = cablePage > 0;
+  cableDlg.scrollTop = 0;
+  $('cable-next').focus();
+  if (last) runCableCheck(); else endCableLevel();
+}
+function endCableLevel() {
+  if (stopCableLevel) { stopCableLevel(); stopCableLevel = null; }
+}
+// Comprobación final: VB-Cable instalado, el micrófono real como micrófono, y sonido que llega por el cable.
+let cableCheckRun = 0;
+async function runCableCheck() {
+  const run = ++cableCheckRun;
+  endCableLevel();
+  const list = $('cable-results');
+  const item = (ok, text, sub = '') => {
+    const li = document.createElement('li');
+    li.dataset.ok = String(ok);
+    const span = document.createElement('span');
+    span.textContent = text;
+    if (sub) { const sm = document.createElement('small'); sm.textContent = sub; span.append(sm); }
+    li.append(span);
+    return li;
+  };
+  list.replaceChildren(item('wait', 'Buscando VB-Cable…'));
+  $('cable-level').hidden = true;
+  $('cable-mic-row').hidden = true;
+  $('cable-use').hidden = true;
+  await askDeviceNames();
+  if (run !== cableCheckRun || !cableDlg.open) return;
+  const named = inputs.some((d) => d.label);
+  const cables = inputs.filter((d) => isCable(d.label));
+  const cable = cables.find((d) => /output/i.test(d.label)) || cables[0] || null;
+  const micDev = micPhysical();
+  const micIsCable = !!(micDev && isCable(micDev.label));
+  const items = [];
+  if (!named) items.push(item(false, 'No se pudo consultar la lista de dispositivos.', 'Permita el acceso al micrófono cuando el navegador lo solicite y pulse «Comprobar de nuevo».'));
+  else if (!cable) items.push(item(false, 'No se encontró VB-Cable.', 'Complete el paso 1 y reinicie el equipo. Después pulse «Comprobar de nuevo».'));
+  else items.push(item(true, `VB-Cable está instalado: «${cable.label}».`));
+  if (named && micIsCable) items.push(item(false, 'Windows usa «CABLE Output» como micrófono.', 'Elija su micrófono real en la lista siguiente; de lo contrario, su voz no se escuchará.'));
+  else if (named && micDev) items.push(item(true, `Micrófono: «${bareLabel(micDev.label)}».`));
+  list.replaceChildren(...items);
+  $('cable-mic-row').hidden = !micIsCable;
+  $('cable-use').hidden = !(cable && settings.source === 'mic');
+  if (!cable) return;
+  $('cable-level').hidden = false;
+  const meter = $('cable-level').querySelector('.meter');
+  try {
+    const stop = await levelMeter(cable.deviceId, meter, () => {});
+    if (run !== cableCheckRun || !cableDlg.open) { stop(); return; }
+    stopCableLevel = stop;
+  } catch (e) {
+    console.warn('Sin medición de VB-Cable:', e);
+    $('cable-level').hidden = true;
+  }
+}
+cableDlg.addEventListener('close', () => { cableCheckRun++; endCableLevel(); showSysChoice(); });
+$('cable-next').addEventListener('click', () => {
+  if (cablePage < CABLE_PAGES - 1) showCablePage(cablePage + 1);
+  else if (cableDlg.close) cableDlg.close(); else cableDlg.removeAttribute('open');
 });
-$('guide-cable-btn').addEventListener('click', () => {
-  closeGuide();
-  openDialog('settings-dlg');
-  listDevices().then(() => { const h = $('sys-help'); if (!h.hidden) { h.open = true; h.scrollIntoView({ block: 'center' }); } });
+$('cable-prev').addEventListener('click', () => showCablePage(cablePage - 1));
+$('cable-recheck').addEventListener('click', () => runCableCheck());
+cableDlg.querySelector('.cable-steps').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cable-page]');
+  if (b) showCablePage(Number(b.dataset.cablePage));
 });
-$('open-share-guide').addEventListener('click', () => openGuide('share'));
+cableDlg.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cable-source]');
+  if (!b) return;
+  setSetting('source', b.dataset.cableSource);
+  settings.onboarded = true;
+  saveSettings();
+  showSourceSummary();
+  $('cable-use').hidden = true;
+});
+// Enlaces a la guía (portada, guía para compartir la pantalla) y botones del estado del sonido en Ajustes.
+document.addEventListener('click', (e) => {
+  const open = e.target.closest('[data-open-cable]');
+  if (open) { openCable(Number(open.dataset.openCable) || 0); return; }
+  const act = e.target.closest('[data-sys-action]');
+  if (!act) return;
+  const a = act.dataset.sysAction;
+  if (a === 'scan') askDeviceNames();
+  else if (a === 'share') openGuide('share', null, true);
+  else if (a.startsWith('cable:')) openCable(Number(a.slice(6)));
+});
+
+// ---------- Modo acoplado ----------
+$('ws-home').addEventListener('click', showCover);
+$('cover-show').addEventListener('click', () => {
+  if (floating) { dock(); return; }
+  if (settings.view === 'floating' && !MOBILE) undock(); else showWorkspace();
+});
+$('ws-undock').addEventListener('click', () => undock());
+$('ws-history').addEventListener('click', () => { openDialog('history-dlg'); recUI.refresh(); });
+$('ws-side-toggle').addEventListener('click', () => setSide(workspace.dataset.side !== 'open', true));
+$('ws-side-close').addEventListener('click', () => setSide(false, true));
+// Fuera del panel de ajustes (cuando se abre por encima de los subtítulos), un clic lo cierra.
+workspace.querySelector('.ws-main').addEventListener('click', (e) => { if (e.target === e.currentTarget && !WIDE()) setSide(false); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && isWorkspace() && workspace.dataset.side === 'open' && !WIDE() && !document.querySelector('dialog[open]')) setSide(false);
+});
+$('settings-dlg').addEventListener('close', placeSettings);
 
 // Menús de Historial y Ajustes.
 function openDialog(id) {
+  if (id === 'settings-dlg') { $(id).append(settingsBody); }
   const d = $(id);
   if (d.showModal) d.showModal(); else d.setAttribute('open', '');
   if (id === 'history-dlg') pageView.toBottom && pageView.toBottom();
 }
 $('open-settings').addEventListener('click', () => { openDialog('settings-dlg'); listDevices(); });
 $('dev-permission').addEventListener('click', askDeviceNames);
-$('sys-rescan').addEventListener('click', askDeviceNames);
 $('open-history').addEventListener('click', () => openDialog('history-dlg'));
 for (const d of document.querySelectorAll('dialog')) {
   d.addEventListener('click', (e) => {
@@ -1416,11 +1718,20 @@ const engineDefaultReady = (TEST_MODE || MOBILE) ? Promise.resolve() : capableGp
 if (settings.engine === 'whisper' && settings.model !== 'turbo') {
   capableGpu().then((ok) => { if (ok && settings.model !== 'turbo') $('turbo-hint').hidden = false; });
 }
-if (!MOBILE && (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia)) $('system-hint').hidden = false;
 setStatus(readyText());
+showCaptionsHint();
+showSourceSummary();
+updateCoverShow();
+// Tamaño de la primera descarga en este equipo.
+if (MOBILE) {
+  $('how-1-title').textContent = 'Acerque el equipo a quien habla';
+  $('how-1').textContent = 'En teléfonos y tabletas, el navegador solo permite usar el micrófono.';
+  $('how-download').textContent = 'La primera vez se descargan los modelos (unos 130 MB). Después funciona sin esperas.';
+  $('how-3').textContent = 'Mantenga pulsado el texto para seleccionarlo y copiarlo, por ejemplo, en un traductor.';
+}
 if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
   setStatus(window.isSecureContext ? 'Este navegador no permite capturar audio.' : 'La captura de audio requiere abrir la página con https://.', 'error');
 }
 
 // Para pruebas automáticas.
-window.__ip = { get floating() { return floating; }, transcript, settings, asr, segmenter, capture, onSamples, onResult, openFloating, MOBILE, corrector };
+window.__ip = { get floating() { return floating; }, transcript, settings, asr, segmenter, capture, onSamples, onResult, openFloating, MOBILE, corrector, dock, undock, showWorkspace, showCover, openCable, setStatus, showNote };

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1220">
 <title>Interpreter Pro · Subtítulos en vivo</title>
-<meta name="description" content="Subtítulos en vivo en inglés y español, en el navegador y sin conexión. Ventana flotante con texto seleccionable y copiable.">
+<meta name="description" content="Subtítulos en vivo en inglés y español, directamente en el navegador. El audio no sale del equipo. Texto seleccionable y copiable, en la misma ventana o en una ventana flotante.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 rx=%273%27 fill=%27%232f7cf6%27/%3E%3Crect x=%273%27 y=%279%27 width=%2710%27 height=%272%27 fill=%27white%27/%3E%3Crect x=%273%27 y=%275%27 width=%277%27 height=%272%27 fill=%27white%27/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/captions.css">
 <link rel="stylesheet" href="css/app.css">
@@ -22,48 +22,105 @@
 }());
 </script>
 </head>
-<body data-running="false" data-floating="false">
+<body data-running="false" data-floating="false" data-view="cover">
 
-<main class="cover">
-  <div class="cover-inner">
-    <div class="logo" aria-hidden="true"><span></span><span></span></div>
-    <h1>Interpreter Pro</h1>
-    <p class="tagline">Subtítulos en vivo en inglés y español.<br>En el navegador, sin costo y sin conexión.</p>
-    <div class="cover-actions">
-      <button id="start" type="button" class="primary big"><span class="when-off">Empezar</span><span class="when-on">Detener</span></button>
-    </div>
-    <div class="meters" aria-label="Fuentes de audio">
-      <span class="meter" data-meter="mic" data-on="false"><span class="dot"></span>Micrófono<span class="bar"><i></i></span></span>
-      <span class="meter desktop-only" data-meter="system" data-on="false"><span class="dot"></span>Sistema<span class="bar"><i></i></span></span>
-    </div>
-    <p class="status-line"><span id="status" role="status">Cargando…</span></p>
-    <progress id="progress" max="1" value="0" hidden></progress>
-    <p id="note" class="note" hidden></p>
-  </div>
+<!-- Portada: lo imprescindible para empezar. -->
+<main id="cover" class="cover">
   <nav class="cover-menu" aria-label="Menú">
     <button id="open-history" type="button" class="link">Historial <span id="count" class="muted"></span></button>
     <button id="open-settings" type="button" class="link">Ajustes</button>
   </nav>
+
+  <div class="cover-inner">
+    <div class="logo" aria-hidden="true"><span></span><span></span></div>
+    <h1>Interpreter Pro</h1>
+    <p class="tagline">Subtítulos en vivo en inglés y español, directamente en el navegador.</p>
+
+    <div class="cover-actions">
+      <button type="button" class="primary big start-btn" data-action="start"><span class="when-off">Empezar</span><span class="when-on">Detener</span></button>
+      <button id="cover-show" type="button" class="ghost-light big-ghost" hidden>Ver los subtítulos</button>
+    </div>
+
+    <div class="view-pick desktop-only" data-choice="view" aria-label="Dónde mostrar los subtítulos">
+      <button type="button" data-value="docked"><span class="vp-ico vp-docked" aria-hidden="true"></span>En esta ventana</button>
+      <button type="button" data-value="floating"><span class="vp-ico vp-floating" aria-hidden="true"></span>En una ventana flotante</button>
+    </div>
+
+    <p class="source-line"><span id="source-sum"></span> <button id="source-change" type="button" class="inline-link desktop-only">Cambiar</button></p>
+
+    <div class="meters live-only" aria-label="Fuentes de audio">
+      <span class="meter" data-meter="mic" data-on="false"><span class="dot"></span>Micrófono<span class="bar"><i></i></span></span>
+      <span class="meter desktop-only" data-meter="system" data-on="false"><span class="dot"></span>Sonido del equipo<span class="bar"><i></i></span></span>
+    </div>
+    <p class="status-line"><span id="status" data-status role="status">Cargando…</span></p>
+    <progress data-progress max="1" value="0" hidden></progress>
+    <p class="note" data-note hidden><span></span><button type="button" class="note-close" aria-label="Cerrar el aviso">✕</button></p>
+  </div>
+
+  <section class="cover-info" aria-label="Cómo funciona">
+    <ol class="how">
+      <li><strong id="how-1-title">Elija qué escuchar</strong><span id="how-1">Una llamada, una reunión o un vídeo, su micrófono, o ambos.</span></li>
+      <li><strong>Pulse Empezar</strong><span id="how-download">La primera vez se descargan los modelos (unos 225 MB). Después funciona sin esperas.</span></li>
+      <li><strong>Lea y copie el texto</strong><span id="how-3">Selecciónelo y cópielo con Ctrl+C para pegarlo, por ejemplo, en un traductor.</span></li>
+    </ol>
+    <ul class="facts">
+      <li>Inglés y español a la vez</li>
+      <li>El audio no sale del equipo</li>
+      <li>Gratuito y sin registro</li>
+      <li class="desktop-only">Google Chrome o Microsoft Edge</li>
+      <li class="mobile-only">Solo micrófono en teléfonos y tabletas</li>
+    </ul>
+  </section>
+
   <footer class="cover-foot">
-    <p class="muted"><span id="engine-info"></span> <span id="speed"></span></p>
     <nav aria-label="Información del proyecto">
       <a href="https://github.com/PoldKent/Interpreter-Pro#readme" target="_blank" rel="noopener">Guía de uso</a>
+      <button type="button" class="foot-link win-only" data-open-cable="0">Configurar VB-Cable</button>
       <a href="https://github.com/PoldKent/Interpreter-Pro" target="_blank" rel="noopener">GitHub</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version">v1.0.0-rc.14</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.0.0-rc.15</a>
     </nav>
   </footer>
 </main>
 
-<!-- Subtítulos a pantalla completa (teléfonos y tabletas, donde no existen las ventanas flotantes). -->
-<section id="stage" class="stage" aria-label="Subtítulos" hidden></section>
+<!-- Modo acoplado: los subtítulos en esta misma ventana, con los ajustes a un lado. -->
+<section id="workspace" class="workspace" data-side="open" aria-label="Subtítulos" hidden>
+  <header class="ws-bar">
+    <button id="ws-home" type="button" class="ws-brand" title="Volver a la portada" aria-label="Volver a la portada">
+      <span class="logo sm" aria-hidden="true"><span></span><span></span></span><span class="ws-name">Interpreter Pro</span>
+    </button>
+    <button type="button" class="primary start-btn ws-start" data-action="start"><span class="when-off">Empezar</span><span class="when-on">Detener</span></button>
+    <div class="meters" aria-label="Fuentes de audio">
+      <span class="meter" data-meter="mic" data-on="false"><span class="dot"></span>Micrófono<span class="bar"><i></i></span></span>
+      <span class="meter desktop-only" data-meter="system" data-on="false"><span class="dot"></span>Sonido del equipo<span class="bar"><i></i></span></span>
+    </div>
+    <span class="ws-status" data-status role="status"></span>
+    <div class="ws-tools">
+      <button id="ws-undock" type="button" class="tool desktop-only" title="Mostrar los subtítulos en una ventana aparte, siempre visible sobre las demás aplicaciones"><span class="vp-ico vp-floating" aria-hidden="true"></span><span class="tool-label">Ventana flotante</span></button>
+      <button id="ws-history" type="button" class="tool" title="Historial y grabaciones"><span class="tool-ico" aria-hidden="true">🕘</span><span class="tool-label">Historial</span></button>
+      <button id="ws-side-toggle" type="button" class="tool" aria-controls="ws-side" title="Mostrar u ocultar los ajustes"><span class="tool-ico" aria-hidden="true">⚙</span><span class="tool-label">Ajustes</span></button>
+    </div>
+    <progress data-progress class="ws-progress" max="1" value="0" hidden></progress>
+  </header>
+  <p class="note ws-note" data-note hidden><span></span><button type="button" class="note-close" aria-label="Cerrar el aviso">✕</button></p>
+  <div class="ws-main">
+    <div id="ws-captions" class="ws-captions"></div>
+    <aside id="ws-side" class="ws-side" aria-label="Ajustes">
+      <div class="ws-side-head">
+        <h2>Ajustes</h2>
+        <button id="ws-side-close" type="button" class="primary done">Listo</button>
+      </div>
+      <div id="ws-side-slot" class="ws-side-slot"></div>
+    </aside>
+  </div>
+</section>
 
 <dialog id="history-dlg" class="drawer wide" aria-label="Historial">
   <div class="drawer-head">
     <h2>Historial</h2>
     <button type="button" class="close" data-close aria-label="Cerrar">✕</button>
   </div>
-  <p class="muted small">El historial conserva todo el texto transcrito. Puede seleccionarlo y copiarlo como cualquier otro texto.</p>
+  <p class="muted small">El historial conserva todo el texto transcrito en este equipo. Puede seleccionarlo y copiarlo como cualquier otro texto.</p>
   <div id="page-captions" class="page-captions"></div>
   <div class="row">
     <button id="dl-txt" type="button" class="ghost">Descargar .txt</button>
@@ -98,43 +155,28 @@
     <button type="button" class="primary done" data-close>Listo</button>
   </header>
 
-  <div class="screen-body">
+  <!-- El contenido de Ajustes se muestra aquí desde la portada, o en el panel lateral del modo acoplado. -->
+  <div id="settings-body" class="screen-body">
     <section class="card wide-card">
-      <h3><span class="num">1</span> Fuente de audio</h3>
+      <h3><span class="num">1</span> Qué escuchar</h3>
       <div class="choice" data-choice="source">
         <button type="button" data-value="mic">Micrófono</button>
-        <button type="button" data-value="system" class="desktop-only">Audio del sistema</button>
-        <button type="button" data-value="both" class="desktop-only">Micrófono y sistema</button>
+        <button type="button" data-value="system" class="desktop-only">Sonido del equipo</button>
+        <button type="button" data-value="both" class="desktop-only">Micrófono y sonido del equipo</button>
       </div>
       <div class="pair devices">
-        <label data-when-source="mic both">🎤 Micrófono
-          <select id="mic-device" data-setting="micDeviceId"><option value="">Predeterminado para comunicaciones</option></select>
+        <label data-when-source="mic both">Micrófono
+          <select id="mic-device" data-setting="micDeviceId" data-mic-list><option value="">Predeterminado para comunicaciones</option></select>
         </label>
-        <label data-when-source="system both" class="desktop-only">🔊 Audio del sistema
+        <label data-when-source="system both" class="desktop-only">Sonido del equipo
           <select id="sys-device" data-setting="sysDeviceId"><option value="">Automático (recomendado)</option></select>
         </label>
       </div>
-      <label class="check desktop-only" data-when-source="mic both"><input type="checkbox" data-setting="denoise"> Reducir el ruido del micrófono (RNNoise, la misma tecnología de NoiseClear)</label>
-      <p id="sys-found" class="hint" data-when-source="system both"></p>
-      <p class="hint mobile-only">En teléfonos y tabletas, el navegador solo permite capturar el micrófono. El audio de otras aplicaciones y de las llamadas no está disponible.</p>
+      <label class="check desktop-only" data-when-source="mic both"><input type="checkbox" data-setting="denoise"> Reducir el ruido de fondo del micrófono</label>
+      <!-- Estado del sonido del equipo: VB-Cable detectado o compartir la pantalla, con acceso a las guías ilustradas. -->
+      <div id="sys-box" class="sys-box desktop-only" data-when-source="system both" aria-live="polite"></div>
+      <p class="hint mobile-only">En teléfonos y tabletas, el navegador solo permite capturar el micrófono. El sonido de otras aplicaciones y de las llamadas no está disponible.</p>
       <button id="dev-permission" type="button" class="ghost small-btn" hidden>Mostrar los nombres de los dispositivos</button>
-      <details id="sys-help" class="howto" hidden>
-        <summary>Cómo capturar el audio del sistema (altavoces o auriculares)</summary>
-        <ol>
-          <li>Instale <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable</a> (gratuito) si aún no lo tiene y reinicie el equipo.</li>
-          <li>Presione <kbd>Windows</kbd> + <kbd>R</kbd>, escriba <code>mmsys.cpl</code> y presione <kbd>Entrar</kbd>.</li>
-          <li>En la pestaña <strong>Reproducción</strong>, seleccione <strong>CABLE Input</strong> y pulse <strong>Predeterminar</strong>. Todo el sonido del equipo se enviará al cable.</li>
-          <li>En la pestaña <strong>Grabar</strong>, abra las propiedades de <strong>CABLE Output</strong>. En la pestaña <strong>Escuchar</strong>, active <strong>Escuchar este dispositivo</strong> y, en <strong>Reproducir en este dispositivo</strong>, seleccione sus auriculares o altavoces para seguir oyendo el audio.</li>
-          <li>Verifique que su micrófono real (por ejemplo, unos auriculares USB) sea el <strong>dispositivo de comunicaciones predeterminado</strong> en la pestaña Grabar, y no CABLE Output.</li>
-        </ol>
-        <p>Alternativas: si su tarjeta de sonido ofrece <strong>Mezcla estéreo</strong>, habilítela en la pestaña Grabar (clic derecho, «Mostrar dispositivos deshabilitados»). Sin instalar nada, también puede usar «Compartir audio del sistema»: seleccione «Toda la pantalla» y active «Compartir también el audio del sistema».</p>
-        <button id="sys-rescan" type="button" class="ghost small-btn">Buscar de nuevo</button>
-      </details>
-      <div id="display-note" class="hint" hidden>
-        <p>Al pulsar Empezar, el navegador solicitará compartir la pantalla para obtener el sonido del equipo.</p>
-        <button id="open-share-guide" type="button" class="ghost small-btn">Ver cómo compartir el sonido del equipo</button>
-      </div>
-      <p id="system-hint" class="hint desktop-only" hidden>Este navegador no permite compartir la pantalla. Utilice Mezcla estéreo o un cable virtual.</p>
     </section>
 
     <section class="card">
@@ -144,25 +186,34 @@
         <button type="button" data-value="en">Inglés</button>
         <button type="button" data-value="es">Español</button>
       </div>
-      <p class="hint">La aplicación reconoce el inglés y el español sin tener que elegir, y marca cada frase con su idioma. Con un solo idioma, se omite lo que se diga en el otro.</p>
+      <p class="hint">Con «Inglés y español», cada frase aparece en el idioma en que se dijo, sin tener que elegirlo. Con un solo idioma, se omite lo que se diga en el otro.</p>
     </section>
 
     <section class="card">
-      <h3><span class="num">3</span> Apariencia de los subtítulos</h3>
+      <h3><span class="num">3</span> Subtítulos</h3>
+      <p class="mini-label">Tamaño de letra</p>
       <div class="choice" data-choice="fontSize" aria-label="Tamaño de letra">
         <button type="button" data-value="20">Aa</button>
         <button type="button" data-value="28" class="fs-m">Aa</button>
         <button type="button" data-value="36" class="fs-l">Aa</button>
         <button type="button" data-value="48" class="fs-xl">Aa</button>
       </div>
+      <p class="mini-label">Colores</p>
       <div class="choice themes" data-choice="theme" aria-label="Colores">
         <button type="button" data-value="dark" class="t-dark">Blanco sobre negro</button>
         <button type="button" data-value="yellow" class="t-yellow">Amarillo sobre negro</button>
         <button type="button" data-value="light" class="t-light">Negro sobre blanco</button>
       </div>
-      <div class="choice desktop-only" data-choice="floatCompact" aria-label="Estilo de la ventana">
-        <button type="button" data-value="true" title="Solo se muestra el texto; los controles aparecen al pasar el puntero">Ventana discreta</button>
-        <button type="button" data-value="false" title="Controles e indicadores siempre visibles">Ventana con barra</button>
+      <div class="desktop-only">
+        <p class="mini-label">Dónde mostrarlos</p>
+        <div class="choice" data-choice="view" aria-label="Dónde mostrar los subtítulos">
+          <button type="button" data-value="docked" title="Los subtítulos y los ajustes en esta ventana">En esta ventana</button>
+          <button type="button" data-value="floating" title="Una ventana aparte, siempre visible sobre las demás aplicaciones">Ventana flotante</button>
+        </div>
+        <div class="choice" data-choice="floatCompact" data-when-view="floating" aria-label="Estilo de la ventana flotante">
+          <button type="button" data-value="true" title="Solo se muestra el texto; los controles aparecen al pasar el puntero">Ventana discreta</button>
+          <button type="button" data-value="false" title="Controles e indicadores siempre visibles">Ventana con barra</button>
+        </div>
       </div>
     </section>
 
@@ -197,7 +248,7 @@
       </section>
 
       <section class="card desktop-only">
-        <h3>Tamaño inicial de la ventana</h3>
+        <h3>Tamaño inicial de la ventana flotante</h3>
         <div class="pair">
           <label>Ancho <input type="number" min="240" max="2400" step="10" data-setting="winWidth"></label>
           <label>Alto <input type="number" min="120" max="1600" step="10" data-setting="winHeight"></label>
@@ -205,10 +256,10 @@
         <p id="float-hint" class="hint" hidden>Este navegador no admite ventanas siempre visibles (disponibles en Chrome y Edge 116 o posterior). Se abrirá una ventana convencional.</p>
       </section>
 
-      <section class="card desktop-only">
-        <h3>Reducción de ruido del micrófono</h3>
-        <p class="hint">La aplicación incluye su propia reducción de ruido (casilla «Reducir el ruido del micrófono» en Fuente de audio). Como alternativa opcional, se recomienda <a href="https://getnoiseclear.com/NoiseClear-Setup-0.2.1.exe">NoiseClear v0.2.1</a> (esta versión, no la más reciente) junto con <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable</a>: configure «CABLE Output» como micrófono predeterminado para comunicaciones o selecciónelo en «Micrófono».</p>
-        <p class="hint">Si utiliza NoiseClear, desactive la casilla de reducción integrada para no procesar la voz dos veces. Mientras VB-Cable esté ocupado por NoiseClear, la aplicación no lo usará como audio del sistema: para los altavoces utilice Mezcla estéreo, otro cable virtual o «Compartir audio del sistema».</p>
+      <section class="card">
+        <h3>Información técnica</h3>
+        <p class="hint tech"><span id="engine-info">Los modelos se cargan al pulsar Empezar.</span></p>
+        <p class="hint tech"><span id="speed"></span></p>
       </section>
 
       <section class="card test-only">
@@ -246,8 +297,8 @@
 
       <section class="card">
         <h3>Créditos de los modelos</h3>
-        <p class="hint">Ordenador sin tarjeta gráfica: modelos <a href="https://huggingface.co/Banafo/Kroko-ASR" target="_blank" rel="noopener">Kroko ASR</a> de Banafo (inglés y español), licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0</a>, en la exportación ONNX de <a href="https://github.com/k2-fsa/sherpa-onnx" target="_blank" rel="noopener">sherpa-onnx</a>; la aplicación no los modifica.</p>
-        <p class="hint">Ordenador con tarjeta gráfica: <a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3" target="_blank" rel="noopener">Parakeet TDT 0.6B v3</a> de NVIDIA (CC BY 4.0) y <a href="https://huggingface.co/openai/whisper-large-v3-turbo" target="_blank" rel="noopener">Whisper large-v3-turbo</a> de OpenAI (MIT). Teléfono: <a href="https://github.com/moonshine-ai/moonshine" target="_blank" rel="noopener">Moonshine</a>. Todos se ejecutan con <a href="https://onnxruntime.ai/" target="_blank" rel="noopener">ONNX Runtime</a>.</p>
+        <p class="hint">Ordenador: modelos <a href="https://huggingface.co/Banafo/Kroko-ASR" target="_blank" rel="noopener">Kroko ASR</a> de Banafo (inglés y español), licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0</a>, en la exportación ONNX de <a href="https://github.com/k2-fsa/sherpa-onnx" target="_blank" rel="noopener">sherpa-onnx</a>; la aplicación no los modifica.</p>
+        <p class="hint">Con tarjeta gráfica, además: <a href="https://huggingface.co/openai/whisper-large-v3-turbo" target="_blank" rel="noopener">Whisper large-v3-turbo</a> de OpenAI (MIT). Modo de pruebas: <a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3" target="_blank" rel="noopener">Parakeet TDT 0.6B v3</a> de NVIDIA (CC BY 4.0). Teléfono: <a href="https://github.com/moonshine-ai/moonshine" target="_blank" rel="noopener">Moonshine</a>. Todos se ejecutan con <a href="https://onnxruntime.ai/" target="_blank" rel="noopener">ONNX Runtime</a>. Reducción de ruido: <a href="https://jmvalin.ca/demo/rnnoise/" target="_blank" rel="noopener">RNNoise</a>.</p>
       </section>
       </div>
     </details>
@@ -284,29 +335,53 @@
     <h2>Compartir el sonido del equipo</h2>
     <p class="muted">Para escuchar el sonido del equipo, el navegador pide compartir la pantalla. Siga estos pasos:</p>
     <div id="guide-share-body"></div>
-    <p id="guide-cable" class="hint">Para no tener que compartir la pantalla en cada uso, puede instalar VB-Cable. <button id="guide-cable-btn" type="button" class="inline-link">Ver los pasos en Ajustes</button></p>
+    <p id="guide-cable" class="hint">Para no tener que compartir la pantalla cada vez, puede instalar VB-Cable, un programa gratuito. <button type="button" class="inline-link" data-open-cable="0">Ver la guía de VB-Cable</button></p>
     <div class="guide-actions sticky">
       <p id="guide-error" class="guide-error" role="alert" hidden></p>
       <button id="guide-share" type="button" class="primary big">Compartir el sonido</button>
       <button id="guide-mic" type="button" class="ghost">Usar solo el micrófono</button>
     </div>
   </section>
+</dialog>
 
-  <section data-guide="ready" hidden>
-    <h2>✓ Sonido del equipo compartido</h2>
-    <p>Pulse «Abrir subtítulos» para ver el texto en la ventana flotante.</p>
-    <div class="guide-actions">
-      <button id="guide-open" type="button" class="primary big">Abrir subtítulos</button>
+<!-- Guía ilustrada de VB-Cable: escuchar el sonido del equipo sin compartir la pantalla (Windows). -->
+<dialog id="cable-dlg" class="guide cable" aria-labelledby="cable-title">
+  <button type="button" class="close guide-close" data-close aria-label="Cerrar">✕</button>
+  <h2 id="cable-title">Configurar VB-Cable</h2>
+  <p class="muted cable-intro">VB-Cable es un programa gratuito que permite a Interpreter Pro escuchar el sonido del equipo sin compartir la pantalla. Se configura una sola vez.</p>
+  <ol class="cable-steps" aria-label="Pasos">
+    <li><button type="button" data-cable-page="0"><b>1</b><span>Instalar</span></button></li>
+    <li><button type="button" data-cable-page="1"><b>2</b><span>Enviar el sonido</span></button></li>
+    <li><button type="button" data-cable-page="2"><b>3</b><span>Seguir oyendo</span></button></li>
+    <li><button type="button" data-cable-page="3"><b>4</b><span>Comprobar</span></button></li>
+  </ol>
+  <div id="cable-body"></div>
+  <!-- Comprobación: lo rellena el programa (VB-Cable detectado, micrófono y nivel del sonido). -->
+  <div id="cable-check" class="cable-check" hidden>
+    <ul id="cable-results" class="check-list"></ul>
+    <label id="cable-mic-row" class="cable-mic" hidden>Su micrófono
+      <select id="cable-mic" data-setting="micDeviceId" data-mic-list><option value="">Predeterminado para comunicaciones</option></select>
+    </label>
+    <div id="cable-level" class="cable-level" hidden>
+      <span class="meter big-meter" data-on="true"><span class="dot"></span>Sonido que llega por VB-Cable<span class="bar"><i></i></span></span>
+      <p class="hint">Reproduzca un vídeo o una canción en el equipo. Si la barra se mueve y usted sigue oyendo el sonido, la configuración está completa.</p>
     </div>
-  </section>
+    <p id="cable-use" class="hint" hidden>Para usarlo, elija qué escuchar: <button type="button" class="inline-link" data-cable-source="both">el sonido del equipo y el micrófono</button> o <button type="button" class="inline-link" data-cable-source="system">solo el sonido del equipo</button>.</p>
+  </div>
+  <div class="guide-actions sticky">
+    <button id="cable-prev" type="button" class="ghost">Anterior</button>
+    <button id="cable-recheck" type="button" class="ghost" hidden>Comprobar de nuevo</button>
+    <button id="cable-next" type="button" class="primary">Siguiente</button>
+  </div>
 </dialog>
 
 <template id="float-template">
   <div class="float-wrap">
     <div class="float-bar">
       <span class="meter" data-meter="mic" data-on="false"><span class="dot"></span>Micrófono<span class="bar"><i></i></span></span>
-      <span class="meter desktop-only" data-meter="system" data-on="false"><span class="dot"></span>Sistema<span class="bar"><i></i></span></span>
+      <span class="meter desktop-only" data-meter="system" data-on="false"><span class="dot"></span>Sonido<span class="bar"><i></i></span></span>
       <span id="float-status" class="float-status"></span>
+      <button id="float-dock" type="button" class="float-btn float-ghost" title="Mostrar los subtítulos en la ventana principal, junto a los ajustes">Acoplar</button>
       <button id="float-toggle" type="button" class="float-btn">Empezar</button>
     </div>
     <div id="float-captions" class="float-captions"></div>

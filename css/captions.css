@@ -31,6 +31,10 @@
   box-shadow: 0 4px 14px rgba(0, 0, 0, .35); user-select: none;
 }
 .cap ::selection { background: #2f7cf6; color: #fff; }
+/* Sin texto todavía: una indicación tenue en lugar de un recuadro vacío. */
+.cap-scroll:has(.cap-live:empty) .cap-lines:empty::before {
+  content: var(--cap-ph, ""); display: block; opacity: .45; font-size: max(15px, calc(var(--cap-size) * .6)); font-style: normal; user-select: none;
+}
 
 /* Indicadores de escucha (página y ventana flotante). */
 .meter {
@@ -45,6 +49,8 @@
 .meter[data-on="true"] .dot { background: #2ecc71; animation: ip-pulse 1.4s ease-in-out infinite; }
 @keyframes ip-pulse { 50% { box-shadow: 0 0 0 4px rgba(46, 204, 113, .25); } }
 @media (prefers-reduced-motion: reduce) { .meter[data-on="true"] .dot { animation: none; } .meter .bar i { transition: none; } }
+/* Solo los indicadores de las fuentes elegidas. */
+body[data-source="mic"] [data-meter="system"], body[data-source="system"] [data-meter="mic"] { display: none !important; }
 
 /* Ventana flotante. */
 .float-body { margin: 0; height: 100vh; background: #0b0e11; color: #e9edf1; font-family: system-ui, "Segoe UI", sans-serif; }
@@ -57,6 +63,9 @@
 /* El estado ocupa solo el espacio libre (con puntos suspensivos): así la barra cabe en una sola fila. */
 .float-status { flex: 1 1 0; min-width: 0; font-size: 12px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .float-btn { border: 0; border-radius: 6px; padding: 6px 10px; font: 600 12px/1 system-ui, sans-serif; background: #2f7cf6; color: #fff; cursor: pointer; }
+/* «Acoplar»: devuelve los subtítulos a la ventana principal. */
+.float-btn.float-ghost { background: rgba(255, 255, 255, .1); color: inherit; }
+.float-btn.float-ghost:hover { background: rgba(255, 255, 255, .18); }
 .float-captions { flex: 1 1 auto; min-height: 0; border-radius: 0; }
 /* Ventana discreta: la barra conserva su lugar encima del texto y solo se ve al pasar el ratón.
    Nunca se superpone al texto, y mientras está oculta no recibe clics, para que todo el texto se pueda seleccionar.
@@ -75,21 +84,8 @@
 body[data-mobile="true"] .desktop-only { display: none !important; }
 body[data-mobile="true"] .mobile-only { display: block; }
 
-/* Subtítulos a pantalla completa dentro de la página (teléfonos y tabletas). */
-.stage {
-  position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column;
-  height: 100vh; height: 100dvh; background: #0b0e11; color: #e9edf1; font-family: system-ui, "Segoe UI", sans-serif;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-}
-.stage[hidden] { display: none; }
-.stage .float-wrap { height: 100%; min-height: 0; flex: 1 1 auto; }
-.stage .float-bar { padding: 8px 10px; gap: 8px; }
-.stage .float-btn { min-height: 40px; padding: 8px 14px; font-size: 14px; }
-.stage .float-close { background: rgba(255, 255, 255, .12); }
-.stage .float-status { flex-basis: 100%; order: 5; white-space: normal; }
-
 /* Esperando que el usuario comparta el audio del sistema: la barra y el botón quedan siempre a la vista. */
-.float-body.needs-share .float-bar, .stage.needs-share .float-bar { opacity: 1 !important; pointer-events: auto; }
+.float-body.needs-share .float-bar { opacity: 1 !important; pointer-events: auto; }
 .needs-share #float-toggle { background: #f59e0b; color: #111; font-size: 14px; padding: 10px 14px; animation: ip-pulse-btn 1.6s ease-in-out infinite; }
 @keyframes ip-pulse-btn { 50% { box-shadow: 0 0 0 5px rgba(245, 158, 11, .35); } }
 @media (prefers-reduced-motion: reduce) { .needs-share #float-toggle { animation: none; } }

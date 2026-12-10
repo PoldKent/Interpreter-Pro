@@ -20,6 +20,7 @@ export function initPrivacyUI(app) {
   if (!canSend()) {
     // Sin destino configurado, el informe solo puede copiarse o descargarse.
     $('diag-optin-text').textContent = 'Registrar información técnica para enviarla al desarrollador';
+    $('diag-hint').textContent = 'Opcional y desactivado de forma predeterminada. Al detener los subtítulos se prepara un informe anónimo con el tipo de equipo, el navegador, el modelo de reconocimiento y los tiempos de carga y de respuesta, que puede copiar o descargar para enviarlo. Nunca incluye audio, texto transcrito, nombres de dispositivos ni datos personales.';
   }
   function showDiag() {
     optin.checked = diag.on;

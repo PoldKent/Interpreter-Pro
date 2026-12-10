@@ -6,7 +6,7 @@
 
 Sin costo, sin anuncios y sin registro. El reconocimiento de voz se realiza en su propio equipo.
 
-**Versión candidata v1.0.0-rc.15** · [Cambios](CHANGELOG.md)
+**Versión candidata v1.0.0-rc.16** · [Cambios](CHANGELOG.md)
 
 [**▶ Abrir Interpreter Pro**](https://poldkent.github.io/Interpreter-Pro/) · [**♥ Apoyar el proyecto**](SUPPORT.md) · [Reportar un problema](https://github.com/PoldKent/Interpreter-Pro/issues)
 
@@ -16,7 +16,7 @@ Sin costo, sin anuncios y sin registro. El reconocimiento de voz se realiza en s
 
 ## Descripción
 
-Interpreter Pro transcribe en tiempo real el micrófono, el audio del sistema o ambos, y muestra el texto **en inglés y en español en una misma ventana flotante**, de forma similar a los subtítulos en directo de Windows.
+Interpreter Pro transcribe en tiempo real el micrófono, el sonido del equipo o ambos, y muestra el texto **en inglés y en español a la vez**, en la misma ventana junto a los ajustes o en una ventana flotante, de forma similar a los subtítulos en directo de Windows.
 
 El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones adicionales, para pegarlo en DeepL, Google Translate u otra aplicación.
 
@@ -24,12 +24,12 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 | --- | --- |
 | 🌎 **Inglés y español a la vez** | Un modelo de inglés y otro de español escuchan a la vez; cada frase aparece en el idioma en que se dijo, sin elegirlo. |
 | ⚡ **Texto mientras se habla, con o sin tarjeta gráfica** | Las palabras aparecen aproximadamente un segundo después de decirlas, también en un portátil de 2012 con 4 GB (Intel Core i5/i7 de 3.ª generación). Con una tarjeta gráfica rápida, Whisper large-v3-turbo corrige cada frase sin detener el texto en vivo. |
-| 🪟 **Ventana flotante** | Discreta, con el tamaño de letra, los colores y el tamaño de ventana que se elijan. |
+| 🪟 **En esta ventana o flotante** | Los subtítulos se muestran junto a los ajustes o en una ventana flotante siempre visible; se cambia con un clic, también mientras se escucha. |
 | 📋 **Texto seleccionable** | Se copia con Ctrl+C. El texto nuevo no interrumpe una selección activa. |
 | 💾 **Historial** | Automático (un historial continuo) o Manual con grabación (cada llamada por separado, con su texto y una copia del audio). |
 | 🔇 **Reducción de ruido** | RNNoise limpia el micrófono dentro de la aplicación, sin instalar nada. |
 | 🔒 **Privacidad** | El audio, el texto y las grabaciones no salen del equipo. Compartir información técnica para el desarrollo es opcional y anónimo, y todo lo guardado se borra con un botón. |
-| 📱 **Teléfonos y tabletas** | Subtítulos a pantalla completa con el micrófono en Chrome para Android y Safari para iPhone y iPad. |
+| 📱 **Teléfonos y tabletas** | Subtítulos a pantalla completa, con los ajustes a mano, usando el micrófono en Chrome para Android y Safari para iPhone y iPad. |
 
 ## Requisitos
 
@@ -50,19 +50,23 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 ## Uso
 
 1. Abra **[poldkent.github.io/Interpreter-Pro](https://poldkent.github.io/Interpreter-Pro/)** en Chrome o Edge.
-2. Pulse **Empezar** (o **Grabar** en el modo Manual). La primera vez, la aplicación pregunta qué desea subtitular: el sonido del equipo, el micrófono o ambos. Puede cambiarse después en Ajustes → Fuente de audio.
-3. Si eligió el sonido del equipo y no tiene un cable virtual, una guía ilustrada indica cómo compartirlo: pulse **Compartir el sonido**, elija **«Toda la pantalla»**, active **«Compartir también el audio del sistema»** (viene desactivado) y pulse **«Compartir»**. Si falta un paso, la guía señala cuál.
-4. La primera vez se descargan los modelos; las siguientes veces se cargan desde el equipo.
+2. En la portada, elija dónde ver los subtítulos: **En esta ventana** (junto a los ajustes) o **En una ventana flotante** (siempre visible sobre las demás aplicaciones). Se puede cambiar en cualquier momento, también mientras se escucha, con los botones «Ventana flotante» y «Acoplar».
+3. Pulse **Empezar** (o **Grabar** en el modo Manual). La primera vez, la aplicación pregunta qué desea subtitular: el sonido del equipo, el micrófono o ambos. Puede cambiarse después con «Cambiar» en la portada o en Ajustes → Qué escuchar.
+4. Si eligió el sonido del equipo y no tiene VB-Cable, una guía ilustrada indica cómo compartirlo: pulse **Compartir el sonido**, elija **«Toda la pantalla»**, active **«Compartir también el audio del sistema»** (viene desactivado) y pulse **«Compartir»**. Si falta un paso, la guía señala cuál.
+5. La primera vez se descargan los modelos; las siguientes veces se cargan desde el equipo.
 
-> **Dispositivos predeterminados:** se utiliza el micrófono configurado en Windows como *predeterminado para comunicaciones*. Puede cambiarse en Ajustes → Fuente de audio.
+> **Dispositivos predeterminados:** se utiliza el micrófono configurado en Windows como *predeterminado para comunicaciones*. Puede cambiarse en Ajustes → Qué escuchar.
 >
-> **Audio del sistema sin compartir la pantalla:** la aplicación detecta automáticamente un cable virtual (VB-Cable, VoiceMeeter) o la *Mezcla estéreo* de Windows. Configuración recomendada con [VB-Cable](https://vb-audio.com/Cable/):
+> **Sonido del equipo sin compartir la pantalla (Windows):** instale [VB-Cable](https://vb-audio.com/Cable/) (gratuito) con la guía ilustrada de la aplicación: Ajustes → Qué escuchar → «Instalar VB-Cable», o «Configurar VB-Cable» en el pie de la portada. Son cuatro pasos con el dibujo de cada ventana de Windows; el último comprueba que todo funciona. En resumen:
 >
-> 1. En `mmsys.cpl` → **Reproducción**, establezca **CABLE Input** como dispositivo predeterminado.
-> 2. En **Grabar** → propiedades de **CABLE Output** → **Escuchar**, active *Escuchar este dispositivo* y seleccione sus auriculares o altavoces.
-> 3. Verifique que su micrófono real sea el dispositivo de comunicaciones predeterminado.
+> 1. Instale VB-Cable como administrador («Install Driver») y reinicie el equipo.
+> 2. En `mmsys.cpl` → **Reproducción**, seleccione **CABLE Input** y pulse **Predeterminar**.
+> 3. En **Grabación** → doble clic en **CABLE Output** → **Escuchar**, marque *Escuchar este dispositivo* y elija sus auriculares o altavoces.
+> 4. Compruebe en la guía que el sonido llega y que su micrófono real sigue siendo el micrófono predeterminado.
 >
-> **Sin cable virtual**, el sonido del equipo se obtiene compartiendo la pantalla con la guía integrada. Solo se utiliza el sonido: la imagen no se graba ni sale del equipo. Funciona en Chrome y Edge en Windows y ChromeOS; en macOS requiere macOS 14.2 y Chrome 142 o posteriores; en Linux solo se comparte el sonido de una pestaña. Firefox y Safari no permiten compartir el sonido.
+> La aplicación también detecta VoiceMeeter y la *Mezcla estéreo* de Windows.
+>
+> **Sin VB-Cable**, el sonido del equipo se obtiene compartiendo la pantalla con la guía integrada. Solo se utiliza el sonido: la imagen no se graba ni sale del equipo. Funciona en Chrome y Edge en Windows y ChromeOS; en macOS requiere macOS 14.2 y Chrome 142 o posteriores; en Linux solo se comparte el sonido de una pestaña. Firefox y Safari no permiten compartir el sonido.
 
 ### Historial: Automático o Manual con grabación
 
@@ -89,7 +93,7 @@ Se configura en Ajustes → Privacidad y datos.
 
 ### Teléfonos y tabletas
 
-En Chrome para Android y Safari para iPhone y iPad, los subtítulos se muestran a pantalla completa y la pantalla permanece encendida mientras se transcribe. Los navegadores móviles solo permiten capturar el micrófono: el audio de otras aplicaciones y de las llamadas no está disponible.
+En Chrome para Android y Safari para iPhone y iPad, los subtítulos se muestran a pantalla completa (el botón ⚙ abre los ajustes y ‹ vuelve a la portada) y la pantalla permanece encendida mientras se transcribe. Los navegadores móviles solo permiten capturar el micrófono: el audio de otras aplicaciones y de las llamadas no está disponible.
 
 ### Precisión medida
 
@@ -147,17 +151,16 @@ En el audio sintético los dos motores son casi perfectos; en la llamada real, q
 
 ### Recomendaciones
 
-- **Reducción de ruido externa (opcional):** además de la reducción integrada, puede utilizar **[NoiseClear v0.2.1](https://getnoiseclear.com/NoiseClear-Setup-0.2.1.exe)** (se recomienda esta versión, no la más reciente) junto con **VB-Cable**, y configurar «CABLE Output» como micrófono predeterminado para comunicaciones. En ese caso, desactive la reducción integrada para no procesar la voz dos veces. Mientras VB-Cable esté ocupado por NoiseClear, la aplicación no lo usa como audio del sistema; para los altavoces utilice Mezcla estéreo, otro cable virtual o «Compartir audio del sistema».
 - **Segmentación:** la aplicación utiliza un único modo, *Respuesta inmediata*, que muestra cada frase casi al instante. Se evaluaron también frases más largas (4–15 s): eran ligeramente más precisas (21 % de error frente a 23 % en cuatro llamadas reales), pero el texto tardaba el doble en aparecer, sobre todo en equipos modestos.
 
 ### Solución de problemas
 
 | Problema | Solución |
 | --- | --- |
-| No aparece texto del audio del sistema | Compruebe en Ajustes → Fuente de audio que la entrada del sistema sea «CABLE Output», «Mezcla estéreo» o «VoiceMeeter Out», y que Windows envíe el sonido a ese dispositivo. |
-| Se oye su propia voz dos veces en el texto | El micrófono y el audio del sistema son el mismo dispositivo. Elija entradas distintas. |
-| El texto llega con retraso | Debajo del botón principal se indica cuánto tarda cada frase. Cierre otras pestañas y aplicaciones pesadas. |
-| La ventana flotante no queda encima | Requiere Chrome o Edge 116 o posterior. En versiones anteriores se abre una ventana convencional. |
+| No aparece texto del sonido del equipo | Abra la guía de VB-Cable (Ajustes → Qué escuchar → «Comprobar VB-Cable») y siga el paso 4: indica si VB-Cable está instalado y muestra una barra que se mueve con el sonido que llega. Si no se mueve, repita el paso 2 («CABLE Input» como dispositivo predeterminado). |
+| Se oye su propia voz dos veces en el texto | El micrófono y el sonido del equipo son el mismo dispositivo. Elija entradas distintas. |
+| El texto llega con retraso | Ajustes → Opciones avanzadas → Información técnica indica cuánto tarda cada frase. Cierre otras pestañas y aplicaciones pesadas. |
+| La ventana flotante no queda encima | Requiere Chrome o Edge 116 o posterior. En versiones anteriores se abre una ventana convencional; también puede ver los subtítulos en la ventana principal («En esta ventana»). |
 | «No se pudo completar la descarga del modelo…» | La conexión con huggingface.co se interrumpió varias veces seguidas. Cada descarga se reintenta y continúa donde se cortó; si aun así no termina, Kroko sigue escribiendo el texto en la CPU y el modelo de la tarjeta gráfica se descarga en segundo plano. Cuando termina, la corrección con la tarjeta gráfica se activa sola. Si el aviso se repite, compruebe que la red, un proxy o el antivirus no bloquean huggingface.co ni hf.co. |
 | «La tarjeta gráfica de este equipo tardó … s en revisar una frase de prueba» | La tarjeta gráfica (por ejemplo, una gráfica integrada antigua) es más lenta que el habla con Whisper large-v3-turbo. El texto sigue apareciendo mientras se habla con Kroko, como en un equipo sin tarjeta gráfica. La aplicación lo recuerda durante 30 días y no vuelve a cargar el modelo de la tarjeta gráfica en ese equipo. |
 
@@ -207,8 +210,10 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 
 | Archivo | Qué hace |
 | --- | --- |
-| `index.html` | Portada, Ajustes, Historial, vista de grabación, vista a pantalla completa para móviles y plantilla de la ventana flotante |
-| `js/main.js` | Ajustes, dispositivos, inicio y detención, motores, ventana flotante y modo Manual |
+| `index.html` | Portada, modo acoplado (subtítulos con los ajustes al lado, también en teléfonos), Ajustes, Historial, vista de grabación, guías y plantilla de la ventana flotante |
+| `js/main.js` | Ajustes, dispositivos, inicio y detención, motores, modo acoplado y ventana flotante, guías y modo Manual |
+| `js/share-guide.js` | Guía ilustrada para compartir el sonido del equipo con la pantalla |
+| `js/cable-guide.js` | Guía ilustrada de VB-Cable (dibujos de las ventanas de Windows) y medidor de la comprobación |
 | `js/audio.js` | Captura a 16 kHz, reducción de ruido, medidores por fuente, audio para la grabación y segmentación de frases |
 | `js/kroko.js` | Kroko en streaming: banco de filtros de Kaldi, codificador con estado, decodificación voraz y elección del idioma de cada frase |
 | `js/kroko-worker.js` | Descarga, caché y ejecución de un modelo Kroko (inglés o español) en un Web Worker |
@@ -230,7 +235,7 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 | `js/transcript.js` | Historial continuo guardado en el navegador y exportación .txt |
 | `vendor/noise-suppressor/` | RNNoise en WebAssembly (licencias en su README) |
 | `bench/` | Banco de pruebas reproducible de precisión y velocidad |
-| `css/` | Estilos de la portada, los ajustes y la ventana flotante |
+| `css/` | Estilos de la portada, el modo acoplado, los ajustes, las guías y la ventana flotante |
 
 ### Hoja de ruta
 

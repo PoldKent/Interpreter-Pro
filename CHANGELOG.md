@@ -2,13 +2,43 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [1.0.0-rc.15] - 2026-12-10
+## [1.0.0-rc.16] - 2026-12-10
 
 ### Privacidad y datos
 - Nueva sección en Ajustes: **Privacidad y datos**.
 - **Compartir información técnica para mejorar la aplicación** (opcional, desactivado de forma predeterminada). Al detener los subtítulos se envía un informe anónimo con el sistema operativo, el navegador, los núcleos, la memoria, la tarjeta gráfica, el modelo del equipo si la persona lo escribe, el perfil de reconocimiento y la fuente de audio, y los tiempos medidos: carga de los modelos y megabytes descargados, tiempo de respuesta de cada frase (mediana, percentil 90 y máximo), velocidad de cada modelo, prueba y correcciones de la tarjeta gráfica, errores y avisos. Si falla la carga del modelo, se envía un informe del error. Nunca se envía audio, texto transcrito, nombres de dispositivos ni identificadores persistentes.
 - «Ver la información que se comparte» muestra el informe exacto, que puede copiarse o descargarse en .json. Sin conexión, el informe queda pendiente y se envía en la siguiente visita; una sesión cerrada sin pulsar Detener también se envía en la siguiente visita.
 - **Borrar todos los datos de la aplicación**: tras una confirmación que advierte que incluye el historial y las grabaciones, elimina los modelos descargados (Cache Storage), las grabaciones (IndexedDB), el historial y los ajustes (localStorage) y el service worker, y recarga la página. Solo borra los datos de Interpreter Pro: otras páginas publicadas en poldkent.github.io conservan los suyos. Muestra cuánto espacio ocupa la aplicación en el navegador.
+
+## [1.0.0-rc.15] - 2026-12-10
+
+### Subtítulos en esta ventana o en una ventana flotante
+- Nuevo modo acoplado: los subtítulos se muestran en la misma ventana, con los ajustes a un lado, como en las primeras versiones. Los cambios de letra y colores se ven al instante sobre el texto. El panel de ajustes se puede ocultar para dejar todo el ancho a los subtítulos; en ventanas estrechas y en el teléfono se abre por encima.
+- El modo desacoplado conserva la ventana flotante, siempre visible sobre las demás aplicaciones. Se pasa de un modo a otro en cualquier momento, también mientras se escucha: «Ventana flotante» en el modo acoplado y «Acoplar» en la ventana flotante. Si se cierra la ventana flotante mientras se escucha, los subtítulos siguen en la ventana principal.
+- La elección se hace en la portada («En esta ventana» o «En una ventana flotante») y se recuerda. Predeterminado: en esta ventana.
+- Si la ventana flotante no puede abrirse (por ejemplo, tras compartir la pantalla en Chrome anterior al 139), los subtítulos se muestran en la ventana principal y basta un clic en «Ventana flotante». Desaparece el paso intermedio «Abrir subtítulos».
+- Teléfonos y tabletas: el modo acoplado sustituye a la pantalla completa anterior, con acceso a los ajustes y al historial sin salir de los subtítulos.
+
+### Portada
+- Más clara y con la información necesaria: el botón Empezar, dónde se mostrarán los subtítulos, qué se va a escuchar (con «Cambiar») y tres pasos que explican el uso, además de los datos esenciales (inglés y español a la vez, el audio no sale del equipo, gratuito, navegadores compatibles).
+- Mientras se escucha, la portada muestra Detener y «Ver los subtítulos» o «Mostrar los subtítulos aquí».
+- Se corrigió el lema: la página necesita conexión para abrirse, por lo que ya no dice «sin conexión».
+
+### VB-Cable: guía ilustrada
+- Las instrucciones de VB-Cable, antes un bloque de texto, pasan a ser una guía de cuatro pasos con el dibujo de cada ventana de Windows (instalador, Ejecutar, panel Sonido y propiedades de «CABLE Output») y números en el lugar donde hay que pulsar, como la guía para compartir la pantalla. Los nombres se muestran en el idioma del navegador.
+- El último paso comprueba la configuración: si VB-Cable está instalado, si Windows usa por error «CABLE Output» como micrófono (y permite elegir el micrófono real) y una barra que se mueve con el sonido que llega por el cable.
+- Se abre desde Ajustes, desde la guía para compartir la pantalla y desde el pie de la portada (solo en Windows).
+
+### Ajustes
+- «Audio del sistema» pasa a llamarse «Sonido del equipo» en toda la aplicación, como en la guía.
+- El estado del sonido del equipo se resume en un recuadro: VB-Cable detectado, o se compartirá la pantalla, con el botón de la guía que corresponda.
+- Se retiró la recomendación de NoiseClear: la aplicación tiene su propia reducción de ruido.
+- La información técnica del modelo pasa de la portada a Opciones avanzadas.
+- Los indicadores de escucha muestran solo las fuentes elegidas.
+- Los avisos se pueden cerrar, y los subtítulos vacíos indican qué hacer en lugar de mostrar un recuadro vacío.
+
+### Corregido
+- Mientras se escuchaba, todos los botones principales se volvían rojos (por ejemplo, «Listo» en Ajustes); ahora solo el botón Detener.
 
 ## [1.0.0-rc.14] - 2026-12-10
 

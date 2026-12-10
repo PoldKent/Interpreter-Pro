@@ -2,7 +2,7 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [1.0.0-rc.11] - 2026-12-10
+## [1.0.0-rc.12] - 2026-12-10
 
 ### Ayuda para capturar el sonido del equipo
 - Primer uso en el ordenador: al pulsar Empezar, la aplicación pregunta qué desea subtitular (el sonido del equipo, el sonido del equipo y el micrófono, o solo el micrófono). Antes, la fuente predeterminada era el micrófono y había que encontrar el cambio en Ajustes.
@@ -14,6 +14,12 @@ Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](http
 - Con Chrome 111 o posterior, «Compartir audio del sistema» fallaba la primera vez sin mostrar la ventana para compartir: la aplicación la pedía después de cargar los modelos, y Chrome solo la abre durante unos segundos tras el clic. Ahora se pide en el mismo clic, antes de cargar los modelos.
 - La imagen de la pantalla compartida se pide pequeña y a 1 imagen por segundo, para no consumir procesador (importante en equipos como el Zenbook).
 - Linux: las entradas «Monitor of …» se reconocen como audio del sistema.
+
+## [1.0.0-rc.11] - 2026-12-10
+
+### Corregido
+- Ventana discreta: la barra de controles ya no tapa los subtítulos. Antes aparecía encima de las primeras líneas al pasar el ratón (en ventanas estrechas ocupaba dos o tres filas) y, aun oculta, impedía seleccionar el texto que quedaba debajo. Ahora la barra tiene su propio espacio encima del texto, de una sola fila, y solo se hace visible al pasar el ratón; todo el texto se puede ver y seleccionar en cualquier tamaño de ventana.
+- Con la captura detenida, la barra de la ventana discreta queda visible para tener a mano el botón Empezar.
 
 ## [1.0.0-rc.10] - 2026-12-10
 

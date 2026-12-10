@@ -54,13 +54,18 @@
   background: #151a20; border-bottom: 1px solid #222a33; user-select: none; -webkit-user-select: none;
 }
 .float-bar .meter { background: rgba(255, 255, 255, .08); }
-.float-status { flex: 1 1 auto; min-width: 0; font-size: 12px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* El estado ocupa solo el espacio libre (con puntos suspensivos): así la barra cabe en una sola fila. */
+.float-status { flex: 1 1 0; min-width: 0; font-size: 12px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .float-btn { border: 0; border-radius: 6px; padding: 6px 10px; font: 600 12px/1 system-ui, sans-serif; background: #2f7cf6; color: #fff; cursor: pointer; }
 .float-captions { flex: 1 1 auto; min-height: 0; border-radius: 0; }
-/* Modo compacto: la barra flota encima del texto y solo se ve al pasar el ratón. */
-.float-body.compact .float-wrap { position: relative; }
-.float-body.compact .float-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 2; opacity: 0; transition: opacity .15s; }
-.float-body.compact:hover .float-bar, .float-body.compact .float-bar:focus-within { opacity: 1; }
+/* Ventana discreta: la barra conserva su lugar encima del texto y solo se ve al pasar el ratón.
+   Nunca se superpone al texto, y mientras está oculta no recibe clics, para que todo el texto se pueda seleccionar.
+   Con la ventana detenida queda visible, porque hace falta el botón Empezar. */
+.float-body.compact .float-bar { padding: 4px 8px; opacity: 0; pointer-events: none; transition: opacity .15s; }
+.float-body.compact:hover .float-bar, .float-body.compact .float-bar:focus-within,
+.float-body.compact.idle .float-bar { opacity: 1; pointer-events: auto; }
+/* Ventanas muy estrechas: sin la barrita de nivel (queda el punto que late) para que la barra siga en una sola fila. */
+@media (max-width: 380px) { .float-body .float-bar .meter .bar { display: none; } }
 
 /* Frase cerrada a la espera de la versión precisa. */
 .cap-pending .cap-text { opacity: .72; }
@@ -84,7 +89,7 @@ body[data-mobile="true"] .mobile-only { display: block; }
 .stage .float-status { flex-basis: 100%; order: 5; white-space: normal; }
 
 /* Esperando que el usuario comparta el audio del sistema: la barra y el botón quedan siempre a la vista. */
-.float-body.needs-share .float-bar, .stage.needs-share .float-bar { opacity: 1 !important; position: static; }
+.float-body.needs-share .float-bar, .stage.needs-share .float-bar { opacity: 1 !important; pointer-events: auto; }
 .needs-share #float-toggle { background: #f59e0b; color: #111; font-size: 14px; padding: 10px 14px; animation: ip-pulse-btn 1.6s ease-in-out infinite; }
 @keyframes ip-pulse-btn { 50% { box-shadow: 0 0 0 5px rgba(245, 158, 11, .35); } }
 @media (prefers-reduced-motion: reduce) { .needs-share #float-toggle { animation: none; } }

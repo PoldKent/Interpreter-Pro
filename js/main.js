@@ -725,8 +725,10 @@ function syncToggle() {
   if (!floating) return;
   const waiting = !running && needsShare();
   floating.doc.getElementById('float-toggle').textContent = running ? 'Detener' : waiting ? 'Compartir audio del sistema' : settings.historyMode === 'manual' ? 'Grabar' : 'Empezar';
-  // Mientras espera ese clic, la barra queda siempre visible aunque la ventana sea discreta.
-  (floating.root || floating.doc.body).classList.toggle('needs-share', waiting);
+  // Mientras espera ese clic, o con la captura detenida, la barra queda siempre visible aunque la ventana sea discreta.
+  const host = floating.root || floating.doc.body;
+  host.classList.toggle('needs-share', waiting);
+  host.classList.toggle('idle', !running);
 }
 
 function listeningText() {
@@ -924,7 +926,8 @@ async function openFloating() {
   return true;
 }
 
-// El fondo de la ventana sigue al color elegido, y en la ventana discreta la barra solo aparece al pasar el ratón.
+// El fondo de la ventana sigue al color elegido, y en la ventana discreta la barra solo aparece al pasar el ratón
+// (siempre encima del texto, nunca sobre él).
 function applyFloatLook() {
   if (!floating) return;
   if (floating.root) { floating.root.style.background = settings.bgColor; return; }

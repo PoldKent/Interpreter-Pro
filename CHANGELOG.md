@@ -2,6 +2,17 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.0.0-rc.17] - 2026-12-10
+
+### Consultas con intérprete: inglés y español en la misma frase
+- Medido con una consulta médica real con intérprete (10:52, inglés y español alternándose cada pocos segundos): una misma frase detectada a menudo contiene la respuesta corta del paciente en un idioma y la interpretación en el otro («Sí, sí. — Yes, yes.»). Hasta ahora toda la frase se escribía en un solo idioma y la otra parte se perdía o salía deformada.
+- Ahora la frase se divide en las pausas breves (0,3 s en las que ninguno de los dos modelos escribe nada) y cada tramo elige su idioma; cada idioma aparece en su propia línea. Error en esa consulta: 23,4 % → 20,2 % (inglés 19,5 → 16,9 %, español 28,7 → 24,7 %). En las cuatro llamadas en un solo idioma, sin cambios apreciables (20,4 → 20,5 %).
+- Con tarjeta gráfica, la corrección con Whisper large-v3-turbo empeoraba esa consulta (25,9 % frente a 23,4 % sin corregir): Whisper escribe cada frase en un solo idioma y omite o traduce la parte del otro. Ahora, cuando la conversación es bilingüe (al menos 3 tramos de cada idioma entre los 10 últimos, o una frase con los dos idiomas), si la versión de Whisper tiene menos del 90 % de las palabras de la de Kroko, se conserva la de Kroko. Error en la consulta: 25,9 % → 17,5 % (18,6 % con una tarjeta gráfica rápida); en las cuatro llamadas en un solo idioma, igual que antes (14,8 %).
+- Las frases con dos idiomas y las comparaciones con el texto en vivo (aún incompleto) ya no cuentan para decidir que la tarjeta gráfica da resultados incorrectos: en la consulta con intérprete, la corrección se desactivaba sola antes de los 3 minutos.
+
+### Banco de pruebas
+- Nueva comparación de los cuatro tipos de equipo (CPU potente o modesta, con o sin tarjeta gráfica) con el mismo evaluador, en las cuatro llamadas y en la consulta con intérprete, y medición en tiempo real del texto en vivo con la CPU limitada para emular un portátil antiguo (ver `bench/streaming/README.md`).
+
 ## [1.0.0-rc.16] - 2026-12-10
 
 ### Privacidad y datos

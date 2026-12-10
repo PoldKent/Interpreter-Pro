@@ -7,11 +7,20 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from score import wer
 
 D, R = sys.argv[1], sys.argv[2]
-CALLS = [('call85', 'call.txt', 'en'), ('rec1', 'rec1.txt', 'es'), ('rec2', 'rec2.txt', 'en'), ('rec3', 'rec3.txt', 'en')]
+CALLS = [('call85', 'call.txt', 'en'), ('rec1', 'rec1.txt', 'es'), ('rec2', 'rec2.txt', 'en'), ('rec3', 'rec3.txt', 'en'), ('medica', 'medica.txt', 'mix')]
 
 def words(t):
     t = unicodedata.normalize('NFD', (t or '').lower()); t = ''.join(c for c in t if unicodedata.category(c) != 'Mn')
     return [w for w in re.sub(r'[^a-z0-9 ]+', ' ', t).split() if len(w) > 1]
+def spoken_length(t):
+    """spokenLength de js/main.js: palabras sin repeticiones seguidas; cada cifra cuenta como una palabra (máx. 4)."""
+    t = unicodedata.normalize('NFD', (t or '').lower()); t = ''.join(c for c in t if unicodedata.category(c) != 'Mn')
+    n, prev = 0, ''
+    for x in re.sub(r'[^a-z0-9 ]', '', t).split():
+        if x == prev: continue
+        prev = x; d = sum(c.isdigit() for c in x)
+        n += min(4, d) + (1 if re.search('[a-z]', x) else 0) if d else (1 if len(x) > 1 else 0)
+    return n
 def clean(t): return re.sub(r'\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|♪+', ' ', t or '').strip()
 def dice(a, b):
     A, B = set(words(a)), set(words(b))
@@ -20,14 +29,17 @@ def dice(a, b):
 
 class Chooser:
     """chooseFinal de js/main.js, con su desconfianza por sesión (6 de las 10 últimas comparables no coinciden)."""
-    def __init__(self, agree): self.agree, self.hist, self.trusted, self.off_at = agree, [], True, None
-    def __call__(self, base, w, i):
+    # shorter: Whisper con menos de esa fracción de las palabras de Kroko (4 o más) no sustituye a Kroko (rc.17).
+    def __init__(self, agree, shorter=0): self.agree, self.shorter, self.hist, self.trusted, self.off_at = agree, shorter, [], True, None
+    # count=False: la comparación no cuenta para la desconfianza (texto en vivo, o frase de Kroko con dos idiomas; rc.17).
+    def __call__(self, base, w, i, count=True):
         p, w = clean(base), clean(w)
         if not w: return base, False
         if not p: return (w, True) if self.trusted and len(words(w)) >= 3 else (base, False)
+        if self.shorter and len(words(p)) >= 4 and spoken_length(w) < self.shorter * spoken_length(p): return base, False
         s = dice(p, w)
         pw = words(p); contained = len(pw) <= 2 and set(pw) <= set(words(w))
-        if len(pw) >= 3 and len(words(w)) >= 3:
+        if count and len(pw) >= 3 and len(words(w)) >= 3:
             self.hist.append(s >= self.agree); self.hist = self.hist[-10:]
             if self.trusted and len(self.hist) >= 6 and self.hist.count(False) / len(self.hist) >= 0.6: self.trusted, self.off_at = False, i
         ok = self.trusted and s is not None and (s >= self.agree or contained)

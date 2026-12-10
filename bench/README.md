@@ -77,6 +77,22 @@ Error según el volumen de las voces de fondo (40 frases, banda telefónica; vor
 - **Tarjeta gráfica:** la GT 620M (Fermi) no admite WebGPU, y Chrome 109 en Windows 7 tampoco. La configuración calibrada no usa la GPU. En el modo de pruebas, la GPU solo se usa con un adaptador WebGPU real que responda en menos de 3 s y con más de 4 GB de memoria.
 - **Memoria:** el proceso con los dos motores alcanzó 0,9 GB como máximo (modelos q8 de 61 y 62 MB, memoria de WebAssembly y 8 minutos de audio). Hay que sumar el navegador (≈0,3–0,5 GB) y Windows 7 (≈1–1,5 GB). La grabación del modo Manual añade unos pocos MB, porque se guarda en bloques de 10 s. El total queda en torno a 2,5–3 GB, por debajo de 4 GB.
 
+## Comparación con Live Captions (10 de diciembre de 2026, v1.0.0-rc.8)
+
+Cuatro llamadas reales del usuario, segmentadas con «Respuesta inmediata» (318 frases). Referencia: transcripción de Vibe (Whisper large-v3-turbo), sin muletillas ni repeticiones. **Atención:** la referencia la escribió el mismo modelo Whisper large-v3-turbo que usa el perfil con tarjeta gráfica, así que ese perfil sale favorecido.
+
+| Perfil | Llamada 70 s | Español 13 min | Inglés 3 min | Inglés con acento | Total |
+| --- | --- | --- | --- | --- | --- |
+| Tarjeta gráfica: Parakeet + Whisper turbo (elección por coincidencia) | 7,3 % | 15,4 % | 7,9 % | 22,6 % | 15,4 % |
+| Whisper turbo solo | 10,1 % | 14,9 % | 7,9 % | 20,7 % | 14,8 % |
+| CPU (ordenador sin GPU y Zenbook): Parakeet | 12,4 % | 20,2 % | 17,2 % | 37,1 % | 23,4 % |
+
+Parte de la llamada de 70 s que Live Captions mostró (único texto de Live Captions disponible): Live Captions 7,1 %, Parakeet + Whisper turbo 7,9 %, Parakeet 15,7 %.
+
+Whisper turbo se ejecutó en la CPU con el export int8 de sherpa-onnx (`turbo-real.py`); la aplicación usa fp16/q4 en la GPU, con el mismo modelo. `score-hybrid.py` aplica la misma elección que `chooseFinal` en `js/main.js`.
+
+Tiempo desde el final de una frase hasta el texto final, con Parakeet en Chromium (Xeon de 4 núcleos, 3 hilos, 2,5 min de la llamada en español): mediana 1,5 s, p90 2,9 s. En ese equipo Parakeet tarda 0,3–0,45 s por segundo de audio, así que no hay texto provisional (se reserva la CPU para las frases finales).
+
 ## Cómo reproducirlo
 
 Requiere Node.js 18 o posterior, Python 3 con `numpy`, `scipy` y `jiwer`, y `espeak-ng` (voces en español).

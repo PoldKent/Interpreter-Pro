@@ -2,6 +2,12 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.0.0-rc.8] - 2026-12-10
+
+### Precisión
+- Perfil con tarjeta gráfica: mejor elección entre Whisper y Parakeet, calibrada con las cuatro llamadas reales (error total 16,0 % → 15,4 %; llamada de 70 s 14,0 % → 7,3 %). Whisper ya no añade frases cuando Parakeet no oyó voz (por ejemplo, «Phone ringing.» con un timbre); vale la versión de Whisper si contiene la frase corta de Parakeet («Okay.» frente a «Okay. Thank you.»); umbral de coincidencia 0,25. Se eliminan las anotaciones entre asteriscos («*phone rings*»).
+- Comparación con Live Captions en `bench/README.md`.
+
 ## [1.0.0-rc.7] - 2026-12-10
 
 ### Rendimiento

@@ -2,6 +2,11 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.0.0-rc.4] - 2026-12-10
+
+### Corregido
+- Con tarjeta gráfica, el español no aparecía: Whisper large-v3-turbo, obligado a escribir en inglés una frase en español, la traducía con mucha seguridad y esa versión ganaba. Ahora el idioma de cada frase lo decide la detección de idioma de Whisper (inglés o español) y la frase se transcribe una sola vez, lo que además es el doble de rápido.
+
 ## [1.0.0-rc.3] - 2026-12-09
 
 ### Precisión

@@ -10,7 +10,7 @@ import {
   Tensor,
   env,
 } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
-import { meanLogProb, pickBest, disposeOutputs, shouldCheckSplit, splitByLanguage } from './score.js';
+import { meanLogProb, disposeOutputs, hasLetters, splitPoint } from './score.js';
 
 env.allowLocalModels = false;
 
@@ -124,27 +124,35 @@ async function decode(input_features, encoder_outputs, language, seconds, withSc
 }
 
 async function transcribe({ audio, lang, kind }) {
-  if (kind !== 'final') return transcribeOnce(audio, lang, kind);
-  const both = await transcribeOnce(audio, lang, kind);
-  let r = both.best;
-  // Si la frase parece contener los dos idiomas, se transcribe cada parte por separado.
-  if (shouldCheckSplit(both.best, both.other, audio.length)) {
-    const parts = await splitByLanguage(audio, (a) => transcribeOnce(a, lang, 'final'));
-    if (parts) r = { ...parts[0], parts };
+  const r = await transcribeOnce(audio, lang, kind);
+  if (kind !== 'final') return r;
+  // Frase con los dos idiomas sin pausa: poco texto para su duración. Se corta en la pausa interna más
+  // larga y cada parte se transcribe con su propio idioma detectado.
+  let out = r;
+  const seconds = audio.length / 16000;
+  if (lang === 'auto' && seconds >= 3 && hasLetters(r.text) && r.text.length / seconds < 11) {
+    const at = splitPoint(audio);
+    if (at >= 16000 && audio.length - at >= 16000) {
+      const a = await transcribeOnce(audio.slice(0, at), lang, kind);
+      const b = await transcribeOnce(audio.slice(at), lang, kind);
+      if (a.lang !== b.lang && hasLetters(a.text) && hasLetters(b.text)) out = { ...a, parts: [a, b] };
+    }
   }
   // Con un solo idioma elegido, lo que se diga en el otro se omite.
   if (lang === 'en' || lang === 'es') {
-    if (r.parts) { const keep = r.parts.find((p) => p.lang === lang); return keep ? { text: keep.text, lang } : { text: '', lang: r.lang }; }
-    if (r.lang !== lang) return { text: '', lang: r.lang };
+    if (out.parts) { const keep = out.parts.find((p) => p.lang === lang); return keep ? { text: keep.text, lang } : { text: '', lang: out.lang }; }
+    if (out.lang !== lang) return { text: '', lang: out.lang };
   }
-  return r;
+  return out;
 }
 
+// El idioma lo decide la detección de idioma de Whisper (solo entre inglés y español). No se transcribe
+// con los dos idiomas para quedarse con el más probable: un modelo grande como large-v3-turbo, obligado a
+// escribir en inglés una frase en español, la traduce con mucha seguridad, y el español nunca ganaba.
 async function transcribeOnce(audio, lang, kind) {
   const inputs = await processor(audio);
   const input_features = inputs.input_features;
-
-  // El codificador se ejecuta una sola vez y se reutiliza para los dos idiomas.
+  // El codificador se ejecuta una sola vez y se reutiliza para detectar el idioma y transcribir.
   const prepared = await model._prepare_encoder_decoder_kwargs_for_generation({
     inputs_tensor: input_features,
     model_inputs: { input_features },
@@ -152,17 +160,10 @@ async function transcribeOnce(audio, lang, kind) {
     generation_config: model.generation_config,
   });
   const encoder_outputs = prepared.encoder_outputs;
-  const seconds = audio.length / 16000;
-
-  // Texto provisional (solo en el modo Whisper): un único motor con el idioma detectado, para ir rápido.
-  if (kind !== 'final') {
-    const language = lang === 'auto' ? await detectLang(encoder_outputs, input_features) : lang;
-    return decode(input_features, encoder_outputs, language, seconds, false);
-  }
-  const en = await decode(input_features, encoder_outputs, 'en', seconds, true);
-  const es = await decode(input_features, encoder_outputs, 'es', seconds, true);
-  const best = pickBest([en, es]);
-  return { best, other: best === en ? es : en };
+  const language = await detectLang(encoder_outputs, input_features);
+  // Con un solo idioma elegido, lo que esté en el otro no se transcribe.
+  if ((lang === 'en' || lang === 'es') && language !== lang) return { text: '', lang: language, score: 0 };
+  return decode(input_features, encoder_outputs, language, audio.length / 16000, false);
 }
 
 self.onmessage = async (e) => {

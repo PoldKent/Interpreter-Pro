@@ -6,7 +6,7 @@
 
 Sin costo, sin anuncios y sin registro. El reconocimiento de voz se realiza en su propio equipo.
 
-**Versión candidata v1.0.0-rc.12** · [Cambios](CHANGELOG.md)
+**Versión candidata v1.0.0-rc.14** · [Cambios](CHANGELOG.md)
 
 [**▶ Abrir Interpreter Pro**](https://poldkent.github.io/Interpreter-Pro/) · [**♥ Apoyar el proyecto**](SUPPORT.md) · [Reportar un problema](https://github.com/PoldKent/Interpreter-Pro/issues)
 
@@ -23,7 +23,7 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 | | |
 | --- | --- |
 | 🌎 **Inglés y español a la vez** | Un modelo de inglés y otro de español escuchan a la vez; cada frase aparece en el idioma en que se dijo, sin elegirlo. |
-| ⚡ **Texto mientras se habla, sin tarjeta gráfica** | Las palabras aparecen aproximadamente un segundo después de decirlas, también en un portátil de 2012 con 4 GB (Intel Core i5/i7 de 3.ª generación). |
+| ⚡ **Texto mientras se habla, con o sin tarjeta gráfica** | Las palabras aparecen aproximadamente un segundo después de decirlas, también en un portátil de 2012 con 4 GB (Intel Core i5/i7 de 3.ª generación). Con una tarjeta gráfica rápida, Whisper large-v3-turbo corrige cada frase sin detener el texto en vivo. |
 | 🪟 **Ventana flotante** | Discreta, con el tamaño de letra, los colores y el tamaño de ventana que se elijan. |
 | 📋 **Texto seleccionable** | Se copia con Ctrl+C. El texto nuevo no interrumpe una selección activa. |
 | 💾 **Historial** | Automático (un historial continuo) o Manual con grabación (cada llamada por separado, con su texto y una copia del audio). |
@@ -42,7 +42,7 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 | Tarjeta gráfica | No se necesita | — |
 
 - La pestaña de la aplicación usa alrededor de 0,5 GB de memoria con los modelos cargados. Si los modelos no pueden cargarse, la aplicación usa automáticamente el modelo ligero (Moonshine) y lo indica.
-- En un ordenador con tarjeta gráfica compatible con WebGPU y más de 4 GB de memoria se usan modelos más grandes (unos 1,7 GB de descarga; ver Motores).
+- En un ordenador con tarjeta gráfica compatible con WebGPU y más de 4 GB de memoria, Whisper large-v3-turbo corrige cada frase en la GPU (unos 1,4 GB más de descarga, en segundo plano, sin retrasar el inicio). Solo se usa si la tarjeta gráfica es lo bastante rápida; si no, el equipo funciona como uno sin tarjeta gráfica (ver Motores).
 - En teléfonos y tabletas se usa el modelo ligero (Moonshine, unos 130 MB).
 - En Chrome 109 (Windows 7) no existen las ventanas siempre visibles: los subtítulos se abren en una ventana convencional.
 - La página debe abrirse por `https://` (GitHub Pages) para poder usar el micrófono.
@@ -87,6 +87,15 @@ En Chrome para Android y Safari para iPhone y iPad, los subtítulos se muestran 
 | --- | --- | --- | --- | --- | --- | --- |
 | **Kroko inglés + español** (rc.9) | 10,1 % | 17,7 % | 15,0 % | 30,7 % | **20,0 %** | Sí |
 | Parakeet v3 (rc.2 a rc.8) | 11,8 % | 19,0 % | 18,6 % | 33,0 % | 22,0 % | No en equipos modestos |
+
+Con tarjeta gráfica (mismas 318 frases; Whisper large-v3-turbo medido con su exportación int8 en la CPU, porque aquí no hay GPU; la referencia también es Whisper large-v3-turbo, lo que favorece a estos perfiles):
+
+| Perfil con tarjeta gráfica | Llamada 70 s | Español 13 min | Inglés 3 min | Inglés con acento | Total | Texto mientras se habla |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Kroko + corrección con Whisper** (rc.14) | 7,3 % | 13,2 % | 8,5 % | 24,3 % | **14,8 %** | Sí, en cualquier equipo |
+| Parakeet + Whisper (rc.3 a rc.13) | 7,3 % | 12,9 % | 8,3 % | 22,0 % | 14,0 % | No con CPU modesta; cada frase esperaba a los dos modelos |
+
+Whisper sustituye la versión de Kroko en 289 de las 318 frases. Las que conserva son, sobre todo, frases cortas de la llamada con acento en las que Kroko se equivocó mucho y la comparación no permite confirmar a Whisper.
 
 En el tramo de la llamada de 70 s que mostró Windows Live Captions: Live Captions 7,2 %, Kroko 10,1 %, Parakeet 12,2 %. En el audio sintético, Kroko comete un 0,8 % de error en las frases que cambian de inglés a español sin pausa y un 1,0 % en las de llamada.
 
@@ -137,7 +146,8 @@ En el audio sintético los dos motores son casi perfectos; en la llamada real, q
 | Se oye su propia voz dos veces en el texto | El micrófono y el audio del sistema son el mismo dispositivo. Elija entradas distintas. |
 | El texto llega con retraso | Debajo del botón principal se indica cuánto tarda cada frase. Cierre otras pestañas y aplicaciones pesadas. |
 | La ventana flotante no queda encima | Requiere Chrome o Edge 116 o posterior. En versiones anteriores se abre una ventana convencional. |
-| «No se pudo completar la descarga del modelo…» | La conexión con huggingface.co se interrumpió varias veces seguidas. Cada descarga se reintenta y continúa donde se cortó; si aun así no termina, la aplicación sigue con el reconocimiento en la CPU y descarga el modelo en segundo plano. Cuando termina, se usa la tarjeta gráfica al pulsar Empezar de nuevo. Si el aviso se repite, compruebe que la red, un proxy o el antivirus no bloquean huggingface.co ni hf.co. |
+| «No se pudo completar la descarga del modelo…» | La conexión con huggingface.co se interrumpió varias veces seguidas. Cada descarga se reintenta y continúa donde se cortó; si aun así no termina, Kroko sigue escribiendo el texto en la CPU y el modelo de la tarjeta gráfica se descarga en segundo plano. Cuando termina, la corrección con la tarjeta gráfica se activa sola. Si el aviso se repite, compruebe que la red, un proxy o el antivirus no bloquean huggingface.co ni hf.co. |
+| «La tarjeta gráfica de este equipo tardó … s en revisar una frase de prueba» | La tarjeta gráfica (por ejemplo, una gráfica integrada antigua) es más lenta que el habla con Whisper large-v3-turbo. El texto sigue apareciendo mientras se habla con Kroko, como en un equipo sin tarjeta gráfica. La aplicación lo recuerda durante 30 días y no vuelve a cargar el modelo de la tarjeta gráfica en ese equipo. |
 
 ## ♥ Apoyar Interpreter Pro
 
@@ -166,12 +176,12 @@ A continuación, abra http://localhost:8000. GitHub Pages publica la rama `main`
 
 La configuración está calibrada y no se elige en la interfaz:
 
-- **Perfil por equipo:** en un ordenador con tarjeta gráfica real (WebGPU) y más de 4 GB de memoria, la aplicación usa *Rápido y preciso*: Parakeet escribe el texto provisional y [Whisper large-v3-turbo](https://huggingface.co/onnx-community/whisper-large-v3-turbo) en fp16 en la GPU transcribe cada frase final. Si la GPU no está disponible, usa Kroko. Parakeet y Whisper transcriben cada frase a la vez: la versión de Whisper solo se muestra si coincide razonablemente con la de Parakeet (al menos una cuarta parte de las palabras en común, o todas las palabras si Parakeet escribió solo una o dos); si no, se muestra la de Parakeet. Si en las primeras frases casi nunca coinciden (por ejemplo, porque la tarjeta gráfica da resultados incorrectos), la aplicación sigue solo con Parakeet durante esa sesión. En los demás equipos (por ejemplo, el Zenbook o un Core i7-3517U), Kroko en la CPU.
+- **Perfil por equipo:** en todos los ordenadores, Kroko (en la CPU) escribe el texto mientras se habla y da cada frase por definitiva. En un ordenador con tarjeta gráfica real (WebGPU) y más de 4 GB de memoria, además, [Whisper large-v3-turbo](https://huggingface.co/onnx-community/whisper-large-v3-turbo) en fp16 en la GPU vuelve a transcribir cada frase (desde la v1.0.0-rc.14; antes, Parakeet escribía el texto en vivo y cada frase esperaba a Parakeet y a Whisper, lo que retrasaba todo el texto en equipos con buena CPU y gráfica integrada, o con CPU modesta y tarjeta gráfica). Whisper se carga en segundo plano después de empezar. Su versión solo sustituye a la de Kroko si coinciden razonablemente (al menos una cuarta parte de las palabras en común, o todas las palabras si Kroko escribió solo una o dos); si en las primeras frases casi nunca coinciden (por ejemplo, porque la tarjeta gráfica da resultados incorrectos), se sigue solo con Kroko durante esa sesión. Si Whisper termina antes que Kroko, se compara con el texto en vivo y la frase queda definitiva al momento; si termina después, la frase se corrige en su sitio (nunca mientras está seleccionada). Velocidad mínima: una frase de prueba de 3 s en menos de 1,5 s al cargar el modelo (si no, se usa solo Kroko y se recuerda 30 días para esa tarjeta gráfica) y, durante el uso, correcciones con una mediana de menos de 5 s después de cada frase. En los demás equipos (por ejemplo, el Zenbook o un Core i7-3517U), solo Kroko.
 - **Ordenador sin tarjeta gráfica (Kroko):** dos modelos Zipformer transducer en streaming de [Kroko ASR](https://huggingface.co/Banafo/Kroko-ASR) (Banafo, licencia [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)), uno de inglés (70 MB) y otro de español (155 MB), en la exportación de sherpa-onnx ([inglés](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06), [español](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-es-kroko-2025-08-06)), sin modificar. Cada modelo funciona en su propio Web Worker con ONNX Runtime Web 1.22 (un hilo cada uno) y recibe todo el audio sin cortes, en bloques de 1,28 s: el texto provisional aparece unos 0,9 s después de cada palabra (más el cálculo: se estiman 0,3–0,5 s en un Core i5/i7 de 3.ª generación). Al cerrarse cada frase se toman las palabras que cada modelo escribió en ese tramo y se elige el idioma con las palabras más frecuentes de cada idioma y la confianza de cada modelo; con menos de tres palabras se mantiene el idioma de la frase anterior. La frase queda definitiva 1,1–1,6 s después de terminar. El banco de filtros de Kaldi, el estado del codificador y la decodificación voraz están en `js/kroko.js` (resultado idéntico al de sherpa-onnx). Cálculo en WebAssembly: 0,10 s (inglés) y 0,16 s (español) por segundo de audio en un Xeon actual; se estima 0,2–0,4 en un Core i7-3517U, en núcleos distintos.
-- **Parakeet (con tarjeta gráfica y en el modo de pruebas):** [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) de NVIDIA (CC-BY-4.0), exportación int8 de [sherpa-onnx](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8), ejecutado con ONNX Runtime Web 1.22 en WebAssembly. El preprocesado (espectrograma mel de 128 bandas) y la decodificación voraz TDT están en `js/parakeet.js`. El modelo se guarda en la caché del navegador tras la primera descarga.
+- **Parakeet (solo en el modo de pruebas):** [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) de NVIDIA (CC-BY-4.0), exportación int8 de [sherpa-onnx](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8), ejecutado con ONNX Runtime Web 1.22 en WebAssembly. El preprocesado (espectrograma mel de 128 bandas) y la decodificación voraz TDT están en `js/parakeet.js`. El modelo se guarda en la caché del navegador tras la primera descarga.
 - **Varios núcleos:** `coi-sw.js` es un service worker que añade las cabeceras COOP/COEP (GitHub Pages no permite configurarlas). Con el aislamiento de origen, ONNX Runtime usa hasta 8 hilos en el ordenador (todos los núcleos menos uno) y hasta 4 en el teléfono (Moonshine). La corrección de cada frase reutiliza el resultado del codificador; si se acumulan más de 2 s de audio por corregir, las frases en espera se corrigen con una sola pasada en el idioma ya reconocido.
 - **Frases con los dos idiomas:** si una frase tiene poco texto para su duración, se corta en la pausa interna más larga y cada parte se transcribe por separado (`js/score.js`). Si las partes están en idiomas distintos, cada una va en su propia línea. El idioma de cada línea se deduce del texto.
-- **Texto provisional con Parakeet:** se recalcula cada segundo de audio nuevo solo si el equipo procesa la frase en menos del 30 % de su duración; en equipos lentos la CPU se reserva para el texto final.
+- **Texto provisional con Parakeet (modo de pruebas):** se recalcula cada segundo de audio nuevo solo si el equipo procesa la frase en menos del 30 % de su duración; en equipos lentos la CPU se reserva para el texto final.
 - **Teléfonos y modelo de respaldo:** Moonshine base en inglés y en español con Transformers.js 3.8.1 (`js/moonshine-worker.js`), cada frase con los dos motores y la versión más probable.
 - **Modo de pruebas:** con `?pruebas` en la dirección vuelven a aparecer los selectores de motor y de modelo (Kroko, Parakeet, Moonshine más Whisper, Moonshine). La tarjeta gráfica solo se usa con Whisper, con un adaptador WebGPU real que responda en menos de 3 s, y nunca con 4 GB de memoria o menos.
 

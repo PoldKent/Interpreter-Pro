@@ -74,13 +74,17 @@ if (!TEST_MODE) { settings.engine = MOBILE ? 'moonshine' : 'kroko'; settings.mMo
 // Equipos como el Zenbook UX32 (GeForce GT 620M, Windows 7, Chrome 109) no tienen WebGPU: nunca se intenta.
 const LOW_MEMORY = !!(navigator.deviceMemory && navigator.deviceMemory <= 4);
 let gpuCheck = null;
+// Adaptador WebGPU de este equipo (fabricante, arquitectura y modelo), para recordar si resultó lento.
+let gpuAdapterKey = '';
 function capableGpu() {
   if (!gpuCheck) {
     gpuCheck = (async () => {
       if (MOBILE || LOW_MEMORY || !navigator.gpu) return false;
       try {
         const a = await Promise.race([navigator.gpu.requestAdapter(), new Promise((r) => setTimeout(() => r(null), 3000))]);
-        return !!a && !(a.isFallbackAdapter || (a.info && a.info.isFallbackAdapter));
+        const info = (a && a.info) || {};
+        gpuAdapterKey = [info.vendor, info.architecture, info.device, info.description].join('|');
+        return !!a && !(a.isFallbackAdapter || info.isFallbackAdapter);
       } catch (e) { return false; }
     })();
   }
@@ -215,6 +219,12 @@ const engineInfo = {};
 
 // Mensajes de progreso de la descarga y de estado, comunes a todos los motores. Devuelve true si lo atendió.
 function loadMessage(kind, m) {
+  // La corrección con la tarjeta gráfica se prepara en segundo plano, con los subtítulos ya en marcha: su
+  // progreso se muestra junto al nombre del modelo, sin tapar el estado («Escuchando…»).
+  if (kind === 'whisper' && corrector.state === 'loading' && (m.type === 'progress' || m.type === 'status')) {
+    corrector.progress(m);
+    return true;
+  }
   if (m.type === 'progress') {
     if (m.file) downloads[kind + m.file] = { loaded: m.loaded, total: m.total };
     const all = Object.values(downloads);
@@ -270,7 +280,7 @@ class Engine {
         const m = e.data;
         if (loadMessage(this.kind, m)) return;
         if (m.type === 'ready') {
-          this.ready = true; this.loadedKey = key; this.loading = null; this.device = m.device;
+          this.ready = true; this.loadedKey = key; this.loading = null; this.device = m.device; this.warmMs = m.warmMs;
           engineInfo[this.kind] = `${labelOf(m.model)} en ${m.device === 'webgpu' ? 'GPU' : 'CPU'}${m.threads > 1 ? ` (${m.threads} hilos)` : ''}`;
           resolve();
         } else if (m.type === 'error' && !this.ready) {
@@ -412,34 +422,18 @@ class StreamEngine {
 }
 
 const engines = { moonshine: new Engine('moonshine'), whisper: new Engine('whisper'), parakeet: new Engine('parakeet'), kroko: new StreamEngine() };
+// Kroko escucha sin cortes en todos los ordenadores: sin tarjeta gráfica (motor «kroko») y con ella («hybrid»,
+// donde además Whisper corrige cada frase en la GPU). El texto en vivo nunca depende de la tarjeta gráfica.
+const streaming = () => settings.engine === 'kroko' || (settings.engine === 'hybrid' && !MOBILE);
+const gpuProfile = () => settings.engine === 'hybrid' && !MOBILE;
 const asr = {
   // Qué motor escribe el texto provisional y cuál la frase final, según el modo elegido.
-  // «Rápido y preciso» en el ordenador: Parakeet escribe el texto provisional y Whisper large-v3-turbo (GPU) la frase final.
-  live() { return engines[settings.engine === 'kroko' ? 'kroko' : settings.engine === 'parakeet' || (settings.engine === 'hybrid' && !MOBILE) ? 'parakeet' : settings.engine === 'whisper' ? 'whisper' : 'moonshine']; },
+  live() { return engines[streaming() ? 'kroko' : settings.engine === 'parakeet' ? 'parakeet' : settings.engine === 'whisper' ? 'whisper' : 'moonshine']; },
   final() { return engines[settings.engine === 'kroko' ? 'kroko' : settings.engine === 'parakeet' ? 'parakeet' : settings.engine === 'moonshine' ? 'moonshine' : 'whisper']; },
   markStale() { if (this.live().stale() || this.final().stale()) setStatus('El nuevo modelo se cargará al iniciar.'); },
   async load() {
-    // Los modelos de la tarjeta gráfica terminaron de descargarse en segundo plano: se vuelve a usar la GPU.
-    if (gpuRetry.state === 'ready' && settings.engine === 'kroko') { settings.engine = 'hybrid'; gpuRetry.state = 'idle'; }
     try { await this.loadNeeded(); } catch (e) {
-      if (settings.engine === 'hybrid' && !TEST_MODE) {
-        // Sin Whisper en la tarjeta gráfica, el motor de la CPU (Kroko).
-        console.warn('Perfil con tarjeta gráfica no disponible:', e);
-        settings.engine = 'kroko';
-        if (e.download) {
-          // La tarjeta gráfica ni siquiera llegó a usarse: falló la descarga de un archivo del modelo.
-          const d = e.download;
-          showNote(`No se pudo completar la descarga del modelo de alta precisión para la tarjeta gráfica: ${d.reason}`
-            + `${fileNote(d)}. El problema está en la descarga, no en la tarjeta gráfica.`
-            + ' Mientras tanto se utiliza el reconocimiento en la CPU. La descarga continúa en segundo plano;'
-            + ' cuando termine, la tarjeta gráfica se utilizará al pulsar Empezar de nuevo.');
-          retryGpuDownload();
-        } else {
-          showNote('No se pudo iniciar el modelo de alta precisión con la tarjeta gráfica; se utiliza el reconocimiento en la CPU. Detalle: ' + (e.message || e));
-        }
-        return this.load();
-      }
-      if (settings.engine !== 'parakeet' && settings.engine !== 'kroko') throw e;
+      if (!['parakeet', 'kroko'].includes(settings.engine) && !gpuProfile()) throw e;
       // Si el modelo no puede cargarse (memoria insuficiente, navegador sin soporte, descarga fallida), se usa
       // Moonshine, más ligero, en esta sesión. La próxima vez se vuelve a intentar.
       console.warn(settings.engine, 'no disponible:', e);
@@ -451,40 +445,165 @@ const asr = {
     }
   },
   async loadNeeded() {
-    const need = new Set([this.live(), this.final()]);
+    const gpu = gpuProfile();
+    const need = new Set(gpu ? [engines.kroko, engines.whisper] : [this.live(), this.final()]);
     for (const e of Object.values(engines)) if (!need.has(e) && (e.worker || (e.workers && Object.keys(e.workers).length))) { e.stop(); delete engineInfo[e.kind]; }
-    await Promise.all([...need].map((e) => e.load()));
-    // Whisper large-v3-turbo sin GPU sería mucho más lento que el habla: se usa el motor de la CPU (Kroko).
-    if (settings.engine === 'hybrid' && !TEST_MODE && engines.whisper.device !== 'webgpu') {
-      engines.whisper.stop(); delete engineInfo.whisper;
-      settings.engine = 'kroko';
-      return this.loadNeeded();
-    }
+    if (gpu) {
+      // Perfil con tarjeta gráfica: se empieza en cuanto Kroko está listo. Whisper se prepara en segundo plano
+      // (la primera vez descarga unos 1,4 GB) y corrige las frases desde que termina, si la GPU es lo bastante rápida.
+      await engines.kroko.load();
+      corrector.start();
+    } else await Promise.all([...need].map((e) => e.load()));
     $('progress').hidden = true;
-    $('engine-info').textContent = settings.engine === 'hybrid'
-      ? `En vivo: ${engineInfo[this.live().kind]} · Frase final: ${engineInfo.whisper}`
-      : `Modelo ${engineInfo[this.live().kind]}`;
+    showEngineInfo();
   },
-  submitFinal(seg, audio) {
-    if (settings.engine === 'kroko') { engines.kroko.endPhrase(seg); return; }
-    // «Rápido y preciso» en el ordenador: Parakeet (CPU) y Whisper (GPU) transcriben la frase a la vez y se
-    // comparan (ver chooseFinal). Whisper recibe como pista el idioma que Parakeet ya mostró en vivo.
-    if (settings.engine === 'hybrid' && !MOBILE && engines.parakeet.ready) {
-      if (!whisperTrusted || !engines.whisper.ready) { engines.parakeet.submitFinal(seg, audio); return; }
-      pairs.set(seg.id, {});
-      const live = liveLangs.get(seg.id);
-      engines.whisper.submitFinal(seg, audio.slice(), live);
-      engines.parakeet.submitFinal(seg, audio);
+  // hint: { lang, text } que el texto en vivo mostraba al cerrarse la frase.
+  submitFinal(seg, audio, hint) {
+    if (streaming()) {
+      // La corrección se registra antes de cerrar la frase en Kroko, para que su versión la encuentre.
+      if (gpuProfile() && corrector.active()) corrector.submit(seg, audio, hint);
+      engines.kroko.endPhrase(seg);
       return;
     }
     this.final().submitFinal(seg, audio);
   },
-  submitLive(seg, audio) { return settings.engine === 'kroko' ? false : this.live().submitLive(seg, audio); },
+  submitLive(seg, audio) { return streaming() ? false : this.live().submitLive(seg, audio); },
 };
 
+function showEngineInfo() {
+  const el = $('engine-info');
+  if (gpuProfile()) {
+    const c = corrector.state === 'ready' ? `corrección con ${engineInfo.whisper}`
+      : corrector.state === 'loading' ? `corrección con la tarjeta gráfica: ${corrector.note || 'preparando el modelo…'}`
+      : `sin corrección de la tarjeta gráfica${corrector.why ? ` (${corrector.why})` : ''}`;
+    el.textContent = `Modelo ${engineInfo.kroko || 'Kroko'} · ${c}`;
+  } else if (settings.engine === 'hybrid') {
+    el.textContent = `En vivo: ${engineInfo[asr.live().kind]} · Frase final: ${engineInfo.whisper}`;
+  } else el.textContent = `Modelo ${engineInfo[asr.live().kind]}`;
+}
+
+// ---------- Corrección con la tarjeta gráfica ----------
+// Perfil con tarjeta gráfica (desde la v1.0.0-rc.14): Kroko escribe el texto en vivo y la frase definitiva igual
+// que en un ordenador sin GPU, y Whisper large-v3-turbo (el modelo de Vibe) vuelve a transcribir cada frase en
+// la GPU. Si su versión coincide razonablemente con la de Kroko (ver chooseFinal), la sustituye.
+// Antes, Parakeet escribía el texto en vivo en la CPU y cada frase esperaba a Parakeet y a Whisper: en un equipo
+// con buena CPU y gráfica integrada, o con CPU modesta y tarjeta gráfica, uno de los dos frenaba todo.
+// Velocidad mínima: la prueba de una frase de 3 s al cargar (warmMs) debe tardar menos de SLOW_GPU_MS. Si tarda
+// más, la tarjeta gráfica no se usa y se recuerda durante 30 días para ese adaptador (no se vuelve a cargar).
+const SLOW_GPU_MS = 1500;
+// Tiempo que se espera la corrección después de la frase definitiva de Kroko antes de mostrar esta como definitiva.
+// Si Whisper llega más tarde, corrige la frase en su sitio.
+const CORRECTION_WAIT_MS = 800;
+// Si Kroko no escribió nada, se espera algo más: Whisper puede haber oído una frase que Kroko omitió.
+const EMPTY_WAIT_MS = 4000;
+// Si las correcciones llegan, de mediana, más de LATE_MS después del final de la frase, la tarjeta gráfica no da
+// abasto en este equipo: se deja de usar en esta sesión (Kroko sigue escribiendo y corrigiendo el texto en vivo).
+const LATE_MS = 5000;
+// Frases esperando a la tarjeta gráfica: con más, la más antigua se queda con la versión de Kroko.
+const MAX_WAITING = 2;
+const GPU_KEY = 'ip.gpu.v1';
+const corrector = {
+  state: 'idle', // idle · loading · ready · off
+  why: '', note: '', reason: '', files: {}, lat: [],
+  active() { return this.state === 'ready' && whisperTrusted && engines.whisper.ready; },
+  start() {
+    if (this.state === 'loading' || (this.state === 'ready' && engines.whisper.ready)) return;
+    // Desactivada por lentitud (o por un error que no es de descarga): no se reintenta en esta sesión.
+    if (this.state === 'off' && this.reason !== 'download') return;
+    if (this.state === 'off' && gpuRetry.state !== 'ready') return;
+    if (gpuRetry.state === 'ready') gpuRetry.state = 'idle';
+    const slow = rememberedSlowGpu();
+    if (slow && !TEST_MODE) { this.off('slow', `tarjeta gráfica lenta: ${secs(slow.ms)} s por frase`); return; }
+    this.state = 'loading'; this.note = ''; this.files = {}; this.lat = [];
+    showEngineInfo();
+    engines.whisper.load().then(() => {
+      // Whisper large-v3-turbo sin GPU sería mucho más lento que el habla.
+      if (!TEST_MODE && engines.whisper.device !== 'webgpu') throw Object.assign(new Error('WebGPU no disponible en el proceso del modelo'), { nogpu: true });
+      const ms = engines.whisper.warmMs || 0;
+      console.info('Prueba de velocidad de la tarjeta gráfica:', ms, 'ms por frase');
+      if (!TEST_MODE && ms > SLOW_GPU_MS) {
+        rememberSlowGpu(ms);
+        this.off('slow', `tarjeta gráfica lenta: ${secs(ms)} s por frase`);
+        showNote(`La tarjeta gráfica de este equipo tardó ${secs(ms)} s en revisar una frase de prueba: no es lo bastante rápida para corregir en tiempo real.`
+          + ' Se utiliza Kroko en la CPU, que escribe el texto mientras se habla y corrige cada frase al terminarla, como en los equipos sin tarjeta gráfica.');
+        return;
+      }
+      this.state = 'ready'; this.why = '';
+      showEngineInfo();
+    }).catch((e) => {
+      console.warn('Corrección con la tarjeta gráfica no disponible:', e);
+      if (e.download) {
+        // La tarjeta gráfica ni siquiera llegó a usarse: falló la descarga de un archivo del modelo.
+        const d = e.download;
+        this.off('download', 'descarga pendiente');
+        showNote(`No se pudo completar la descarga del modelo de alta precisión para la tarjeta gráfica: ${d.reason}`
+          + `${fileNote(d)}. El problema está en la descarga, no en la tarjeta gráfica.`
+          + ' Mientras tanto, Kroko escribe y corrige el texto en la CPU. La descarga continúa en segundo plano;'
+          + ' cuando termine, la corrección con la tarjeta gráfica se activará sola.');
+        retryGpuDownload();
+      } else {
+        this.off('error', 'no se pudo iniciar');
+        showNote('No se pudo iniciar la corrección con la tarjeta gráfica; Kroko escribe y corrige el texto en la CPU. Detalle: ' + (e.message || e));
+      }
+    });
+  },
+  off(reason, why) {
+    engines.whisper.stop(); delete engineInfo.whisper;
+    this.state = 'off'; this.reason = reason; this.why = why;
+    // Las frases que esperaban la corrección se quedan con la versión de Kroko.
+    for (const [id, pair] of pairs) if (!pair.whisper) pairResult({ type: 'result', kind: 'final', segment: id, text: '', lang: '', skipped: true }, 'whisper');
+    showEngineInfo();
+  },
+  progress(m) {
+    if (m.type === 'status') this.note = m.message.replace(/…$/, '').toLowerCase() + '…';
+    else {
+      if (m.file) this.files[m.file] = { loaded: m.loaded, total: m.total };
+      const all = Object.values(this.files);
+      const loaded = all.reduce((x, f) => x + f.loaded, 0), total = all.reduce((x, f) => x + f.total, 0);
+      this.note = `descargando ${mb(loaded)} de ${mb(total)} (solo la primera vez)`;
+    }
+    showEngineInfo();
+  },
+  submit(seg, audio, hint = {}) {
+    const lang = hint.text && wordsOf(hint.text).length >= 3 ? hint.lang : undefined;
+    pairs.set(seg.id, { at: performance.now(), live: hint.text || '', liveLang: lang });
+    // La tarjeta gráfica no da abasto en este momento: la frase más antigua en espera se queda con Kroko.
+    const waiting = engines.whisper.queue.filter((j) => j.kind === 'final');
+    if (waiting.length >= MAX_WAITING) {
+      const old = waiting[0];
+      engines.whisper.queue.splice(engines.whisper.queue.indexOf(old), 1);
+      pairResult({ type: 'result', kind: 'final', segment: old.segment, text: '', lang: '', skipped: true }, 'whisper');
+    }
+    engines.whisper.submitFinal(seg, audio, lang);
+  },
+  // Tiempo desde el final de la frase hasta la corrección.
+  measure(ms) {
+    this.lat.push(ms);
+    if (this.lat.length > 8) this.lat.shift();
+    if (TEST_MODE || this.lat.length < 6) return;
+    const median = this.lat.slice().sort((x, y) => x - y)[this.lat.length >> 1];
+    if (median > LATE_MS) {
+      rememberSlowGpu(median);
+      this.off('slow', 'la tarjeta gráfica no da abasto');
+      showNote('La tarjeta gráfica de este equipo no consigue corregir las frases a tiempo; durante esta sesión Kroko escribe y corrige el texto en la CPU.');
+    }
+  },
+};
+
+function rememberedSlowGpu() {
+  try {
+    const g = JSON.parse(localStorage.getItem(GPU_KEY) || 'null');
+    if (g && g.key === gpuAdapterKey && Date.now() - g.at < 30 * 864e5) return g;
+  } catch (e) { /* sin almacenamiento */ }
+  return null;
+}
+function rememberSlowGpu(ms) {
+  try { localStorage.setItem(GPU_KEY, JSON.stringify({ key: gpuAdapterKey, ms: Math.round(ms), at: Date.now() })); } catch (e) { /* */ }
+}
+
 // Descarga en segundo plano de los modelos del perfil con tarjeta gráfica, después de un corte de la conexión.
-// Mientras tanto se transcribe con la CPU (Kroko). Cada archivo terminado queda en la caché, así que cada intento
-// continúa donde quedó el anterior. Al terminar, la siguiente vez que se pulse Empezar se usa la tarjeta gráfica.
+// Mientras tanto, Kroko transcribe en la CPU. Cada archivo terminado queda en la caché, así que cada intento
+// continúa donde quedó el anterior. Al terminar, la corrección con la tarjeta gráfica se activa sola.
 const GPU_RETRY_WAITS = [20e3, 60e3, 180e3, 300e3, 600e3];
 const gpuRetry = { state: 'idle' }; // idle · downloading · ready · failed
 function downloadOnly(file, msg) {
@@ -506,22 +625,17 @@ function retryGpuDownload() {
     for (const wait of GPU_RETRY_WAITS) {
       await new Promise((r) => setTimeout(r, wait));
       try {
-        // Se espera a que terminen las dos descargas, aunque una falle, para no repetir la otra a la vez.
-        const done = await Promise.allSettled([
-          downloadOnly('./parakeet-worker.js', {}),
-          downloadOnly('./asr-worker.js', { modelKey: 'turbo', devicePref: settings.device }),
-        ]);
-        const failed = done.find((r) => r.status === 'rejected');
-        if (failed) throw failed.reason;
+        await downloadOnly('./asr-worker.js', { modelKey: 'turbo', devicePref: settings.device });
         gpuRetry.state = 'ready';
-        showNote(running
-          ? 'Ya se descargó el modelo de alta precisión para la tarjeta gráfica. Se utilizará la próxima vez que pulse Empezar.'
-          : 'Ya se descargó el modelo de alta precisión para la tarjeta gráfica. Se utilizará al pulsar Empezar.');
+        if (running && gpuProfile()) {
+          showNote('Ya se descargó el modelo de alta precisión para la tarjeta gráfica. La corrección de las frases se activará en unos segundos.');
+          corrector.start();
+        } else showNote('Ya se descargó el modelo de alta precisión para la tarjeta gráfica. Se utilizará al pulsar Empezar.');
         return;
       } catch (e) { console.warn('Descarga en segundo plano sin completar:', e); }
     }
     gpuRetry.state = 'failed';
-    showNote('No fue posible descargar el modelo para la tarjeta gráfica. En esta sesión se sigue utilizando la CPU; se volverá a intentar la próxima vez que abra la aplicación.');
+    showNote('No fue posible descargar el modelo para la tarjeta gráfica. En esta sesión, Kroko sigue escribiendo y corrigiendo el texto en la CPU; se volverá a intentar la próxima vez que abra la aplicación.');
   })();
 }
 
@@ -570,12 +684,15 @@ function collapseRepeats(t) {
 let liveSeg = 0;
 // Menos de ~0,45 s de voz suele ser un golpe, una respiración o ruido, y es donde los modelos inventan frases.
 const MIN_VOICED = 15;
-// Frases finales en espera de la otra versión (Parakeet y Whisper), e idioma mostrado en vivo por frase.
+// Frases esperando la corrección de la tarjeta gráfica (perfil con GPU): id de frase -> { at, live, liveLang,
+// kroko, whisper, corrMs, timer, lines }.
 const pairs = new Map();
-const liveLangs = new Map();
-// Coincidencia de las últimas frases comparables (las dos con 3 palabras o más): true si Whisper y Parakeet coinciden.
+// Coincidencia de las últimas frases comparables (las dos con 3 palabras o más): true si Whisper y Kroko coinciden.
 const agreement = [];
 let whisperTrusted = true;
+// Si Whisper llega antes que la frase definitiva de Kroko, se decide ya comparándolo con el texto en vivo
+// (medido con las llamadas reales, ver bench/streaming/score-correction.py).
+const EARLY_DECISION = true;
 
 // Palabras de una frase sin acentos ni signos, para comparar dos versiones.
 function wordsOf(t) { return norm(t || '').split(' ').filter((w) => w.length > 1); }
@@ -594,15 +711,15 @@ const textOf = (r) => (r.parts && r.parts.length > 1 ? r.parts.map((p) => p.text
 
 // Elige la versión final de una frase. Whisper large-v3-turbo suele ser más preciso, pero en algunos equipos
 // (controlador de la tarjeta gráfica, cálculo en fp16) elige mal el idioma o escribe texto sin sentido. Por eso
-// solo se acepta si coincide razonablemente con Parakeet; si no, se conserva la versión de Parakeet.
-function chooseFinal(pk, wh) {
-  const p = clean(textOf(pk)), w = clean(textOf(wh));
-  if (!w) return pk;
-  // Sin texto de Parakeet suele ser un ruido (un timbre, una respiración), donde Whisper inventa frases cortas
+// solo se acepta si coincide razonablemente con Kroko; si no, se conserva la versión de Kroko.
+function chooseFinal(base, wh) {
+  const p = clean(textOf(base)), w = clean(textOf(wh));
+  if (!w) return base;
+  // Sin texto de Kroko suele ser un ruido (un timbre, una respiración), donde Whisper inventa frases cortas
   // («Phone ringing.»); solo se acepta si tiene al menos 3 palabras.
-  if (!p) return whisperTrusted && wordsOf(w).length >= 3 ? wh : pk;
+  if (!p) return whisperTrusted && wordsOf(w).length >= 3 ? wh : base;
   const sim = similarity(p, w);
-  // Parakeet con 1 o 2 palabras que Whisper también escribe («Okay.» frente a «Okay. Thank you.»): vale Whisper.
+  // Kroko con 1 o 2 palabras que Whisper también escribe («Okay.» frente a «Okay. Thank you.»): vale Whisper.
   const pw = wordsOf(p), ww = new Set(wordsOf(w));
   const contained = pw.length <= 2 && pw.every((x) => ww.has(x));
   if (wordsOf(p).length >= 3 && wordsOf(w).length >= 3) {
@@ -610,59 +727,127 @@ function chooseFinal(pk, wh) {
     if (agreement.length > 10) agreement.shift();
     const bad = agreement.filter((x) => !x).length;
     if (whisperTrusted && agreement.length >= 6 && bad / agreement.length >= 0.6) {
-      // Casi nunca coinciden: Whisper no funciona bien en este equipo. Se usa solo Parakeet en esta sesión.
+      // Casi nunca coinciden: Whisper no funciona bien en este equipo. Se usa solo Kroko en esta sesión.
       whisperTrusted = false;
-      $('engine-info').textContent = `Modelo ${engineInfo.parakeet}`;
-      console.warn('Whisper descartado: no coincide con Parakeet en', bad, 'de', agreement.length, 'frases');
-      showNote('La corrección con la tarjeta gráfica no coincide con lo que se oye en este equipo; durante esta sesión se utiliza solo Parakeet.');
+      console.warn('Whisper descartado: no coincide con Kroko en', bad, 'de', agreement.length, 'frases');
+      corrector.off('error', 'no coincide con lo que se oye');
+      showNote('La corrección con la tarjeta gráfica no coincide con lo que se oye en este equipo; durante esta sesión Kroko escribe y corrige el texto en la CPU.');
     }
   }
-  if (sim < AGREE) console.info('Frase final de Parakeet (Whisper no coincide):', { parakeet: p, whisper: w, similitud: sim });
-  return whisperTrusted && (sim >= AGREE || contained) ? wh : pk;
+  if (sim < AGREE) console.info('Frase final de Kroko (Whisper no coincide):', { kroko: p, whisper: w, similitud: sim });
+  return whisperTrusted && (sim >= AGREE || contained) ? wh : base;
+}
+
+// Versión de Kroko o corrección de Whisper de una frase con corrección pendiente (perfil con GPU).
+// - Kroko primero (lo normal con una GPU lenta): su texto se ve enseguida, aún atenuado; si la corrección no
+//   llega en CORRECTION_WAIT_MS, la frase se da por definitiva y la corrección, si llega, se aplica en su sitio.
+// - Whisper primero (lo normal con una GPU rápida): se compara con el texto en vivo y, si coincide, la frase es
+//   definitiva al momento, antes que la de Kroko; si no, se espera a la versión de Kroko.
+function pairResult(m, kind) {
+  const id = m.segment, pair = pairs.get(id);
+  if (!pair) return;
+  if (kind === 'kroko') pair.kroko = m;
+  else {
+    pair.whisper = m;
+    if (!m.skipped && !m.failed) { pair.corrMs = performance.now() - pair.at; corrector.measure(pair.corrMs); }
+  }
+  if (pair.lines) {
+    // La frase ya se mostró como definitiva. Si fue con la versión de Kroko, llega ahora la corrección.
+    if (pair.kroko && pair.whisper) pairs.delete(id);
+    if (kind === 'whisper' && pair.shown === 'kroko' && chooseFinal(pair.kroko, m) === m) correctLines(pair.lines, m);
+    return;
+  }
+  if (pair.kroko && pair.whisper) {
+    clearTimeout(pair.timer);
+    pairs.delete(id);
+    commitFinal({ ...chooseFinal(pair.kroko, pair.whisper), ms: pair.kroko.ms, seconds: pair.kroko.seconds, stream: true, corrMs: pair.corrMs });
+    return;
+  }
+  if (kind === 'kroko') {
+    const pending = transcript.findPending(id);
+    const t = clean(m.text);
+    if (pending && t) transcript.revise(pending, t, m.lang);
+    pair.timer = setTimeout(() => {
+      if (pairs.get(id) !== pair || pair.whisper) return;
+      pair.lines = commitFinal(pair.kroko);
+      pair.shown = 'kroko';
+      if (!pair.lines.length) pairs.delete(id);
+    }, t ? CORRECTION_WAIT_MS : EMPTY_WAIT_MS);
+    return;
+  }
+  // También si Kroko va muy por detrás del audio (CPU modesta con buena tarjeta gráfica): Whisper no lo espera.
+  const lag = engines.kroko.lag ? Math.max(engines.kroko.lag.en, engines.kroko.lag.es) : 0;
+  if (EARLY_DECISION && !m.skipped && (wordsOf(pair.live).length >= 3 || lag > 1.5)) {
+    if (chooseFinal({ text: pair.live, lang: pair.liveLang }, m) === m) {
+      pair.lines = commitFinal({ ...m, ms: pair.corrMs, stream: true, corrMs: pair.corrMs });
+      pair.shown = 'whisper';
+    }
+  }
+}
+
+// Partes de una versión final, ya limpias: una por idioma si la frase cambió de idioma.
+function partsOf(m) {
+  return (m.parts && m.parts.length > 1 ? m.parts : [{ text: m.text, lang: m.lang }])
+    .map((p) => ({ text: clean(p.text), lang: p.lang })).filter((p) => p.text);
+}
+
+const activeRecording = () => recording || (lastRecording && lastRecording.accepting() ? lastRecording : null);
+
+// Corrección que llega después de mostrar la frase: se cambia el texto en su sitio (si la frase está
+// seleccionada, la ventana espera a que se suelte la selección).
+function correctLines(lines, m) {
+  const parts = partsOf(m);
+  let line = lines[0];
+  if (!parts.length || !transcript.lines.includes(line)) return;
+  transcript.revise(line, parts[0].text, parts[0].lang);
+  const r = activeRecording();
+  for (const p of parts.slice(1)) {
+    line = transcript.insertAfter(line, p.text, p.lang);
+    line.start = lines[0].start;
+    if (r) r.track(line);
+  }
+  if (r && r !== recording) r.save();
+}
+
+// Muestra la versión final de una frase (sustituye su texto provisional). Devuelve las líneas creadas.
+function commitFinal(m) {
+  const parts = partsOf(m);
+  const first = parts[0] || { text: '', lang: m.lang };
+  const pending = transcript.findPending(m.segment);
+  // Momento en que empezó la frase, para poder escuchar el audio grabado desde ese punto.
+  const begin = (pending ? pending.t : Date.now() - (m.ms || 0)) - (m.seconds || 0) * 1000;
+  const made = [];
+  let line = null;
+  if (pending) { transcript.resolve(pending, first.text, first.lang); if (first.text) line = pending; }
+  else {
+    // Solo se borra la línea en vivo si era de esta misma frase (puede haber empezado otra).
+    const sameSeg = !segmenter.seg || liveSeg === m.segment;
+    if (first.text) line = transcript.add(first.text, first.lang, sameSeg);
+    else if (sameSeg) transcript.setLive('', '');
+  }
+  if (line) made.push(line);
+  // Una frase que cambió de idioma llega en partes: cada idioma va en su propia línea.
+  for (const p of parts.slice(1)) if (line) { line = transcript.insertAfter(line, p.text, p.lang); made.push(line); }
+  const r = activeRecording();
+  for (const l of made) { l.start = begin; if (r) r.track(l); }
+  if (r && r !== recording && made.length) r.save();
+  const rtf = m.seconds ? m.ms / 1000 / m.seconds : 0;
+  if (m.stream) {
+    const lag = Math.max(engines.kroko.lag.en, engines.kroko.lag.es);
+    $('speed').textContent = `Frase final ${secs(m.ms || 0)} s después de terminar${m.corrMs ? ` (corrección de la tarjeta gráfica: ${secs(m.corrMs)} s)` : ''}`
+      + `${lag > 4 ? ' (el equipo va más lento que el habla: el texto llegará con retraso)' : ''}`;
+  } else $('speed').textContent = `Última frase: ${m.seconds.toFixed(1)} s de audio procesados en ${(m.ms / 1000).toFixed(1)} s${rtf > 1 ? ' (más lento que el habla: el texto llegará con algo de retraso)' : ''}`;
+  return made;
 }
 
 function onResult(m, kind) {
-  if (m.kind === 'final' && pairs.has(m.segment)) {
-    const pair = pairs.get(m.segment);
-    pair[kind] = m;
-    if (!pair.parakeet || !pair.whisper) return;
-    pairs.delete(m.segment);
-    liveLangs.delete(m.segment);
-    const chosen = chooseFinal(pair.parakeet, pair.whisper);
-    m = { ...chosen, ms: Math.max(pair.parakeet.ms || 0, pair.whisper.ms || 0) };
-  }
-  const text = clean(m.text);
-  if (m.kind === 'final') {
-    // Una frase que cambió de idioma llega en partes: cada idioma va en su propia línea.
-    const parts = (m.parts && m.parts.length > 1 ? m.parts : [{ text: m.text, lang: m.lang }])
-      .map((p) => ({ text: clean(p.text), lang: p.lang })).filter((p) => p.text);
-    const first = parts[0] || { text: '', lang: m.lang };
-    const pending = transcript.findPending(m.segment);
-    // Momento en que empezó la frase, para poder escuchar el audio grabado desde ese punto.
-    const begin = (pending ? pending.t : Date.now() - (m.ms || 0)) - (m.seconds || 0) * 1000;
-    const made = [];
-    let line = null;
-    if (pending) { transcript.resolve(pending, first.text, first.lang); if (first.text) line = pending; }
-    else {
-      // Solo se borra la línea en vivo si era de esta misma frase (puede haber empezado otra).
-      const sameSeg = !segmenter.seg || liveSeg === m.segment;
-      if (first.text) line = transcript.add(first.text, first.lang, sameSeg);
-      else if (sameSeg) transcript.setLive('', '');
-    }
-    if (line) made.push(line);
-    for (const p of parts.slice(1)) if (line) { line = transcript.insertAfter(line, p.text, p.lang); made.push(line); }
-    const r = recording || (lastRecording && lastRecording.accepting() ? lastRecording : null);
-    for (const l of made) { l.start = begin; if (r) r.track(l); }
-    if (r && r !== recording && made.length) r.save();
-    const rtf = m.seconds ? m.ms / 1000 / m.seconds : 0;
-    if (m.stream) {
-      const lag = Math.max(engines.kroko.lag.en, engines.kroko.lag.es);
-      $('speed').textContent = `Frase final ${(m.ms / 1000).toFixed(1)} s después de terminar${lag > 4 ? ' (el equipo va más lento que el habla: el texto llegará con retraso)' : ''}`;
-    } else $('speed').textContent = `Última frase: ${m.seconds.toFixed(1)} s de audio procesados en ${(m.ms / 1000).toFixed(1)} s${rtf > 1 ? ' (más lento que el habla: el texto llegará con algo de retraso)' : ''}`;
-  } else if (m.kind === 'live' && segmenter.seg && segmenter.seg.id === m.segment) {
+  if (m.kind === 'final' && pairs.has(m.segment)) { pairResult(m, kind); return; }
+  // Corrección de una frase que ya no la espera (se cerró sin texto de Kroko): no se añade sin comparar.
+  if (kind === 'whisper' && streaming()) return;
+  if (m.kind === 'final') commitFinal(m);
+  else if (m.kind === 'live' && segmenter.seg && segmenter.seg.id === m.segment) {
     liveSeg = m.segment;
-    if (settings.engine === 'hybrid' && wordsOf(text).length >= 3) liveLangs.set(m.segment, m.lang);
-    transcript.setLive(text, m.lang);
+    transcript.setLive(clean(m.text), m.lang);
   }
 }
 
@@ -675,18 +860,20 @@ let lastLiveLen = 0;
 function onSamples(samples) {
   renderMeters(capture.levels(), running);
   // Kroko escucha sin cortes: recibe todo el audio, no solo las frases.
-  const streaming = settings.engine === 'kroko';
-  if (streaming && running) engines.kroko.feed(samples);
+  const stream = streaming();
+  if (stream && running) engines.kroko.feed(samples);
   for (const ev of segmenter.push(samples)) {
     if (ev.type === 'start') lastLiveLen = 0;
     // Menos de ~0,3 s de voz suele ser un golpe o un ruido: no se transcribe.
     if (ev.type === 'end' && ev.seg.voiced >= MIN_VOICED) {
-      // El texto provisional se queda en su sitio (más tenue) hasta que llega la versión final.
-      if (transcript.live && liveSeg === ev.seg.id) transcript.addPending(ev.seg.id, transcript.live.text, transcript.live.lang);
-      asr.submitFinal(ev.seg, Segmenter.audioOf(ev.seg));
+      // El texto provisional se queda en su sitio (más tenue) hasta que llega la versión final. Su idioma sirve
+      // de pista a la corrección de la tarjeta gráfica.
+      const live = transcript.live && liveSeg === ev.seg.id ? transcript.live : null;
+      if (live) transcript.addPending(ev.seg.id, live.text, live.lang);
+      asr.submitFinal(ev.seg, Segmenter.audioOf(ev.seg), live || {});
     }
     else if (ev.type === 'end' && liveSeg === ev.seg.id) transcript.setLive('', '');
-    if (ev.type === 'grow' && settings.live && !streaming) {
+    if (ev.type === 'grow' && settings.live && !stream) {
       // Recalcula la línea en vivo en cuanto el motor queda libre: Moonshine cada ~0,25 s de audio nuevo,
       // Whisper cada ~0,6 s porque siempre procesa 30 s de audio aunque la frase sea corta.
       // Parakeet vuelve a procesar toda la frase en cada paso: el texto provisional se calcula cada ~1 s y solo
@@ -726,7 +913,7 @@ async function start() {
     await capture.start(settings.source, micEffectiveId(), settings.source === 'mic' ? '' : resolveSysDevice(), { denoise: settings.denoise && !MOBILE, display });
     listDevices();
     if (settings.historyMode === 'manual') startRecording();
-    if (settings.engine === 'kroko') engines.kroko.reset();
+    if (streaming()) engines.kroko.reset();
     running = true;
     document.body.dataset.running = 'true';
     syncToggle();
@@ -746,7 +933,7 @@ async function start() {
 function stop() {
   const seg = segmenter.flush();
   if (seg && seg.voiced > 6) asr.submitFinal(seg, Segmenter.audioOf(seg));
-  if (settings.engine === 'kroko') engines.kroko.flush();
+  if (streaming()) engines.kroko.flush();
   // La grabación se cierra antes de liberar el micrófono para no perder los últimos segundos de audio.
   const rec = recording;
   recording = null;
@@ -1019,6 +1206,8 @@ document.addEventListener('visibilitychange', () => { if (running && document.vi
 
 // ---------- Utilidades ----------
 const mb = (b) => (b / 1048576).toFixed(0) + ' MB';
+// Milisegundos como segundos con un decimal y coma decimal: 1250 -> «1,3».
+const secs = (ms) => (ms / 1000).toFixed(1).replace('.', ',');
 const labelOf = (k) => ({ parakeet: 'Parakeet v3', 'moonshine-tiny': 'Moonshine tiny', 'moonshine-base': 'Moonshine base', tiny: 'Whisper tiny', base: 'Whisper base', small: 'Whisper small', turbo: 'Whisper large-v3-turbo' }[k] || k);
 
 function showNote(msg) {
@@ -1216,9 +1405,9 @@ applyFloatLook();
 
 if (!('documentPictureInPicture' in window) && !MOBILE) $('float-hint').hidden = false;
 // El motor predeterminado ya se aplicó al cargar los ajustes (Kroko en el ordenador, Moonshine en el teléfono).
-// Perfil por equipo: en un ordenador con tarjeta gráfica real (WebGPU) y más de 4 GB, la frase final se
-// transcribe con Whisper large-v3-turbo (el modelo de Vibe), y Parakeet escribe el texto provisional.
-// En los demás equipos (como el Zenbook o un i7-3517U), Kroko en streaming en la CPU.
+// Perfil por equipo: Kroko en streaming en la CPU escribe el texto en todos los ordenadores. Con una tarjeta
+// gráfica real (WebGPU) y más de 4 GB, además Whisper large-v3-turbo (el modelo de Vibe) corrige cada frase,
+// siempre que la tarjeta gráfica sea lo bastante rápida (ver corrector).
 const engineDefaultReady = (TEST_MODE || MOBILE) ? Promise.resolve() : capableGpu().then((ok) => {
   if (ok && settings.engine === 'kroko') { settings.engine = 'hybrid'; settings.model = 'turbo'; settings.device = 'auto'; showEngine(); }
 });
@@ -1234,4 +1423,4 @@ if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
 }
 
 // Para pruebas automáticas.
-window.__ip = { get floating() { return floating; }, transcript, settings, asr, segmenter, capture, onSamples, onResult, openFloating, MOBILE };
+window.__ip = { get floating() { return floating; }, transcript, settings, asr, segmenter, capture, onSamples, onResult, openFloating, MOBILE, corrector };

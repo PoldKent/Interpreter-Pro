@@ -233,8 +233,18 @@ export function chooseLang(en, es, prev) {
 // Junta las piezas de los dos modelos y las reparte en frases. Las frases las marca el detector de voz de la
 // aplicación (Segmenter); el texto de una frase se da por definitivo cuando los dos modelos ya procesaron el
 // audio hasta un poco después de su final.
+// Margen tras el final de la frase antes de darla por definitiva: 0,15 s da la misma precisión que 0,3 s en las
+// llamadas reales (20,0 %) y adelanta la frase unos 0,1 s; sin margen se pierde algo (20,2 %).
+export const READY_MARGIN = 0.15;
+
 export class DualStream {
-  constructor() { this.toks = { en: [], es: [] }; this.until = { en: 0, es: 0 }; this.pending = []; this.prev = null; this.lastEnd = 0; }
+  // langs: idiomas que se escuchan; con el idioma fijado en Ajustes solo funciona su modelo.
+  constructor(langs = ['en', 'es']) {
+    this.langs = langs; this.toks = { en: [], es: [] }; this.until = { en: Infinity, es: Infinity };
+    for (const l of langs) this.until[l] = 0;
+    this.pending = []; this.prev = null; this.lastEnd = 0;
+  }
+  pick(en, es) { return this.langs.length === 1 ? this.langs[0] : chooseLang(en, es, this.prev); }
   add(lang, toks, until) { for (const x of toks) this.toks[lang].push(x); this.until[lang] = until; }
   // Frase cerrada por el detector de voz: end = segundos desde el inicio de la secuencia.
   endPhrase(id, end, info = {}) { const e = Math.max(end, this.lastEnd); this.pending.push({ id, end: e, info }); this.lastEnd = e; }
@@ -246,12 +256,12 @@ export class DualStream {
     return dropLeadingPunct(a.splice(0, n));
   }
   // Frases ya definitivas: [{ id, text, lang, info }].
-  ready(margin = 0.3) {
+  ready(margin = READY_MARGIN) {
     const out = [];
     while (this.pending.length && Math.min(this.until.en, this.until.es) >= this.pending[0].end + margin) {
       const p = this.pending.shift();
       const en = this.take('en', p.end), es = this.take('es', p.end);
-      const lang = chooseLang(en, es, this.prev);
+      const lang = this.pick(en, es);
       const text = textOf(lang === 'en' ? en : es);
       if (text) this.prev = lang;
       out.push({ id: p.id, text, lang, end: p.end, info: p.info });
@@ -262,7 +272,7 @@ export class DualStream {
   live() {
     const after = this.pending.length ? this.pending[this.pending.length - 1].end : -1;
     const en = dropLeadingPunct(this.toks.en.filter((x) => x.t > after)), es = dropLeadingPunct(this.toks.es.filter((x) => x.t > after));
-    const lang = chooseLang(en, es, this.prev);
+    const lang = this.pick(en, es);
     return { text: textOf(lang === 'en' ? en : es), lang };
   }
 }

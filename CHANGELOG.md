@@ -2,6 +2,11 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.0.0-rc.6] - 2026-12-10
+
+### Corregido
+- Con tarjeta gráfica, una frase en español aparecía bien y después se reemplazaba por inglés sin sentido. La frase final de Whisper (GPU) ahora se compara con la de Parakeet: si no coinciden, se conserva la de Parakeet, y si casi nunca coinciden, Whisper se desactiva durante la sesión. Además, Whisper transcribe en el idioma que Parakeet ya reconoció en vivo.
+
 ## [1.0.0-rc.5] - 2026-12-10
 
 ### Interfaz

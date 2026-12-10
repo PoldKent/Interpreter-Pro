@@ -255,8 +255,11 @@ class Engine {
         } else if (m.type === 'result' || m.type === 'error') {
           this.busy = false;
           if (m.type === 'result' && m.seconds > 1) this.rtf = this.rtf == null ? m.ms / 1000 / m.seconds : 0.7 * this.rtf + 0.3 * (m.ms / 1000 / m.seconds);
-          if (m.type === 'error') { console.error(m.message); showNote('Error de transcripción: ' + m.message); }
-          else onResult(m, this.kind);
+          if (m.type === 'error') {
+            console.error(m.message);
+            if (!(this.kind === 'whisper' && pairs.has(m.segment))) showNote('Error de transcripción: ' + m.message);
+            if (m.kind === 'final') onResult({ ...m, type: 'result', text: '', lang: '', failed: true }, this.kind);
+          } else onResult(m, this.kind);
           this.pump();
         }
       };
@@ -271,9 +274,9 @@ class Engine {
     return this.loading;
   }
   // Las frases cerradas tienen prioridad; la línea en vivo solo se calcula si no hay nada pendiente.
-  submitFinal(seg, audio) {
+  submitFinal(seg, audio, hint) {
     this.queue = this.queue.filter((j) => !(j.kind === 'live' && j.segment === seg.id));
-    this.queue.push({ kind: 'final', segment: seg.id, audio });
+    this.queue.push({ kind: 'final', segment: seg.id, audio, hint });
     this.pump();
   }
   submitLive(seg, audio) {
@@ -286,7 +289,7 @@ class Engine {
     if (!this.ready || this.busy || !this.queue.length) return;
     const job = this.queue.shift();
     this.busy = true;
-    this.worker.postMessage({ type: 'transcribe', kind: job.kind, segment: job.segment, audio: job.audio, lang: settings.lang }, [job.audio.buffer]);
+    this.worker.postMessage({ type: 'transcribe', kind: job.kind, segment: job.segment, audio: job.audio, lang: settings.lang, hint: job.hint }, [job.audio.buffer]);
   }
 }
 
@@ -330,7 +333,19 @@ const asr = {
       ? `En vivo: ${engineInfo[this.live().kind]} · Frase final: ${engineInfo.whisper}`
       : `Modelo ${engineInfo[this.live().kind]}`;
   },
-  submitFinal(seg, audio) { this.final().submitFinal(seg, audio); },
+  submitFinal(seg, audio) {
+    // «Rápido y preciso» en el ordenador: Parakeet (CPU) y Whisper (GPU) transcriben la frase a la vez y se
+    // comparan (ver chooseFinal). Whisper recibe como pista el idioma que Parakeet ya mostró en vivo.
+    if (settings.engine === 'hybrid' && !MOBILE && engines.parakeet.ready) {
+      if (!whisperTrusted || !engines.whisper.ready) { engines.parakeet.submitFinal(seg, audio); return; }
+      pairs.set(seg.id, {});
+      const live = liveLangs.get(seg.id);
+      engines.whisper.submitFinal(seg, audio.slice(), live);
+      engines.parakeet.submitFinal(seg, audio);
+      return;
+    }
+    this.final().submitFinal(seg, audio);
+  },
   submitLive(seg, audio) { return this.live().submitLive(seg, audio); },
 };
 
@@ -379,7 +394,62 @@ function collapseRepeats(t) {
 let liveSeg = 0;
 // Menos de ~0,45 s de voz suele ser un golpe, una respiración o ruido, y es donde los modelos inventan frases.
 const MIN_VOICED = 15;
+// Frases finales en espera de la otra versión (Parakeet y Whisper), e idioma mostrado en vivo por frase.
+const pairs = new Map();
+const liveLangs = new Map();
+// Coincidencia de las últimas frases comparables (las dos con 3 palabras o más): true si Whisper y Parakeet coinciden.
+const agreement = [];
+let whisperTrusted = true;
+
+// Palabras de una frase sin acentos ni signos, para comparar dos versiones.
+function wordsOf(t) { return norm(t || '').split(' ').filter((w) => w.length > 1); }
+// Parecido entre dos versiones de una frase (coeficiente de Dice sobre las palabras): 1 = mismas palabras.
+// Medido con llamadas reales: dos transcripciones correctas de la misma frase dan una mediana de 0,85; una
+// traducción al inglés de una frase en español da 0 en la mayoría de los casos.
+function similarity(a, b) {
+  const A = new Set(wordsOf(a)), B = new Set(wordsOf(b));
+  if (!A.size || !B.size) return null;
+  let common = 0;
+  for (const w of A) if (B.has(w)) common++;
+  return (2 * common) / (A.size + B.size);
+}
+const AGREE = 0.34;
+const textOf = (r) => (r.parts && r.parts.length > 1 ? r.parts.map((p) => p.text).join(' ') : r.text) || '';
+
+// Elige la versión final de una frase. Whisper large-v3-turbo suele ser más preciso, pero en algunos equipos
+// (controlador de la tarjeta gráfica, cálculo en fp16) elige mal el idioma o escribe texto sin sentido. Por eso
+// solo se acepta si coincide razonablemente con Parakeet; si no, se conserva la versión de Parakeet.
+function chooseFinal(pk, wh) {
+  const p = clean(textOf(pk)), w = clean(textOf(wh));
+  if (!w) return pk;
+  if (!p) return whisperTrusted ? wh : pk;
+  const sim = similarity(p, w);
+  if (wordsOf(p).length >= 3 && wordsOf(w).length >= 3) {
+    agreement.push(sim >= AGREE);
+    if (agreement.length > 10) agreement.shift();
+    const bad = agreement.filter((x) => !x).length;
+    if (whisperTrusted && agreement.length >= 6 && bad / agreement.length >= 0.6) {
+      // Casi nunca coinciden: Whisper no funciona bien en este equipo. Se usa solo Parakeet en esta sesión.
+      whisperTrusted = false;
+      $('engine-info').textContent = `Modelo ${engineInfo.parakeet}`;
+      console.warn('Whisper descartado: no coincide con Parakeet en', bad, 'de', agreement.length, 'frases');
+      showNote('La corrección con la tarjeta gráfica no coincide con lo que se oye en este equipo; durante esta sesión se utiliza solo Parakeet.');
+    }
+  }
+  if (sim < AGREE) console.info('Frase final de Parakeet (Whisper no coincide):', { parakeet: p, whisper: w, similitud: sim });
+  return whisperTrusted && sim >= AGREE ? wh : pk;
+}
+
 function onResult(m, kind) {
+  if (m.kind === 'final' && pairs.has(m.segment)) {
+    const pair = pairs.get(m.segment);
+    pair[kind] = m;
+    if (!pair.parakeet || !pair.whisper) return;
+    pairs.delete(m.segment);
+    liveLangs.delete(m.segment);
+    const chosen = chooseFinal(pair.parakeet, pair.whisper);
+    m = { ...chosen, ms: Math.max(pair.parakeet.ms || 0, pair.whisper.ms || 0) };
+  }
   const text = clean(m.text);
   if (m.kind === 'final') {
     // Una frase que cambió de idioma llega en partes: cada idioma va en su propia línea.
@@ -407,6 +477,7 @@ function onResult(m, kind) {
     $('speed').textContent = `Última frase: ${m.seconds.toFixed(1)} s de audio procesados en ${(m.ms / 1000).toFixed(1)} s${rtf > 1 ? ' (más lento que el habla: el texto llegará con algo de retraso)' : ''}`;
   } else if (m.kind === 'live' && segmenter.seg && segmenter.seg.id === m.segment) {
     liveSeg = m.segment;
+    if (settings.engine === 'hybrid' && wordsOf(text).length >= 3) liveLangs.set(m.segment, m.lang);
     transcript.setLive(text, m.lang);
   }
 }

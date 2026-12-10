@@ -104,7 +104,7 @@ En Chrome para Android y Safari para iPhone y iPad, los subtítulos se muestran 
 | --- | --- | --- | --- | --- |
 | CPU potente sin tarjeta gráfica | Kroko inglés + español | 20,5 % | 20,2 % | 1,1 s |
 | CPU modesta con tarjeta gráfica modesta | Kroko (Whisper si la tarjeta gráfica es lo bastante rápida) | 20,5 % | 20,2 % | 1,2–1,4 s |
-| CPU y tarjeta gráfica potentes | Kroko + corrección con Whisper large-v3-turbo | __M4B__ | 17,5 % | 1,1 s |
+| CPU y tarjeta gráfica potentes | Kroko + corrección con Whisper large-v3-turbo | 14,8 % | 17,5–18,6 % | 1,1 s |
 | CPU modesta sin tarjeta gráfica (Zenbook) | Kroko inglés + español | 20,5 % | 20,2 % | 1,2–1,4 s |
 
 En el único tramo medido con Windows Live Captions (139 palabras en inglés): Live Captions 7,2 %, Kroko 9,4 %, Kroko + Whisper 7,9 %. Live Captions transcribe un solo idioma a la vez.

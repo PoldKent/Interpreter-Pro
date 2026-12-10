@@ -7,7 +7,8 @@
 #   kroko        Kroko, un idioma por frase (rc.14, ordenadores sin tarjeta gráfica)
 #   kroko-split  Kroko, idioma por tramos dentro de la frase (propuesta)
 #   +W           Kroko + corrección de Whisper large-v3-turbo si coincide (chooseFinal, rc.14 con tarjeta gráfica)
-#   +W largo     igual, pero Whisper no sustituye a Kroko si tiene menos del 90 % de sus palabras (rc.17)
+#   +W largo     igual, pero en una conversación bilingüe Whisper no sustituye a Kroko si tiene menos del 90 % de
+#                sus palabras (rc.17)
 #   clave de Whisper: whisper = ventana de 30 s (como Transformers.js en la GPU); w10 = ventana de 10 s
 #   (codificador recortado, turbo-window.py)
 import sys, os, json
@@ -35,11 +36,15 @@ def final(name, variant, key='whisper'):
     if variant in ('kroko', 'kroko-split'):
         return [p.get('kroko', '') for p in ph] if variant == 'kroko' else [' '.join(x['text'] for x in pa) for pa in parts]
     if W is None or any(w is None for w in W): return None
-    ch = sc.Chooser(0.25, 0.9 if variant.endswith('largo') else 0); out = []
+    ch = sc.Chooser(0.25, 0); out = []; hist = []
     for i, p in enumerate(ph):
+        # Como bilingual() en js/main.js: la regla de longitud solo en una conversación con los dos idiomas
+        # (al menos 3 tramos de cada idioma entre los 10 últimos de Kroko) o en una frase con los dos.
+        hist = (hist + [x['lang'] for x in parts[i]])[-10:]
+        mixed = len({x['lang'] for x in parts[i]}) > 1
+        ch.shorter = 0.9 if variant.endswith('largo') and ((hist.count('en') >= 3 and hist.count('es') >= 3) or mixed) else 0
         base = ' '.join(x['text'] for x in parts[i]) if split else p.get('kroko', '')
         # Como chooseFinal: las frases en las que Kroko oyó dos idiomas no cuentan para desconfiar de Whisper (rc.17).
-        mixed = len({x['lang'] for x in parts[i]}) > 1
         t, _ = ch(base, W[i][0], i, count=not (mixed and variant.endswith('largo'))); out.append(t)
     return out
 

@@ -402,6 +402,7 @@ class StreamEngine {
   }
   // Nueva secuencia: los modelos empiezan desde cero y el tiempo cuenta desde la siguiente muestra.
   reset() {
+    recentLangs.length = 0;
     this.dual = new DualStream(); this.base = segmenter.total + segmenter.pending.length; this.fed = 0;
     this.synced = { en: false, es: false }; this.ends = new Map(); this.lag = { en: 0, es: 0 };
     for (const w of Object.values(this.workers)) w.postMessage({ type: 'reset' });
@@ -443,6 +444,7 @@ class StreamEngine {
       this.ends.delete(p.id);
       // Una frase que cambia de idioma llega en partes (una línea por idioma); con el idioma fijado en Ajustes
       // solo se conservan las partes de ese idioma.
+      noteLangs(p.parts);
       const parts = settings.lang === 'auto' ? p.parts : p.parts.filter((x) => x.lang === settings.lang);
       const text = parts.map((x) => x.text).join(' ');
       onResult({ type: 'result', kind: 'final', segment: p.id, text, lang: parts.length ? parts[0].lang : p.lang, parts, ms: performance.now() - info.at, seconds: info.seconds, stream: true }, 'kroko');
@@ -745,8 +747,18 @@ function similarity(a, b) {
   return (2 * common) / (A.size + B.size);
 }
 const AGREE = 0.25;
-// Whisper con menos del 90 % de las palabras de Kroko (frases de 4 palabras o más) no sustituye a Kroko.
+// En una conversación con inglés y español (intérprete), Whisper con menos del 90 % de las palabras de Kroko
+// (frases de 4 palabras o más) no sustituye a Kroko.
 const SHORTER = 0.9;
+// Idiomas de los últimos 10 tramos de Kroko: la conversación es bilingüe si hay al menos 3 de cada idioma. En una
+// llamada en un solo idioma la regla de longitud no se aplica (allí Whisper acorta con razón las repeticiones de
+// Kroko: llamada en español 13,2 % sin la regla, 14,5 % con ella).
+const recentLangs = [];
+function noteLangs(parts) {
+  for (const x of parts) recentLangs.push(x.lang);
+  recentLangs.splice(0, Math.max(0, recentLangs.length - 10));
+}
+const bilingual = () => recentLangs.filter((l) => l === 'en').length >= 3 && recentLangs.filter((l) => l === 'es').length >= 3;
 // Palabras de una versión para comparar longitudes: sin repeticiones seguidas («the top the top») y cada cifra como
 // una palabra hablada (Whisper escribe «MT1501» donde Kroko escribe «MT fifteen oh one»).
 function spokenLength(t) {
@@ -767,7 +779,8 @@ const textOf = (r) => (r.parts && r.parts.length > 1 ? r.parts.map((p) => p.text
 // count: si la comparación cuenta para decidir que Whisper no funciona en este equipo. No cuentan las comparaciones
 // con el texto en vivo (aún incompleto) ni las frases en las que Kroko oyó dos idiomas, donde Whisper, que escribe
 // un solo idioma, no puede coincidir: en una consulta con intérprete desactivaban Whisper a los pocos minutos.
-function chooseFinal(base, wh, count = !(base.parts && new Set(base.parts.map((x) => x.lang)).size > 1)) {
+function chooseFinal(base, wh, count = true) {
+  const mixed = !!(base.parts && new Set(base.parts.map((x) => x.lang)).size > 1);
   const p = clean(textOf(base)), w = clean(textOf(wh));
   if (!w) return base;
   // Sin texto de Kroko suele ser un ruido (un timbre, una respiración), donde Whisper inventa frases cortas
@@ -776,13 +789,13 @@ function chooseFinal(base, wh, count = !(base.parts && new Set(base.parts.map((x
   // Whisper transcribe cada frase en un solo idioma: si la frase cambia de idioma (intérprete y paciente), suele
   // omitir o traducir la parte del otro idioma y su versión queda más corta. Entonces se conserva Kroko, sin contar
   // la comparación. Medido (bench/streaming/profiles.py): consulta médica con intérprete 24,5 % → 17,5 %;
-  // llamadas en un solo idioma iguales (7,3 / 8,2 / 24,4 % frente a 7,3 / 8,5 / 24,2 %).
-  if (wordsOf(p).length >= 4 && spokenLength(w) < SHORTER * spokenLength(p)) return base;
+  // las cuatro llamadas en un solo idioma, sin cambios (14,8 %).
+  if ((bilingual() || mixed) && wordsOf(p).length >= 4 && spokenLength(w) < SHORTER * spokenLength(p)) return base;
   const sim = similarity(p, w);
   // Kroko con 1 o 2 palabras que Whisper también escribe («Okay.» frente a «Okay. Thank you.»): vale Whisper.
   const pw = wordsOf(p), ww = new Set(wordsOf(w));
   const contained = pw.length <= 2 && pw.every((x) => ww.has(x));
-  if (count && wordsOf(p).length >= 3 && wordsOf(w).length >= 3) {
+  if (count && !mixed && wordsOf(p).length >= 3 && wordsOf(w).length >= 3) {
     agreement.push(sim >= AGREE);
     if (agreement.length > 10) agreement.shift();
     const bad = agreement.filter((x) => !x).length;

@@ -145,6 +145,7 @@ export class Recording {
   }
 
   save() {
+    if (this.discarded) return Promise.resolve();
     this.session.end = Date.now();
     this.session.lines = [...this.lines.values()].sort((a, b) => a.offset - b.offset);
     return this.pending.then(() => saveSession(this.session)).catch((err) => console.warn('No se guardó la sesión:', err));
@@ -161,7 +162,10 @@ export class Recording {
   }
 
   // Tras Detener, la última frase todavía se está transcribiendo: se sigue aceptando texto durante 60 s.
-  accepting() { return !this.stopped || Date.now() - this.stopped < 60000; }
+  accepting() { return !this.discarded && (!this.stopped || Date.now() - this.stopped < 60000); }
+
+  // Grabación ya detenida que se borra: no vuelve a guardarse.
+  discard() { this.discarded = true; }
 }
 
 function defaultName(t) {
@@ -177,10 +181,11 @@ export function fmtDuration(sec) {
   return h ? `${h}:${p(m)}:${p(s)}` : `${m}:${p(s)}`;
 }
 
+// Tamaño con coma decimal, como el resto de la interfaz: «216,4 MB».
 export function fmtBytes(b) {
   if (b < 1024 * 1024) return `${Math.max(1, Math.round(b / 1024))} KB`;
-  if (b < 1024 * 1024 * 1024) return `${(b / 1024 / 1024).toFixed(1)} MB`;
-  return `${(b / 1024 / 1024 / 1024).toFixed(2)} GB`;
+  if (b < 1024 * 1024 * 1024) return `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
+  return `${(b / 1024 / 1024 / 1024).toFixed(2).replace('.', ',')} GB`;
 }
 
 export function sessionText(s) {

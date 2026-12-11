@@ -36,7 +36,7 @@ export class CaptionsView {
     this.doc.addEventListener('selectionchange', () => {
       if (!this.hasSelection()) {
         if (this.pendingLive !== null) { this.renderLive(this.pendingLive); this.pendingLive = null; }
-        for (const l of this.deferred.values()) this.updateRow(l);
+        for (const [id, l] of this.deferred) { if (l) this.updateRow(l); else this.removeRow(id); }
         this.deferred.clear();
         if (this.follow) this.toBottom();
       }
@@ -114,14 +114,21 @@ export class CaptionsView {
     row.querySelector('.cap-text').textContent = l.text;
   }
 
+  removeRow(id) {
+    const row = this.rows.get(id);
+    if (row) row.remove();
+    this.rows.delete(id);
+  }
+
   onEvent(ev) {
     if (ev.type === 'reset') { this.renderAll(); return; }
     if (ev.type === 'update' || ev.type === 'remove') {
       const row = this.rows.get(ev.line.id);
       if (!row) return;
-      // Corregir una frase seleccionada rompería la selección: se espera a que se suelte.
-      if (this.selectionIn(row)) { if (ev.type === 'update') this.deferred.set(ev.line.id, ev.line); return; }
-      if (ev.type === 'remove') { row.remove(); this.rows.delete(ev.line.id); } else this.updateRow(ev.line);
+      // Corregir o quitar una frase seleccionada rompería la selección: se espera a que se suelte
+      // (null = quitarla).
+      if (this.selectionIn(row)) { this.deferred.set(ev.line.id, ev.type === 'update' ? ev.line : null); return; }
+      if (ev.type === 'remove') this.removeRow(ev.line.id); else this.updateRow(ev.line);
       if (this.follow && !this.hasSelection()) this.toBottom();
       return;
     }

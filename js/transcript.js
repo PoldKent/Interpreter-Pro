@@ -67,6 +67,15 @@ export class Transcript {
     this.save();
   }
 
+  // Quita una frase confirmada (por ejemplo, la segunda línea de una frase que la corrección dejó en un solo idioma).
+  remove(line) {
+    const i = this.lines.indexOf(line);
+    if (i < 0) return;
+    this.lines.splice(i, 1);
+    this.emit({ type: 'remove', line });
+    this.save();
+  }
+
   // Segunda parte de una frase que cambió de idioma: va justo después de la primera, en su propia línea.
   insertAfter(ref, text, lang) {
     const i = this.lines.indexOf(ref);

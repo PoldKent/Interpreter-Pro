@@ -2,7 +2,8 @@
 
 import { listSessions, getSession, getAudio, saveSession, deleteSession, storageInfo, fmtDuration, fmtBytes, sessionText, extOf } from './sessions.js';
 
-export function initRecordingsUI({ $, download, openDialog, isRecording, settings }) {
+// active(): grabación en curso, o la última si aún recibe la frase final tras Detener (ver Recording.accepting).
+export function initRecordingsUI({ $, download, openDialog, isRecording, active = () => null, settings }) {
   let current = null;
   let audioUrl = '';
 
@@ -47,7 +48,7 @@ export function initRecordingsUI({ $, download, openDialog, isRecording, setting
     current = s;
     $('rec-name').value = s.name;
     const d = new Date(s.start);
-    $('rec-meta').textContent = `${d.toLocaleString()} · ${fmtDuration((s.end - s.start) / 1000)}${s.hasAudio ? ` · ${fmtBytes(s.bytes)}` : ' · sin audio'}${s.stereo ? ' · micrófono a la izquierda y sistema a la derecha' : ''}`;
+    $('rec-meta').textContent = `${d.toLocaleString('es', { dateStyle: 'long', timeStyle: 'short' })} · ${fmtDuration((s.end - s.start) / 1000)}${s.hasAudio ? ` · ${fmtBytes(s.bytes)}` : ' · sin audio'}${s.stereo ? ' · micrófono a la izquierda y sistema a la derecha' : ''}`;
     const audio = $('rec-audio');
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     audioUrl = '';
@@ -110,6 +111,9 @@ export function initRecordingsUI({ $, download, openDialog, isRecording, setting
     if (!current) return;
     current.name = $('rec-name').value.trim() || current.name;
     $('rec-name').value = current.name;
+    // La grabación en curso guarda su sesión cada pocos segundos: el nombre nuevo debe ir también en su copia.
+    const r = active();
+    if (r && r.id === current.id) r.session.name = current.name;
     await saveSession(current);
     refresh();
   });
@@ -127,6 +131,16 @@ export function initRecordingsUI({ $, download, openDialog, isRecording, setting
     b.dataset.confirm = 'false';
     b.textContent = 'Borrar grabación';
     if (!current) return;
+    const r = active();
+    if (r && r.id === current.id) {
+      if (isRecording()) {
+        b.textContent = 'Detenga la grabación antes de borrarla';
+        setTimeout(() => { b.textContent = 'Borrar grabación'; }, 4000);
+        return;
+      }
+      // Recién detenida: deja de recibir frases para que no vuelva a guardarse después de borrarla.
+      r.discard();
+    }
     await deleteSession(current.id);
     current = null;
     const d = $('rec-dlg');

@@ -5,7 +5,9 @@ import { diag, canSend } from './diagnostics.js';
 import { appUsage, wipeAppData } from './data-reset.js';
 import { fmtBytes } from './sessions.js';
 
-const WIPED_KEY = 'ip.wiped';
+// Parámetro de la dirección que indica que se acaban de borrar los datos (ver index.html). No se usa sessionStorage:
+// Chrome puede devolver una copia antigua al recargar la página fuera del aislamiento de origen.
+const WIPED_PARAM = 'datos-borrados';
 
 // app: { download(name, data), isRunning(), beforeWipe(), showNote(text) }
 export function initPrivacyUI(app) {
@@ -111,9 +113,10 @@ export function initPrivacyUI(app) {
     const res = await wipeAppData((step) => { $('wipe-progress').textContent = step; });
     wiping = false;
     if (res.ok) {
-      try { sessionStorage.setItem(WIPED_KEY, '1'); } catch (e) { /* */ }
       $('wipe-progress').textContent = 'Listo. Se borraron todos los datos. La página se recargará…';
-      setTimeout(() => location.reload(), 600);
+      const next = new URL(location.href);
+      next.searchParams.set(WIPED_PARAM, '1');
+      setTimeout(() => location.replace(next.href), 600);
       return;
     }
     $('wipe-progress').textContent = `No se pudo borrar todo: ${res.problems.join('; ')}. El resto ya se borró.`;
@@ -125,16 +128,17 @@ export function initPrivacyUI(app) {
 
   // Aviso después de borrar. La página puede recargarse una vez más al volver a instalar su service worker
   // (ver index.html): el aviso se muestra en la carga definitiva.
-  let wiped = false;
-  try { wiped = sessionStorage.getItem(WIPED_KEY) === '1'; } catch (e) { /* */ }
-  if (wiped) {
+  const here = new URL(location.href);
+  if (here.searchParams.has(WIPED_PARAM)) {
     const show = () => {
-      try { sessionStorage.removeItem(WIPED_KEY); } catch (e) { /* */ }
+      here.searchParams.delete(WIPED_PARAM);
+      try { history.replaceState(history.state, '', here.href); } catch (e) { /* */ }
       app.showNote('Se borraron de este navegador todos los datos de Interpreter Pro: modelos, historial, grabaciones y ajustes.');
     };
-    let settled = !!globalThis.crossOriginIsolated || !window.isSecureContext || !('serviceWorker' in navigator);
-    try { settled = settled || !!sessionStorage.getItem('coi-reload'); } catch (e) { /* */ }
-    if (settled) show(); else setTimeout(show, 2500);
+    // Si la página va a recargarse para el aislamiento de origen (ver index.html), el aviso se muestra en esa carga;
+    // si por algún motivo no se recarga, se muestra igualmente unos segundos después.
+    if (!window.ipCoiReloadPending) show();
+    else navigator.serviceWorker.ready.then(() => setTimeout(show, 4000), show);
   }
 
   refresh();

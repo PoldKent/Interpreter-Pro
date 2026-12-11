@@ -24,6 +24,7 @@ const DEFAULTS = {
   onboarded: false, shareOk: false,
 };
 const SKEY = 'ip.settings.v1';
+const SETTINGS_VERSION = 8;
 let recording = null; // grabación en curso (modo Manual)
 let lastRecording = null; // la última, que aún recibe la frase final tras Detener
 // Corte de frases único (decisión del usuario, diciembre de 2026): «Respuesta inmediata».
@@ -49,22 +50,10 @@ let settings = { ...DEFAULTS };
 try {
   const saved = JSON.parse(localStorage.getItem(SKEY) || '{}');
   settings = { ...DEFAULTS, ...saved };
-  // Moonshine es el motor principal desde diciembre de 2026: los ajustes antiguos (sin motor) pasan a Moonshine.
-  if (!saved.engine) settings.engine = 'moonshine';
-  // Versión 3: el modo "Rápido y preciso" (Moonshine + Whisper) se elige solo si hay tarjeta gráfica (ver chooseDefaultEngine).
-  // Versión 4: la ventana discreta (sin barra fija) pasa a ser la predeterminada.
+  // Ajustes de las primeras versiones candidatas (antes de la ventana discreta): la ventana discreta pasa a ser la
+  // predeterminada. El motor no se migra: se elige solo al cargar la página (ver TEST_MODE).
   if ((saved.settingsVersion || 0) < 4) settings.floatCompact = true;
-  // Versión 6: «Máxima velocidad» (Moonshine) pasó a ser el predeterminado en todos los equipos.
-  if ((saved.settingsVersion || 0) < 6) {
-    settings.engine = 'moonshine';
-    settings.settingsVersion = 6;
-  }
-  // Versión 7: con la llamada real del usuario, Parakeet v3 cometió casi la mitad de errores que Moonshine.
-  // Pasa a ser el motor predeterminado. (El modo de frases ya no se guarda: es fijo, ver SEGMENTATION.)
-  if ((saved.settingsVersion || 0) < 7) {
-    settings.engine = 'parakeet';
-    settings.settingsVersion = 7;
-  }
+  settings.settingsVersion = SETTINGS_VERSION;
   // Se descartan los ajustes de versiones anteriores que ya no existen (transparencia, etc.).
   for (const k of Object.keys(settings)) if (!(k in DEFAULTS)) delete settings[k];
 } catch (e) { /* sin almacenamiento */ }
@@ -202,7 +191,7 @@ function onSettingChanged(key) {
   if (['source', 'micDeviceId', 'sysDeviceId'].includes(key)) { showSysChoice(); syncToggle(); }
   if (key === 'micDeviceId' && cableDlg.open && cablePage === 3) runCableCheck();
   if (key === 'view') applyView();
-  if (key === 'historyMode') { syncToggle(); if (!running) setStatus(readyText()); recUI.refresh(); }
+  if (key === 'historyMode') { syncToggle(); if (!running) setStatus(''); recUI.refresh(); }
   if (key === 'recDays') purgeOlderThan(Number(settings.recDays)).then((n) => n && recUI.refresh());
   if (key === 'source' && running) setStatus('La nueva fuente de audio se aplicará la próxima vez que se inicie.');
 }
@@ -240,8 +229,9 @@ function renderMeters(levels, active) {
 }
 
 // ---------- Motor de reconocimiento ----------
-// Cada motor vive en su propio Web Worker. Con "Rápido y preciso" hay dos: Moonshine escribe el texto
-// provisional al instante y Whisper vuelve a transcribir cada frase al cerrarla, con más precisión.
+// Cada motor vive en su propio Web Worker. En el ordenador, Kroko (StreamEngine) escribe el texto en vivo y la frase
+// definitiva; con una tarjeta gráfica rápida, Whisper large-v3-turbo corrige cada frase (ver corrector). En el teléfono,
+// o si Kroko no puede cargarse, Moonshine transcribe frase por frase. Parakeet solo se usa en el modo de pruebas.
 const downloads = {}; // progreso de descarga de todos los motores
 const engineInfo = {};
 
@@ -433,9 +423,10 @@ class StreamEngine {
     if (settings.live && segmenter.seg) {
       const live = this.dual.live();
       const text = clean(live.text);
-      if (settings.lang !== 'auto' && live.lang !== settings.lang) return;
       liveSeg = segmenter.seg.id;
-      transcript.setLive(text, live.lang);
+      // Con un solo idioma elegido, el texto en el otro idioma no se muestra (ni queda el anterior).
+      if (settings.lang !== 'auto' && live.lang !== settings.lang) transcript.setLive('', '');
+      else transcript.setLive(text, live.lang);
     }
   }
   deliver() {
@@ -868,17 +859,21 @@ const activeRecording = () => recording || (lastRecording && lastRecording.accep
 
 // Corrección que llega después de mostrar la frase: se cambia el texto en su sitio (si la frase está
 // seleccionada, la ventana espera a que se suelte la selección).
+// Si la versión de Kroko ocupaba más líneas (una por idioma) que la corrección, las líneas que sobran se quitan:
+// la corrección ya incluye ese texto y, si no, quedaría repetido.
 function correctLines(lines, m) {
   const parts = partsOf(m);
-  let line = lines[0];
-  if (!parts.length || !transcript.lines.includes(line)) return;
-  transcript.revise(line, parts[0].text, parts[0].lang);
+  const shown = lines.filter((l) => transcript.lines.includes(l));
+  if (!parts.length || !shown.length) return;
   const r = activeRecording();
-  for (const p of parts.slice(1)) {
+  let line = null;
+  parts.forEach((p, i) => {
+    if (i < shown.length) { line = shown[i]; transcript.revise(line, p.text, p.lang); return; }
     line = transcript.insertAfter(line, p.text, p.lang);
-    line.start = lines[0].start;
+    line.start = shown[0].start;
     if (r) r.track(line);
-  }
+  });
+  for (const extra of shown.slice(parts.length)) transcript.remove(extra);
   if (r && r !== recording) r.save();
 }
 
@@ -910,7 +905,7 @@ function commitFinal(m) {
     const lag = Math.max(engines.kroko.lag.en, engines.kroko.lag.es);
     $('speed').textContent = `Frase final ${secs(m.ms || 0)} s después de terminar${m.corrMs ? ` (corrección de la tarjeta gráfica: ${secs(m.corrMs)} s)` : ''}`
       + `${lag > 4 ? ' (el equipo va más lento que el habla: el texto llegará con retraso)' : ''}`;
-  } else $('speed').textContent = `Última frase: ${m.seconds.toFixed(1)} s de audio procesados en ${(m.ms / 1000).toFixed(1)} s${rtf > 1 ? ' (más lento que el habla: el texto llegará con algo de retraso)' : ''}`;
+  } else $('speed').textContent = `Última frase: ${secs(m.seconds * 1000)} s de audio procesados en ${secs(m.ms)} s${rtf > 1 ? ' (más lento que el habla: el texto llegará con algo de retraso)' : ''}`;
   return made;
 }
 
@@ -979,6 +974,7 @@ async function start() {
     await diag.loadStart();
     await asr.load();
     diag.loadEnd({ modelos: Object.values(engineInfo).join(' · ') });
+    refreshUsage();
     stage = 'captura del audio';
     setStatus('Solicitando acceso al audio…', 'busy');
     capture.onSourceEnded = (kind, label, alive) => {
@@ -1026,7 +1022,7 @@ function stop() {
   recording = null;
   // Se libera la captura (micrófono y sistema). Antes no se liberaba y, al pulsar Empezar de nuevo, el audio
   // llegaba duplicado (dos capturas a la vez) y el texto salía sin sentido.
-  if (rec) rec.stop().then(() => { recUI.refresh(); if (!running) capture.stop(); });
+  if (rec) rec.stop().then(() => { recUI.refresh(); refreshUsage(); if (!running) capture.stop(); });
   else capture.stop();
   if (running) diag.sessionEnd();
   running = false;
@@ -1059,8 +1055,6 @@ transcript.subscribe((ev) => {
   else if (ev.type === 'add' || ev.type === 'insert' || ev.type === 'update') r.track(ev.line);
   if (r !== recording) r.save();
 });
-// En reposo no hace falta un mensaje: el botón principal ya dice qué hacer.
-const readyText = () => '';
 const startButtons = () => document.querySelectorAll('[data-action="start"]');
 function setStartDisabled(on) { for (const b of startButtons()) b.disabled = on; }
 function showStartLabels() {
@@ -1102,6 +1096,7 @@ function friendlyError(err) {
   if (n === 'ShareError') return shareErrorText(err.reason);
   if (n === 'NotFoundError') return 'No se encontró ningún micrófono.';
   if (n === 'NotReadableError') return 'El micrófono está en uso por otra aplicación o no está disponible.';
+  if (err && err.download) return `No se pudo descargar el modelo de reconocimiento: ${err.download.reason}${fileNote(err.download)}. Compruebe la conexión a Internet y pulse Empezar de nuevo.`;
   return (err && err.message) || String(err);
 }
 
@@ -1155,10 +1150,8 @@ async function listDevices() {
     loops.forEach((d) => g.append(new Option(d.label, d.deviceId)));
     sys.append(g);
   }
-  const others = inputs.filter((d) => !loops.includes(d));
-  // Solo se ofrecen entradas que traen el sonido de la computadora: elegir aquí un micrófono mezclaría
-  // dos veces la misma voz (con retraso y ruido distintos) y arruina la precisión.
-  void others;
+  // Solo se ofrecen entradas que traen el sonido del equipo: elegir aquí un micrófono mezclaría dos veces
+  // la misma voz (con retraso y ruido distintos) y empeoraría la precisión.
   const share = new Option('Compartir la pantalla con sonido (sin instalar nada)', DISPLAY);
   if (!navigator.mediaDevices.getDisplayMedia) share.disabled = true;
   sys.append(share);
@@ -1284,6 +1277,8 @@ async function askDeviceNames() {
 // completa). Desacoplado: en una ventana flotante siempre visible (Document Picture-in-Picture en Chrome y
 // Edge 116 o posterior; ventana convencional en versiones anteriores). La portada queda como pantalla principal.
 let floating = null;
+let privacyUI = null; // espacio ocupado en Ajustes → Privacidad y datos (se recalcula al abrir los ajustes)
+const refreshUsage = () => { if (privacyUI) privacyUI.refresh(); };
 const settingsBody = $('settings-body');
 const workspace = $('workspace');
 const isWorkspace = () => document.body.dataset.view === 'workspace';
@@ -1298,7 +1293,7 @@ function setSide(open, remember = false) {
   workspace.dataset.side = open ? 'open' : 'closed';
   $('ws-side-toggle').setAttribute('aria-expanded', String(open));
   if (remember && WIDE()) { settings.sidePanel = open; saveSettings(); }
-  if (open) listDevices();
+  if (open) { listDevices(); refreshUsage(); }
 }
 function showWorkspace() {
   if (!isWorkspace()) {
@@ -1737,7 +1732,7 @@ function openDialog(id) {
   if (d.showModal) d.showModal(); else d.setAttribute('open', '');
   if (id === 'history-dlg') pageView.toBottom && pageView.toBottom();
 }
-$('open-settings').addEventListener('click', () => { openDialog('settings-dlg'); listDevices(); });
+$('open-settings').addEventListener('click', () => { openDialog('settings-dlg'); listDevices(); refreshUsage(); });
 $('dev-permission').addEventListener('click', askDeviceNames);
 $('open-history').addEventListener('click', () => openDialog('history-dlg'));
 for (const d of document.querySelectorAll('dialog')) {
@@ -1755,7 +1750,7 @@ $('clear').addEventListener('click', () => {
   b.textContent = 'Pulse de nuevo para confirmar';
   setTimeout(() => { b.dataset.confirm = 'false'; b.textContent = 'Borrar historial'; }, 4000);
 });
-const recUI = initRecordingsUI({ $, download, openDialog, isRecording: () => !!recording, settings });
+const recUI = initRecordingsUI({ $, download, openDialog, isRecording: () => !!recording, active: () => activeRecording(), settings });
 $('open-history').addEventListener('click', () => recUI.refresh());
 purgeOlderThan(Number(settings.recDays)).catch(() => {});
 const showCount = () => { $('count').textContent = transcript.lines.length ? `· ${transcript.lines.length}` : ''; };
@@ -1776,7 +1771,8 @@ const engineDefaultReady = (TEST_MODE || MOBILE) ? Promise.resolve() : capableGp
 if (settings.engine === 'whisper' && settings.model !== 'turbo') {
   capableGpu().then((ok) => { if (ok && settings.model !== 'turbo') $('turbo-hint').hidden = false; });
 }
-setStatus(readyText());
+// En reposo no hace falta un mensaje: el botón principal ya dice qué hacer.
+setStatus('');
 showCaptionsHint();
 showSourceSummary();
 updateCoverShow();
@@ -1810,7 +1806,7 @@ diag.init({
     agreement: agreement.length ? agreement.filter(Boolean).length / agreement.length : null,
   }),
 });
-initPrivacyUI({
+privacyUI = initPrivacyUI({
   download, showNote,
   isRunning: () => running || starting || !!recording,
   // Antes de borrar: se detienen los modelos y las descargas en segundo plano, y se cierra la ventana flotante,
@@ -1824,4 +1820,4 @@ initPrivacyUI({
 });
 
 // Para pruebas automáticas.
-window.__ip = { get floating() { return floating; }, transcript, settings, asr, segmenter, capture, onSamples, onResult, openFloating, MOBILE, corrector, dock, undock, showWorkspace, showCover, openCable, setStatus, showNote };
+window.__ip = { get floating() { return floating; }, transcript, settings, asr, segmenter, capture, onSamples, onResult, commitFinal, correctLines, openFloating, MOBILE, corrector, dock, undock, showWorkspace, showCover, openCable, setStatus, showNote };

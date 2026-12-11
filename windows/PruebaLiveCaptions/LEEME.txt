@@ -5,7 +5,7 @@ Este programa mide en su equipo con Windows 11:
   1. cuántas palabras se pierden cada vez que Live Captions cambia de idioma, por cuatro vías:
      A. su menú (Ajustes › Cambiar idioma), con la ventana oculta;
      B. escribiendo el ajuste de idioma y reabriendo Live Captions;
-     C. escribiendo el ajuste de idioma con Live Captions abierto, por si cambia solo;
+     C. escribiendo el ajuste de idioma con Live Captions abierto, por si cambia solo (dos intentos);
      D. como la B, pero con el nuevo Live Captions ya preparado antes del cambio;
   2. la latencia de Live Captions sin cambio de idioma (cuánto tarda cada palabra en aparecer);
   3. cómo está hecho Live Captions por dentro (qué módulos usa y cómo impide una segunda copia);

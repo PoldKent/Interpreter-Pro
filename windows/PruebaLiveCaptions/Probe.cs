@@ -366,28 +366,41 @@ internal sealed class Probe
 
     // ------------------------------------------------------------------ vías de cambio
 
-    // Vía C: escribir el ajuste con Live Captions abierto, por si lo vigila y cambia solo.
+    // Vía C: escribir el ajuste con Live Captions abierto, por si lo vigila y cambia solo. En la 0.2 dejó de
+    // escribir tras el ajuste; aquí se repite dos veces y se comprueba con una frase más en qué idioma quedó.
     void ViaLive()
     {
-        var to = Lang.Other(cur);
-        var t = RunTrial("C1", "ajuste en vivo", to, (clock, tr) =>
+        for (int i = 1; i <= 2; i++)
         {
-            Lc.WriteLanguage(code[to]);
-            tr.Ev(clock, $"ajuste escrito: CaptionLanguage = {code[to]}");
-            return true;
-        });
-        liveWorks = t.Ok;
-        if (liveWorks)
-        {
-            cur = to;
-            r.Result("Vía C · Ajuste en vivo", $"SÍ: Live Captions cambió a {Lang.Name(to)} sin reabrirse; {t.Lost} palabras perdidas ({Secs(t.Dead)} de audio)");
+            if ((a == null || !a.Alive) && !Setup(cur)) return;
+            var from = cur;
+            var to = Lang.Other(cur);
+            var t = RunTrial($"C{i}", "ajuste en vivo", to, (clock, tr) =>
+            {
+                Lc.WriteLanguage(code[to]);
+                tr.Ev(clock, $"ajuste escrito: CaptionLanguage = {code[to]}");
+                return true;
+            });
+            var k = RunTrial($"K{i}", "comprobación tras el ajuste en vivo", to, null);
+            if (k.Heard && k.Lost * 2 < k.Spoken)
+            {
+                cur = to;
+                liveWorks = true;
+                r.Result($"Vía C · Intento {i}", $"SÍ: tras escribir el ajuste, Live Captions escribió la frase siguiente en {Lang.Name(to)}; " +
+                                                 $"en la frase del cambio perdió {t.Lost} de {t.Spoken} palabras ({Secs(t.Dead)} de audio)");
+            }
+            else
+            {
+                Lc.WriteLanguage(code[from]);
+                Thread.Sleep(1000);
+                var k2 = RunTrial($"K{i}b", "comprobación en el idioma anterior", from, null);
+                r.Result($"Vía C · Intento {i}", k2.Heard
+                    ? $"NO: Live Captions siguió en {Lang.Name(from)}"
+                    : $"NO: tras escribir el ajuste, Live Captions dejó de escribir en los dos idiomas");
+                if (!k2.Heard) Setup(from);
+            }
+            Thread.Sleep(1500);
         }
-        else
-        {
-            Lc.WriteLanguage(code[cur]);
-            r.Result("Vía C · Ajuste en vivo", "NO: Live Captions no cambió de idioma al escribir el ajuste estando abierto");
-        }
-        Thread.Sleep(1500);
     }
 
     // Vía A: el menú de Live Captions, con la ventana oculta como la tendrá la aplicación.

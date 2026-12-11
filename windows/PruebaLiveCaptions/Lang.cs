@@ -31,12 +31,17 @@ internal static class Lang
         return sb.ToString();
     }
 
+    // Palabras del texto, en minúsculas y sin tildes.
+    public static List<string> Words(string text) => Word.Matches(Fold(text)).Select(m => m.Value).ToList();
+
     // Últimas n palabras del texto.
     public static List<string> Tail(string text, int n)
     {
-        var w = Word.Matches(Fold(text)).Select(m => m.Value).ToList();
+        var w = Words(text);
         return w.Count <= n ? w : w.GetRange(w.Count - n, n);
     }
+
+    public static bool Common(string word) => En.Contains(word) || Es.Contains(word);
 
     public static (int en, int es) Score(IEnumerable<string> words)
     {
@@ -53,5 +58,10 @@ internal static class Lang
     }
 
     public static string Name(string lang) => lang == "en" ? "inglés" : "español";
+
+    // Nombre del idioma tal como aparece en la ventana de Live Captions («Inglés (Estados Unidos)», «Español (México)»).
+    public static Regex Label(string lang) => lang == "en"
+        ? new(@"(?i)(ingl[eé]s|english)")
+        : new(@"(?i)(espa[nñ]ol|spanish)");
     public static string Other(string lang) => lang == "en" ? "es" : "en";
 }

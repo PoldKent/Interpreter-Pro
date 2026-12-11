@@ -29,8 +29,15 @@ jobs:
       - name: Añadir instrucciones
         run: Copy-Item windows/PruebaLiveCaptions/LEEME.txt publicar/
 
+      - name: Leer la versión
+        id: version
+        shell: pwsh
+        run: |
+          $v = ([xml](Get-Content windows/PruebaLiveCaptions/PruebaLiveCaptions.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          "valor=$v" >> $env:GITHUB_OUTPUT
+
       - uses: actions/upload-artifact@v4
         with:
-          name: PruebaLiveCaptions
+          name: PruebaLiveCaptions-${{ steps.version.outputs.valor }}
           path: publicar/
           retention-days: 30

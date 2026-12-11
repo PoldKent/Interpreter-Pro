@@ -1,31 +1,35 @@
-Interpreter Pro · Prueba de Live Captions (fase 0)
-===================================================
+Interpreter Pro · Prueba de Live Captions (fase 0, versión 0.2)
+===============================================================
 
-Este programa comprueba en su equipo con Windows 11:
-  1. si Windows permite abrir dos Live Captions a la vez;
-  2. si cada uno puede tener un idioma distinto (inglés y español);
-  3. cuánto tarda Live Captions en cambiar de idioma, por su menú y reabriéndolo,
-     también con la ventana oculta, y dónde guarda Windows ese ajuste;
-  4. cuánto procesador y memoria usa, y qué dispositivos de audio son los predeterminados.
+Este programa mide en su equipo con Windows 11:
+  1. cuántas palabras se pierden cada vez que Live Captions cambia de idioma, por tres vías:
+     A. su menú (Ajustes › Cambiar idioma), con la ventana oculta;
+     B. escribiendo el ajuste de idioma y reabriendo Live Captions;
+     C. escribiendo el ajuste de idioma con Live Captions abierto, por si cambia solo;
+  2. la latencia de Live Captions sin cambio de idioma (cuánto tarda cada palabra en aparecer);
+  3. dos formas de abrir una segunda Live Captions a la vez y, si alguna funciona, si cada una
+     puede escribir en un idioma distinto.
 
 Antes de empezar
-  - Abra Live Captions al menos una vez (Windows + Ctrl + L) y complete su configuración.
-  - En Live Captions, Ajustes (engranaje) › Cambiar idioma: descargue el inglés y el español.
+  - Live Captions debe estar configurado y con el inglés y el español descargados
+    (Ajustes › Cambiar idioma). Ya lo estaba en la prueba anterior.
   - Mantenga el volumen audible. Sonarán frases de prueba en inglés y en español.
+  - Cierre otros audios y videos: cualquier otro sonido se mezcla con la medición.
 
 Cómo usarlo
   1. Descomprima el archivo ZIP y abra PruebaLiveCaptions.exe.
   2. Si Windows muestra «Windows protegió su PC», pulse «Más información» y luego «Ejecutar de todas formas».
      El aviso aparece porque el programa todavía no tiene firma digital.
-  3. Pulse Enter para empezar y no use el equipo mientras dura la prueba (entre 5 y 10 minutos).
-     Si el programa le pide algo (por ejemplo, cambiar el idioma a mano), siga la indicación y pulse Enter.
+  3. Pulse Enter para empezar y no use el equipo mientras dura la prueba (unos 5 minutos).
   4. Al terminar se guarda un informe en el Escritorio:
      InterpreterPro-prueba-LiveCaptions-AAAAMMDD-HHMM.txt
      Envíe ese archivo en el chat del proyecto.
 
 Qué hace con su equipo
-  - Cierra y abre Live Captions varias veces y cambia su idioma; al final lo deja en el idioma que tenía
-    y lo cierra (puede abrirlo de nuevo con Windows + Ctrl + L).
-  - Puede escribir y restaurar el ajuste de idioma de Live Captions en el registro de su usuario.
-  - Mueve las ventanas de Live Captions a la parte superior izquierda de la pantalla.
+  - Cierra y abre Live Captions varias veces, oculto, y cambia su idioma. Al final lo cierra y le devuelve
+    el idioma que tenía (puede abrirlo de nuevo con Windows + Ctrl + L).
+  - Escribe el ajuste de idioma de Live Captions en el registro de su usuario y lo restaura al final.
+    Durante un instante pone a 0 el valor RunningState de Live Captions y lo restaura enseguida.
+  - Copia LiveCaptions.exe a una carpeta temporal, lo abre una vez y borra la copia.
   - No instala nada, no envía nada por internet y no graba audio.
+  - El informe solo contiene datos del equipo, de Live Captions y de las frases de prueba.

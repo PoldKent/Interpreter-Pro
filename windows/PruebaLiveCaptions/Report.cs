@@ -9,7 +9,14 @@ internal sealed class Report
     readonly StringBuilder log = new();
     readonly DateTime start = DateTime.Now;
 
+    readonly object gate = new();
+
     public void Title(string text)
+    {
+        lock (gate) TitleCore(text);
+    }
+
+    void TitleCore(string text)
     {
         Console.WriteLine();
         Console.ForegroundColor = ConsoleColor.Cyan;
@@ -20,14 +27,22 @@ internal sealed class Report
 
     public void Line(string text)
     {
-        Console.WriteLine(text);
-        log.AppendLine($"[{Elapsed()}] {text}");
+        lock (gate)
+        {
+            Console.WriteLine(text);
+            log.AppendLine($"[{Elapsed()}] {text}");
+        }
     }
 
     // Solo en el archivo (árboles de UI Automation, listas largas).
-    public void Detail(string text) => log.AppendLine(text);
+    public void Detail(string text) { lock (gate) log.AppendLine(text); }
 
     public void Result(string key, string value)
+    {
+        lock (gate) ResultCore(key, value);
+    }
+
+    void ResultCore(string key, string value)
     {
         summary.Add((key, value));
         Console.ForegroundColor = ConsoleColor.Green;
@@ -36,12 +51,15 @@ internal sealed class Report
         log.AppendLine($"[{Elapsed()}] RESULTADO {key}: {value}");
     }
 
+    public static string Version =>
+        typeof(Report).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "?";
+
     string Elapsed() => (DateTime.Now - start).ToString(@"mm\:ss\.f");
 
     public string Save()
     {
         var sb = new StringBuilder();
-        sb.AppendLine("Interpreter Pro · Prueba de Live Captions (fase 0)");
+        sb.AppendLine($"Interpreter Pro · Prueba de Live Captions (fase 0, versión {Version})");
         sb.AppendLine($"Fecha: {start:yyyy-MM-dd HH:mm}");
         sb.AppendLine();
         sb.AppendLine("RESUMEN");

@@ -15,13 +15,16 @@ internal static class Program
         {
             if (saved) return;
             saved = true;
-            probe.StopAudio();
             var path = report.Save();
             Console.WriteLine();
             Console.WriteLine("Informe guardado en: " + path);
             Console.WriteLine("Envíe ese archivo en el chat del proyecto.");
         }
-        Console.CancelKeyPress += (_, e) => { Save(); };
+        Console.CancelKeyPress += (_, e) =>
+        {
+            try { probe.Abort(); } catch { /* se cierra igualmente */ }
+            Save();
+        };
         int code;
         try { code = probe.Run(); }
         catch (Exception ex) { report.Line("Error inesperado: " + ex); code = 1; }

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Automation;
+using Microsoft.Win32;
 
 namespace PruebaLiveCaptions;
 
@@ -32,6 +33,33 @@ internal sealed class LcWindow
     }
 
     public bool HasTextBlock() { Text(); return text != null; }
+
+    static readonly Condition Blocks = new OrCondition(
+        new PropertyCondition(AutomationElement.AutomationIdProperty, "CaptionsTextBlock"),
+        new PropertyCondition(AutomationElement.AutomationIdProperty, "ReadyToCaptionTextBlock"));
+
+    // Lectura nueva en cada llamada (sin caché): el texto de los subtítulos y el aviso «Listo para mostrar
+    // subtítulos en directo en …», que Live Captions muestra en lugar del texto mientras no oye a nadie
+    // y justo después de cambiar de idioma. Cada uno es null si no está en la ventana.
+    public (string? Caption, string? Ready) State()
+    {
+        string? caption = null, ready = null;
+        try
+        {
+            foreach (AutomationElement e in El.FindAll(TreeScope.Descendants, Blocks))
+            {
+                try
+                {
+                    var c = e.Current;
+                    if (c.AutomationId == "CaptionsTextBlock") caption = c.Name ?? "";
+                    else ready = c.Name ?? "";
+                }
+                catch { /* elemento caducado */ }
+            }
+        }
+        catch { /* ventana cerrada */ }
+        return (caption, ready);
+    }
 }
 
 internal static class Lc
@@ -47,6 +75,68 @@ internal static class Lc
         {
             try { p.Kill(); p.WaitForExit(5000); } catch { /* ya cerrado */ }
         }
+    }
+
+    // Ajustes de Live Captions en el registro del usuario (hallados en la prueba 0.1).
+    const string UiKey = @"Software\Microsoft\LiveCaptions\UI";
+    const string MainKey = @"Software\Microsoft\LiveCaptions";
+
+    public static string? ReadLanguage()
+    {
+        try { using var k = Registry.CurrentUser.OpenSubKey(UiKey); return k?.GetValue("CaptionLanguage") as string; }
+        catch { return null; }
+    }
+
+    public static void WriteLanguage(string code)
+    {
+        using var k = Registry.CurrentUser.CreateSubKey(UiKey, true);
+        k.SetValue("CaptionLanguage", code, RegistryValueKind.String);
+    }
+
+    public static int? ReadRunningState()
+    {
+        try { using var k = Registry.CurrentUser.OpenSubKey(MainKey); return k?.GetValue("RunningState") as int?; }
+        catch { return null; }
+    }
+
+    public static void WriteRunningState(int? value)
+    {
+        try
+        {
+            using var k = Registry.CurrentUser.CreateSubKey(MainKey, true);
+            if (value == null) k.DeleteValue("RunningState", false);
+            else k.SetValue("RunningState", value.Value, RegistryValueKind.DWord);
+        }
+        catch { /* sin acceso */ }
+    }
+
+    // Copia temporal de LiveCaptions.exe (y de sus textos traducidos) para probar si una copia
+    // se abre como segunda instancia. Devuelve la ruta del ejecutable copiado o null.
+    public static string? CopyExe(string dir)
+    {
+        try
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            Directory.CreateDirectory(dir);
+            var target = Path.Combine(dir, "LiveCaptions.exe");
+            File.Copy(ExePath, target);
+            foreach (var sub in Directory.EnumerateDirectories(Environment.SystemDirectory))
+            {
+                var mui = Path.Combine(sub, "LiveCaptions.exe.mui");
+                if (!File.Exists(mui)) continue;
+                var to = Path.Combine(dir, Path.GetFileName(sub));
+                Directory.CreateDirectory(to);
+                File.Copy(mui, Path.Combine(to, "LiveCaptions.exe.mui"));
+            }
+            return target;
+        }
+        catch { return null; }
+    }
+
+    public static Process? StartFrom(string exe)
+    {
+        try { return Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)! }); }
+        catch { return null; }
     }
 
     public static void Kill(int pid)
@@ -171,21 +261,6 @@ internal static class Lc
         return sb.ToString();
     }
 
-    // Lista de ventanas de primer nivel (para ver si un menú aparece en otro proceso).
-    public static string DumpTopLevel()
-    {
-        var sb = new StringBuilder();
-        try
-        {
-            foreach (AutomationElement e in AutomationElement.RootElement.FindAll(TreeScope.Children, Condition.TrueCondition))
-            {
-                try { sb.AppendLine($"pid={e.Current.ProcessId} {Describe(e)}"); } catch { /* caducado */ }
-            }
-        }
-        catch { /* árbol no disponible */ }
-        return sb.ToString();
-    }
-
     public static bool Activate(AutomationElement e)
     {
         try
@@ -229,13 +304,13 @@ internal static class Lc
         var settings = WaitFind(w, e => e.Current.AutomationId == "SettingsButton", 3000);
         if (settings == null) { r.Line("   No se encontró el botón de ajustes (SettingsButton)."); if (dump) r.Detail(Dump(w.Pid)); return -1; }
         if (!Activate(settings)) { r.Line("   El botón de ajustes no respondió."); return -1; }
-        r.Line($"   Ajustes abiertos ({sw.ElapsedMilliseconds} ms).");
+        r.Detail($"   Ajustes abiertos ({sw.ElapsedMilliseconds} ms).");
 
         var menu = WaitFind(w, e => Actionable(e) && LanguageMenu.IsMatch(e.Current.Name ?? "")
                                           && !Target("en").IsMatch(e.Current.Name ?? "") && !Target("es").IsMatch(e.Current.Name ?? ""), 4000);
-        if (dump) { r.Detail("--- Árbol tras abrir Ajustes ---"); r.Detail(Dump(w.Pid)); r.Detail("--- Ventanas de primer nivel ---"); r.Detail(DumpTopLevel()); }
+        if (dump) { r.Detail("--- Árbol tras abrir Ajustes ---"); r.Detail(Dump(w.Pid)); }
         if (menu == null) { r.Line("   No apareció la opción «Cambiar idioma»."); Escape(w); return -1; }
-        r.Line($"   Opción encontrada: {Describe(menu)}");
+        r.Detail($"   Opción encontrada: {Describe(menu)}");
         if (!Activate(menu)) { r.Line("   La opción «Cambiar idioma» no respondió."); Escape(w); return -1; }
 
         var target = Target(lang);
@@ -259,17 +334,17 @@ internal static class Lc
         // Preferir la variante de Estados Unidos / México si hay varias.
         var preferred = WaitFind(w, e => IsItem(e) && Regex.IsMatch(e.Current.Name ?? "", lang == "en" ? "(?i)(estados unidos|united states)" : "(?i)(m[eé]xico)"), 0);
         if (preferred != null) item = preferred;
-        r.Line($"   Idioma elegido: {Describe(item)}");
+        r.Detail($"   Idioma elegido: {Describe(item)}");
         try { if (item.TryGetCurrentPattern(ScrollItemPattern.Pattern, out var si)) ((ScrollItemPattern)si).ScrollIntoView(); } catch { /* sin desplazamiento */ }
         if (!Activate(item)) { r.Line("   El idioma no se pudo seleccionar."); Escape(w); return -1; }
 
         var ok = WaitFind(w, e => e.Current.ControlType == ControlType.Button && Confirm.IsMatch((e.Current.Name ?? "").Trim()), 1500);
         if (ok != null)
         {
-            r.Line($"   Confirmación: {Describe(ok)}");
+            r.Detail($"   Confirmación: {Describe(ok)}");
             Activate(ok);
         }
-        else r.Line("   No apareció botón de confirmación (puede no hacer falta).");
+        else r.Detail("   No apareció botón de confirmación (puede no hacer falta).");
         if (dump) { r.Detail("--- Árbol tras confirmar ---"); r.Detail(Dump(w.Pid)); }
         return sw.ElapsedMilliseconds;
     }

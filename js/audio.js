@@ -142,6 +142,31 @@ export class AudioCapture {
     const streams = [];
     this.denoised = false;
     this.micLabel = '';
+    try {
+      await this.open(streams, source, micDeviceId, sysDeviceId, { denoise, display });
+    } catch (err) {
+      // Si falla la segunda fuente (por ejemplo, el cable virtual se desconectó), se libera la que ya se abrió:
+      // si no, el navegador seguiría mostrando el micrófono en uso.
+      streams.forEach((x) => x.stream.getTracks().forEach((t) => t.stop()));
+      if (display) display.getTracks().forEach((t) => t.stop());
+      if (this.nsCtx) { this.nsCtx.close().catch(() => {}); this.nsCtx = null; this.nsNode = null; }
+      throw err;
+    }
+    this.streams = streams.map((x) => x.stream);
+
+    // Chrome remuestrea a 16 kHz por nosotros. Firefox puede negarse a mezclar frecuencias distintas:
+    // en ese caso usamos la frecuencia del sistema y reducimos a 16 kHz aquí.
+    try {
+      await this.build(streams, SR);
+    } catch (e) {
+      if (this.ctx) this.ctx.close();
+      await this.build(streams, undefined);
+    }
+    if (this.ctx.state === 'suspended') await this.ctx.resume();
+  }
+
+  // Abre las fuentes pedidas y las añade a `streams` (micrófono y sonido del equipo).
+  async open(streams, source, micDeviceId, sysDeviceId, { denoise, display }) {
     if (source === 'mic' || source === 'both') {
       // Si el dispositivo elegido ya no existe (desconectado, o sin «comunicaciones» en este navegador),
       // se usa el micrófono predeterminado.
@@ -188,31 +213,13 @@ export class AudioCapture {
       display = null;
       if (s && !s.getAudioTracks().some((t) => t.readyState === 'live')) {
         s.getTracks().forEach((t) => t.stop());
-        s = null;
-        streams.forEach((x) => x.stream.getTracks().forEach((t) => t.stop()));
         throw shareFail('ended');
       }
-      if (!s) {
-        try { s = await requestDisplayAudio(); } catch (err) {
-          streams.forEach((x) => x.stream.getTracks().forEach((t) => t.stop()));
-          throw err;
-        }
-      }
+      if (!s) s = await requestDisplayAudio();
       streams.push({ kind: 'system', stream: s });
     }
     // Una pantalla compartida que al final no se usa (por ejemplo, se eligió un cable virtual) se libera.
     if (display) display.getTracks().forEach((t) => t.stop());
-    this.streams = streams.map((x) => x.stream);
-
-    // Chrome remuestrea a 16 kHz por nosotros. Firefox puede negarse a mezclar frecuencias distintas:
-    // en ese caso usamos la frecuencia del sistema y reducimos a 16 kHz aquí.
-    try {
-      await this.build(streams, SR);
-    } catch (e) {
-      if (this.ctx) this.ctx.close();
-      await this.build(streams, undefined);
-    }
-    if (this.ctx.state === 'suspended') await this.ctx.resume();
   }
 
   // Devuelve un MediaStream con el micrófono ya limpio (RNNoise a 48 kHz).

@@ -2,6 +2,34 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.0.0] - 2026-12-11
+
+Primera versión estable. Reúne todo lo publicado en las versiones candidatas 1.0.0-rc.1 a rc.17 (detalle más abajo) y corrige los problemas encontrados en una revisión completa del código y de la documentación.
+
+### Resumen de la versión 1.0.0
+- Subtítulos en vivo en inglés y español a la vez, en la misma ventana junto a los ajustes o en una ventana flotante siempre visible (Chrome y Edge 116 o posterior). El texto se selecciona y se copia como cualquier otro texto.
+- En todos los ordenadores, dos modelos Kroko (inglés y español) escriben el texto mientras se habla, también en un portátil de 2012 con 4 GB y sin tarjeta gráfica. Cada tramo de una frase aparece en el idioma en que se dijo.
+- Con una tarjeta gráfica rápida (WebGPU), Whisper large-v3-turbo corrige cada frase en segundo plano sin detener el texto en vivo.
+- Micrófono, sonido del equipo (VB-Cable, Mezcla estéreo o compartir la pantalla, con guías ilustradas) o ambos. Reducción de ruido del micrófono integrada.
+- Historial automático, o modo Manual con una grabación del audio por llamada.
+- Informe técnico opcional y anónimo, y borrado de todos los datos de la aplicación con un botón.
+- Teléfonos y tabletas: subtítulos a pantalla completa con el micrófono.
+
+### Corregido
+- Primera visita sin varios núcleos de la CPU: la página no se recargaba tras instalar el service worker de aislamiento de origen, así que hasta la segunda visita los motores por frases (Moonshine en el teléfono) usaban un solo núcleo.
+- Texto repetido tras una corrección de la tarjeta gráfica: si Kroko había escrito una frase en dos líneas (una por idioma) y la corrección de Whisper llegaba después con la frase completa, la segunda línea se conservaba y su texto aparecía dos veces. Ahora la línea sobrante se quita (y, si está seleccionada, cuando se suelta la selección).
+- Al fallar la segunda fuente de audio (por ejemplo, un cable virtual desconectado), el micrófono ya abierto no se liberaba y el navegador seguía indicándolo en uso.
+- El nuevo nombre de una grabación se perdía si se cambiaba durante la grabación o justo después de detenerla; tampoco podía borrarse en ese momento sin que volviera a aparecer.
+- Ajustes → Privacidad y datos indicaba que no había modelos guardados aunque ya se hubieran descargado: el espacio ocupado se calculaba solo al abrir la página. Ahora se recalcula al abrir los ajustes, al terminar de cargar los modelos y al guardar una grabación.
+- Con un solo idioma elegido, el texto provisional del otro idioma podía quedarse en pantalla.
+- Si no se pueden descargar los modelos (por ejemplo, sin conexión), el aviso indica qué archivo falló y qué hacer, en lugar del mensaje técnico.
+- Tras «Borrar todos los datos» no aparecía el aviso de confirmación y la página quedaba con un solo núcleo de la CPU hasta la siguiente visita (Chrome devolvía una copia antigua de los datos de la pestaña al recargar). Ahora el aviso se muestra y la página recupera el aislamiento de origen.
+- Fechas y tamaños con el formato en español: «11 de diciembre de 2026 a las 8:06», «216,4 MB».
+
+### Mantenimiento
+- Código sin uso eliminado y migración de ajustes antiguos simplificada.
+- README actualizado: precisión medida con la versión actual, limitaciones conocidas y comparación con Live Captions explicada con honestidad (solo un tramo medido: Live Captions 7,2 %, Kroko 9,4 %, Kroko + Whisper 7,9 %).
+
 ## [1.0.0-rc.17] - 2026-12-10
 
 ### Consultas con intérprete: inglés y español en la misma frase

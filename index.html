@@ -13,13 +13,24 @@
 <script>
 // Aislamiento de origen para usar varios núcleos de la CPU (ver coi-sw.js), también en el teléfono:
 // con 4 núcleos el reconocimiento es ~1,7 veces más rápido. Se recarga una sola vez al instalarse.
+// Las cabeceras solo se aplican al cargar la página: si el service worker aún no la controlaba al abrirla (primera
+// visita), hay que recargarla aunque clients.claim() ya la haya puesto bajo su control.
 (function () {
   if (window.crossOriginIsolated || !window.isSecureContext || !('serviceWorker' in navigator)) return;
+  var controlled = !!navigator.serviceWorker.controller;
+  // Tras «Borrar todos los datos» la página llega con ?datos-borrados=1 y debe recargarse aunque sessionStorage diga
+  // lo contrario (Chrome puede devolver una copia antigua de sessionStorage al salir del aislamiento). La recarga
+  // cambia el valor a 2, de modo que nunca se repite.
+  var url = new URL(location.href);
+  var wiped = url.searchParams.get('datos-borrados') === '1';
+  var done = function () { try { return !!sessionStorage.getItem('coi-reload'); } catch (e) { return true; } };
+  // La página se recargará en cuanto el service worker esté listo (los avisos de una sola vez esperan a esa carga).
+  window.ipCoiReloadPending = !controlled && (wiped || !done());
   navigator.serviceWorker.register('coi-sw.js').then(function () { return navigator.serviceWorker.ready; }).then(function () {
-    if (navigator.serviceWorker.controller || sessionStorage.getItem('coi-reload')) return;
-    sessionStorage.setItem('coi-reload', '1');
-    location.reload();
-  }).catch(function () { /* sin service worker: funciona con un solo núcleo */ });
+    if (controlled || (!wiped && done())) return;
+    try { sessionStorage.setItem('coi-reload', '1'); } catch (e) { /* */ }
+    if (wiped) { url.searchParams.set('datos-borrados', '2'); location.replace(url.href); } else location.reload();
+  }).catch(function () { window.ipCoiReloadPending = false; /* sin service worker: funciona con un solo núcleo */ });
 }());
 </script>
 </head>
@@ -79,7 +90,7 @@
       <button type="button" class="foot-link win-only" data-open-cable="0">Configurar VB-Cable</button>
       <a href="https://github.com/PoldKent/Interpreter-Pro" target="_blank" rel="noopener">GitHub</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.0.0-rc.17</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.0.0</a>
     </nav>
   </footer>
 </main>

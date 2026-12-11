@@ -45,6 +45,8 @@ internal sealed class Tts
             "If the fever comes back over the weekend or the cough gets worse, go straight to the emergency room and show them this letter from the clinic with your records.",
             "My daughter usually drives me here on Tuesdays, but today my neighbor brought me because my daughter had to work early this morning at the bakery downtown.",
             "The pharmacy closes early on holidays, so pick up the antibiotics before dinner, take them with plenty of water, and finish the whole box even if you feel better.",
+            "Before the operation you must not eat or drink anything after midnight, and someone has to pick you up because you cannot drive home alone.",
+            "The specialist wants another scan of your lungs, because the shadow on the last picture could be an old scar or a small infection.",
         },
         ["es"] = new[]
         {
@@ -56,6 +58,8 @@ internal sealed class Tts
             "Si la fiebre regresa durante el fin de semana o la tos empeora, vaya directamente a la sala de emergencias y muéstreles esta carta de la clínica con su historial.",
             "Mi hija normalmente me trae aquí los martes, pero hoy me trajo mi vecina porque mi hija tuvo que trabajar temprano en la panadería del centro.",
             "La farmacia cierra temprano los días feriados, así que recoja los antibióticos antes de la cena, tómelos con bastante agua y termine toda la caja aunque se sienta mejor.",
+            "Antes de la operación no debe comer ni beber nada después de la medianoche, y alguien tiene que recogerla porque no podrá manejar sola.",
+            "El especialista quiere otra radiografía de sus pulmones, porque la mancha de la última imagen puede ser una cicatriz vieja o una infección pequeña.",
         },
     };
 

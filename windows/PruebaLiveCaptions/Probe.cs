@@ -64,6 +64,7 @@ internal sealed class Probe
     string? origLang;               // valor de CaptionLanguage al empezar (se restaura al final)
     readonly Dictionary<string, string> code = new() { ["en"] = "en-US", ["es"] = "es-MX" };
     bool liveWorks;                 // la vía C funcionó
+    readonly List<string> packNames = new();
     readonly List<Trial> trials = new();
 
     public Probe(Report r, bool ask) { this.r = r; this.ask = ask; tts = new Tts(r); }
@@ -80,29 +81,32 @@ internal sealed class Probe
         r.Title("Arranque de Live Captions");
         if (!Setup(l0)) { Cleanup(); return 4; }
 
+        Investigate();
+
         r.Title("Referencia: sin cambio de idioma");
         var r1 = RunTrial("R1", "sin cambio", l0, null);
-        if (!r1.Heard)
+        if (r1.Heard)
         {
-            r.Result("Referencia", "Live Captions no escribió la frase de prueba; revise el volumen y que el sonido salga por la salida predeterminada");
-            Cleanup();
-            return 5;
-        }
+            r.Title("Vía C · Escribir el ajuste de idioma con Live Captions abierto");
+            ViaLive();
 
-        r.Title("Vía C · Escribir el ajuste de idioma con Live Captions abierto");
-        ViaLive();
+            r.Title("Vía A · Menú de Live Captions (ventana oculta)");
+            ViaMenu();
+
+            r.Title("Vía B · Escribir el ajuste y reabrir Live Captions");
+            ViaRestart();
+
+            r.Title("Vía D · Reapertura con el proceso ya preparado");
+            ViaPrepared();
+
+            Summary();
+        }
+        else r.Result("Referencia", "Live Captions no escribió la frase de prueba; revise el volumen y que el sonido salga por la salida predeterminada. " +
+                                    "Se omiten las mediciones de cambio de idioma");
 
         SecondInstance();
-
-        r.Title("Vía A · Menú de Live Captions (ventana oculta)");
-        ViaMenu();
-
-        r.Title("Vía B · Escribir el ajuste y reabrir Live Captions");
-        ViaRestart();
-
-        Summary();
         Cleanup();
-        return 0;
+        return r1.Heard ? 0 : 5;
     }
 
     // ------------------------------------------------------------------ inicio
@@ -112,9 +116,9 @@ internal sealed class Probe
         Console.WriteLine($"Interpreter Pro · Prueba de Live Captions (fase 0, versión {Report.Version})");
         Console.WriteLine();
         Console.WriteLine("Este programa mide en su equipo cuántas palabras se pierden cada vez que Live Captions cambia");
-        Console.WriteLine("de idioma, por tres vías distintas, y prueba dos formas de abrir una segunda Live Captions.");
+        Console.WriteLine("de idioma, por cuatro vías distintas, y prueba cinco formas de abrir una segunda Live Captions.");
         Console.WriteLine();
-        Console.WriteLine("Dura unos 5 minutos. Sonarán frases en inglés y en español por los altavoces:");
+        Console.WriteLine("Dura unos 7 minutos. Sonarán frases en inglés y en español por los altavoces:");
         Console.WriteLine("mantenga el volumen audible, cierre otros audios y videos, y no use el equipo mientras tanto.");
         Console.WriteLine("La ventana de Live Captions permanecerá oculta casi todo el tiempo.");
         Console.WriteLine();
@@ -160,7 +164,7 @@ internal sealed class Probe
             foreach (var n in k?.GetSubKeyNames() ?? Array.Empty<string>())
             {
                 var m = Regex.Match(n, @"^MicrosoftWindows\.Speech\.([a-z]{2,3}-[A-Za-z]{2,4})\.", RegexOptions.IgnoreCase);
-                if (m.Success) packs.Add(m.Groups[1].Value);
+                if (m.Success) { packs.Add(m.Groups[1].Value); packNames.Add(n); }
             }
         }
         catch { /* sin acceso */ }
@@ -446,85 +450,281 @@ internal sealed class Probe
         }
     }
 
+    // Vía D: como la B, pero el nuevo proceso de Live Captions se crea suspendido antes del cambio,
+    // de modo que en el cambio solo hay que cerrar el anterior y reanudarlo.
+    void ViaPrepared()
+    {
+        for (int i = 1; i <= 2; i++)
+        {
+            if (a == null && !Setup(cur)) return;
+            var to = Lang.Other(cur);
+            var standby = Win.Start(Lc.ExePath, null, null, suspended: true);
+            if (standby == null) { r.Result("Vía D · Proceso preparado", "no se pudo crear el proceso suspendido"); return; }
+            Thread.Sleep(500);
+            var t = RunTrial($"D{i}", "proceso preparado", to, (clock, tr) =>
+            {
+                Lc.WriteLanguage(code[to]);
+                tr.Ev(clock, $"ajuste escrito: CaptionLanguage = {code[to]}");
+                a = null;
+                Lc.KillExcept(standby.Pid);
+                tr.Ev(clock, "Live Captions anterior cerrado");
+                standby.Resume();
+                tr.Ev(clock, "proceso preparado reanudado");
+                var w = Lc.WaitWindow(x => x.Pid == standby.Pid, 20000);
+                if (w == null) return false;
+                Native.Hide(w.Hwnd);
+                a = w;
+                tr.Ev(clock, "ventana encontrada y ocultada");
+                return true;
+            });
+            standby.Close();
+            if (t.Ok) cur = to;
+            if (a == null || !a.Alive)
+            {
+                r.Line("Live Captions no quedó abierto; se vuelve a abrir.");
+                if (!Setup(cur)) return;
+            }
+            Thread.Sleep(1500);
+        }
+    }
+
+    // ------------------------------------------------------------------ cómo está hecho Live Captions
+
+    void Investigate()
+    {
+        r.Title("Cómo está hecho Live Captions");
+        if (a == null) return;
+        var pid = a.Pid;
+        r.Result("Identidad del proceso", Win.Redact(Win.Identity(pid)));
+        try
+        {
+            var mods = Process.GetProcessById(pid).Modules.Cast<ProcessModule>().Select(m => Win.Redact(m.FileName ?? m.ModuleName)).ToList();
+            r.Detail($"--- Módulos cargados por Live Captions ({mods.Count}) ---");
+            foreach (var m in mods) r.Detail("  " + m);
+            var speech = mods.Select(m => Path.GetFileName(m))
+                .Where(m => Regex.IsMatch(m, "(?i)(speech|caption|onnx|asr|recogn|winml|directml|audio|mmdev|neural|model|transcri|lstm|kws)"))
+                .Distinct().ToList();
+            r.Result("Módulos de voz, audio y modelos", speech.Count == 0 ? "ninguno reconocible" : string.Join(", ", speech));
+        }
+        catch (Exception ex) { r.Result("Módulos de Live Captions", "no se pudieron leer: " + ex.Message); }
+        // Archivos de los paquetes de voz: muestran en qué formato están los modelos.
+        var apps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps");
+        foreach (var pk in packNames)
+        {
+            var dir = Path.Combine(apps, pk);
+            try
+            {
+                var files = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Take(300)
+                    .Select(f => new FileInfo(f)).ToList();
+                r.Detail($"--- Archivos de {pk} ({files.Count}) ---");
+                foreach (var f in files) r.Detail($"  {Path.GetRelativePath(dir, f.FullName)}  {f.Length / 1024} KB");
+                var kinds = files.GroupBy(f => f.Extension.ToLowerInvariant()).OrderByDescending(g => g.Sum(f => f.Length))
+                    .Take(6).Select(g => $"{(g.Key == "" ? "(sin extensión)" : g.Key)} {g.Sum(f => f.Length) / 1048576.0:0} MB");
+                r.Result($"Paquete {Regex.Match(pk, @"Speech\.([^.]+)").Groups[1].Value}", $"{files.Count} archivos, {files.Sum(f => f.Length) / 1048576.0:0} MB: {string.Join(", ", kinds)}");
+            }
+            catch (Exception ex) { r.Detail($"--- {pk}: no se pudo leer ({ex.GetType().Name}) ---"); }
+        }
+
+        var hs = Win.NamedHandles(pid, out var err);
+        if (hs == null) { r.Result("Objetos con nombre de Live Captions", err); return; }
+        r.Detail($"--- Objetos con nombre abiertos por Live Captions ({hs.Count}) ---");
+        foreach (var h in hs.OrderBy(h => h.Type).ThenBy(h => h.Name)) r.Detail($"  {h.Type,-12} {Win.Redact(h.Name)}");
+        var own = hs.Where(h => h.Type is "Mutant" or "Event" or "Semaphore" or "Section" && IsAppObject(h.Name)).ToList();
+        r.Result("Objetos de sincronización propios", own.Count == 0 ? "ninguno"
+            : string.Join("; ", own.Select(h => $"{h.Type} {Win.Redact(ShortName(h.Name))}")));
+    }
+
+    static bool IsAppObject(string name) =>
+        name.Contains("BaseNamedObjects", StringComparison.OrdinalIgnoreCase) || name.Contains("AppContainerNamedObjects", StringComparison.OrdinalIgnoreCase);
+
+    static string ShortName(string n)
+    {
+        var i = n.IndexOf("NamedObjects\\", StringComparison.OrdinalIgnoreCase);
+        return i >= 0 ? n[(i + 13)..] : n;
+    }
+
     // ------------------------------------------------------------------ segunda instancia
 
-    // P1b: la 0.1 mostró que una segunda apertura termina sola. Se prueban dos trucos: poner a 0 el valor
-    // RunningState del registro antes de abrirla, y abrir una copia de LiveCaptions.exe desde otra carpeta.
+    // Una segunda Live Captions abierta por algún truco: su texto y cómo cerrarla.
+    sealed class Second
+    {
+        public int Pid;
+        public required Func<string?> Caption;
+        public required Action Close;
+        public bool Readable = true;
+    }
+
+    // P1b: la 0.1 mostró que una segunda apertura termina sola. Se prueban cinco trucos, del más inocuo
+    // al más brusco. Con dos ventanas abiertas, P2 comprueba si cada una escribe en su idioma.
     void SecondInstance()
     {
-        r.Title("P1b · Segunda instancia con dos trucos");
-        if (a == null && !Setup(cur)) return;
+        r.Title("P1b · Segunda instancia");
+        if ((a == null || !a.Alive) && !Setup(cur)) return;
         var keep = cur;
         var other = Lang.Other(cur);
         // Si Live Captions cambia de idioma al escribir el ajuste en vivo, no se toca: cambiaría también la primera.
         bool setLang = !liveWorks;
-        var dir = Path.Combine(Path.GetTempPath(), "InterpreterPro-LiveCaptions");
+        var copyDir = Path.Combine(Path.GetTempPath(), "InterpreterPro-LiveCaptions");
+        bool desktopOk = false;
 
-        foreach (var trick in new[] { 1, 2 })
+        bool Try(string name, Func<LcWindow, (Second? S, string Note)> open)
         {
-            var name = trick == 1 ? "P1b · Truco 1, RunningState a 0" : "P1b · Truco 2, copia de LiveCaptions.exe";
-            if (a == null || !a.Alive) { if (!Setup(keep)) return; }
+            if ((a == null || !a.Alive) && !Setup(keep)) return false;
             var first = a!;
             if (setLang) Lc.WriteLanguage(code[other]);
-            var run0 = Lc.ReadRunningState();
-            Process? p;
-            if (trick == 1)
-            {
-                Lc.WriteRunningState(0);
-                p = Lc.Start();
-            }
-            else
-            {
-                var exe = Lc.CopyExe(dir);
-                if (exe == null) { r.Result(name, "no se pudo copiar el programa a una carpeta temporal"); if (setLang) Lc.WriteLanguage(code[keep]); continue; }
-                p = Lc.StartFrom(exe);
-            }
-            if (p == null)
-            {
-                if (trick == 1) Lc.WriteRunningState(run0);
-                if (setLang) Lc.WriteLanguage(code[keep]);
-                r.Result(name, "no se pudo abrir la segunda instancia");
-                continue;
-            }
-
-            LcWindow? second = null;
-            var sw = Stopwatch.StartNew();
-            while (sw.ElapsedMilliseconds < 8000)
-            {
-                second = Lc.Windows().FirstOrDefault(w => w.Hwnd != first.Hwnd);
-                if (second != null) break;
-                try { if (p != null && p.HasExited && sw.ElapsedMilliseconds > 2000) break; } catch { /* sin acceso */ }
-                Thread.Sleep(200);
-            }
-            if (trick == 1) Lc.WriteRunningState(run0);
-            string exit = "";
-            try { if (p != null) { p.Refresh(); exit = p.HasExited ? $"; la segunda apertura terminó con código {p.ExitCode}" : "; la segunda apertura sigue en marcha"; } } catch { /* sin acceso */ }
-            bool firstAlive = first.Alive;
-
-            if (second != null && firstAlive)
-            {
-                r.Result(name, $"SÍ: dos ventanas de Live Captions a la vez (procesos {first.Pid} y {second.Pid}){exit}");
-                if (setLang) TwoLanguages(first, second, keep, other);
-            }
-            else if (second != null)
-                r.Result(name, $"NO: la nueva ventana sustituyó a la primera{exit}");
-            else
-                r.Result(name, $"NO: Windows mantuvo una sola ventana{exit}");
-
+            (Second? S, string Note) res;
+            try { res = open(first); }
+            catch (Exception ex) { res = (null, "error: " + ex.Message); }
             if (setLang) Lc.WriteLanguage(code[keep]);
-            if (second != null && second.Pid != first.Pid) Lc.Kill(second.Pid);
-            try { if (p != null && !p.HasExited && p.Id != first.Pid) Lc.Kill(p.Id); } catch { /* ya cerrado */ }
+            bool alive = first.Alive;
+            bool ok = res.S != null && alive;
+            var note = string.IsNullOrEmpty(res.Note) ? "" : $" ({res.Note})";
+            if (ok) r.Result(name, $"SÍ: dos Live Captions abiertas a la vez{note}");
+            else if (res.S != null) r.Result(name, $"NO: la nueva sustituyó a la primera{note}");
+            else r.Result(name, $"NO{note}");
+            if (ok && res.S!.Readable && setLang) TwoLanguages(() => first.State().Caption, res.S.Caption, keep, other);
+            else if (ok && !res.S!.Readable) r.Line("La segunda Live Captions está abierta, pero su texto no se pudo leer.");
+            try { res.S?.Close(); } catch { /* ya cerrada */ }
             Thread.Sleep(1000);
-            if (!first.Alive) { a = null; if (!Setup(keep)) return; }
+            if (!first.Alive) { a = null; Setup(keep); }
+            return ok;
         }
-        try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { /* en uso: Windows la limpiará */ }
-        Thread.Sleep(1000);
+
+        Try("P1b · Truco 1, RunningState a 0", first =>
+        {
+            var run0 = Lc.ReadRunningState();
+            Lc.WriteRunningState(0);
+            var p = Lc.Start();
+            var s = SameDesktop(first, p);
+            Lc.WriteRunningState(run0);
+            return (s, ExitNote(p));
+        });
+
+        Try("P1b · Truco 2, copia de LiveCaptions.exe", first =>
+        {
+            var exe = Lc.CopyExe(copyDir);
+            if (exe == null) return (null, "no se pudo copiar el programa a una carpeta temporal");
+            var p = Lc.StartFrom(exe);
+            return (SameDesktop(first, p), ExitNote(p));
+        });
+        try { if (Directory.Exists(copyDir)) Directory.Delete(copyDir, true); } catch { /* en uso: Windows la limpiará */ }
+
+        desktopOk = Try("P1b · Truco 3, otro escritorio de Windows", first => OtherDesktop(first));
+
+        Try("P1b · Truco 4, cerrar los objetos de instancia única", first =>
+        {
+            var hs = Win.NamedHandles(first.Pid, out var err);
+            if (hs == null) return (null, err);
+            var own = hs.Where(h => h.Type is "Mutant" or "Event" or "Semaphore" or "Section" && IsAppObject(h.Name)).ToList();
+            var mutants = own.Where(h => h.Type == "Mutant").ToList();
+            int closed = mutants.Count(h => Win.CloseRemote(first.Pid, h.Value));
+            var note = $"cerrados {closed} de {mutants.Count} mutex";
+            var p = Lc.Start();
+            var s = SameDesktop(first, p);
+            if (s != null) return (s, note);
+            var rest = own.Where(h => h.Type != "Mutant").ToList();
+            closed = rest.Count(h => Win.CloseRemote(first.Pid, h.Value));
+            note += $"; después, {closed} de {rest.Count} eventos, semáforos y secciones";
+            if (!first.Alive) return (null, note + "; la primera Live Captions se cerró");
+            p = Lc.Start();
+            s = SameDesktop(first, p);
+            if (s == null && !desktopOk && first.Alive)
+            {
+                // Truco 5: con los objetos ya cerrados, abrir la segunda en otro escritorio.
+                var (s5, note5) = OtherDesktop(first);
+                r.Result("P1b · Truco 5, objetos cerrados y otro escritorio", s5 != null && first.Alive ? $"SÍ ({note5})" : $"NO ({note5})");
+                if (s5 != null) return (s5, note + "; segunda abierta en otro escritorio");
+            }
+            return (s, note + "; " + ExitNote(p));
+        });
     }
 
-    // P2: con dos ventanas abiertas, ¿escribe cada una en su idioma?
-    void TwoLanguages(LcWindow first, LcWindow second, string l1, string l2)
+    static string ExitNote(Process? p)
     {
-        Native.Hide(second.Hwnd);
+        try
+        {
+            if (p == null) return "no se pudo abrir";
+            p.Refresh();
+            return p.HasExited ? $"la segunda apertura terminó con código {p.ExitCode}" : "la segunda apertura sigue en marcha";
+        }
+        catch { return ""; }
+    }
+
+    // Espera una segunda ventana de Live Captions en este escritorio.
+    static Second? SameDesktop(LcWindow first, Process? p)
+    {
+        if (p == null) return null;
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < 8000)
+        {
+            var w = Lc.Windows().FirstOrDefault(x => x.Hwnd != first.Hwnd);
+            if (w != null)
+            {
+                Native.Hide(w.Hwnd);
+                return new Second { Pid = w.Pid, Caption = () => w.State().Caption, Close = () => { if (w.Pid != first.Pid) Lc.Kill(w.Pid); } };
+            }
+            try { if (p.HasExited && sw.ElapsedMilliseconds > 2000) break; } catch { /* sin acceso */ }
+            Thread.Sleep(200);
+        }
+        return null;
+    }
+
+    // Abre Live Captions en un escritorio de Windows aparte (invisible) y la lee con una copia de este programa
+    // abierta en ese mismo escritorio.
+    (Second? S, string Note) OtherDesktop(LcWindow first)
+    {
+        const string name = "InterpreterProLC";
+        var desk = Win.NewDesktop(name);
+        if (desk == IntPtr.Zero) return (null, $"no se pudo crear otro escritorio (error {System.Runtime.InteropServices.Marshal.GetLastWin32Error()})");
+        var lc = Win.Start(Lc.ExePath, null, "WinSta0\\" + name, suspended: false);
+        if (lc == null) { Win.CloseDesktop(desk); return (null, "no se pudo abrir Live Captions en el otro escritorio"); }
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < 5000 && Win.ExitCode(lc) == 259) Thread.Sleep(200);
+        var codeNow = Win.ExitCode(lc);
+        if (codeNow != 259)
+        {
+            lc.Close();
+            Win.CloseDesktop(desk);
+            return (null, $"la Live Captions del otro escritorio terminó con código {codeNow}");
+        }
+        var file = Path.Combine(Path.GetTempPath(), $"InterpreterPro-lector-{Environment.ProcessId}.txt");
+        try { File.Delete(file); File.Delete(file + ".fin"); } catch { /* no existía */ }
+        var me = Environment.ProcessPath;
+        var reader = me == null ? null : Win.Start(me, $"--lector \"{file}\"", "WinSta0\\" + name, suspended: false, noWindow: true);
+        var client = new Reader.Client(file);
+        sw.Restart();
+        while (sw.ElapsedMilliseconds < 12000)
+        {
+            client.Poll();
+            if (client.Windows >= 1) break;
+            Thread.Sleep(200);
+        }
+        var note = $"proceso {lc.Pid} abierto en otro escritorio; " +
+                   (client.Windows >= 1 ? "su ventana se lee desde ese escritorio" :
+                    client.Beats > 0 ? "el lector no ve su ventana" : "el lector no arrancó");
+        var second = new Second
+        {
+            Pid = lc.Pid,
+            Readable = client.Windows >= 1,
+            Caption = () => client.Caption(lc.Pid),
+            Close = () =>
+            {
+                try { File.WriteAllText(file + ".fin", ""); } catch { /* sin acceso */ }
+                Thread.Sleep(800);
+                Lc.Kill(lc.Pid);
+                if (reader != null) { try { Process.GetProcessById(reader.Pid).Kill(); } catch { /* ya cerrado */ } reader.Close(); }
+                lc.Close();
+                Thread.Sleep(300);
+                Win.CloseDesktop(desk);
+                try { File.Delete(file); File.Delete(file + ".fin"); } catch { /* en uso */ }
+            },
+        };
+        return (second, note);
+    }
+
+    // P2: con dos Live Captions abiertas, ¿escribe cada una en su idioma?
+    void TwoLanguages(Func<string?> capA, Func<string?> capB, string l1, string l2)
+    {
         Thread.Sleep(2000);
         var got = new Dictionary<string, (int A, int B, int N)>();
         foreach (var lang in new[] { l1, l2 })
@@ -535,22 +735,24 @@ internal sealed class Probe
             var clock = tts.Play(s);
             while (clock.Elapsed.TotalSeconds < s.Duration + TailSeconds)
             {
-                var (ca, _) = first.State();
-                var (cb, _) = second.State();
+                var ca = capA();
+                var cb = capB();
                 if (!string.IsNullOrEmpty(ca)) hitA.UnionWith(Match(s, ca));
                 if (!string.IsNullOrEmpty(cb)) hitB.UnionWith(Match(s, cb));
                 Thread.Sleep(60);
             }
             tts.Wait();
             got[lang] = (hitA.Count, hitB.Count, s.Words.Length);
-            r.Line($"Frase en {Lang.Name(lang)}: la primera ventana escribió {hitA.Count} de {s.Words.Length} palabras; la segunda, {hitB.Count}.");
+            r.Line($"Frase en {Lang.Name(lang)}: la primera Live Captions escribió {hitA.Count} de {s.Words.Length} palabras; la segunda, {hitB.Count}.");
+            r.Detail($"   Primera: «{string.Join(' ', Lang.Tail(capA() ?? "", 40))}»");
+            r.Detail($"   Segunda: «{string.Join(' ', Lang.Tail(capB() ?? "", 40))}»");
             Thread.Sleep(1500);
         }
         bool aOk = got[l1].A * 3 >= got[l1].N && got[l2].A * 3 < got[l2].N;
         bool bOk = got[l2].B * 3 >= got[l2].N && got[l1].B * 3 < got[l1].N;
         r.Result("P2 · Un idioma por instancia", aOk && bOk
             ? $"SÍ: la primera escribió solo {Lang.Name(l1)} y la segunda solo {Lang.Name(l2)}"
-            : "NO: las dos ventanas no se repartieron los idiomas (detalle en el registro)");
+            : "NO: las dos no se repartieron los idiomas (detalle en el registro)");
     }
 
     // ------------------------------------------------------------------ resumen
@@ -571,7 +773,7 @@ internal sealed class Probe
 
         string? best = null;
         double bestDead = double.MaxValue;
-        foreach (var (prefix, name) in new[] { ("A", "Vía A · Menú"), ("C", "Vía C · Ajuste en vivo"), ("B", "Vía B · Ajuste y reapertura") })
+        foreach (var (prefix, name) in new[] { ("A", "Vía A · Menú"), ("C", "Vía C · Ajuste en vivo"), ("B", "Vía B · Ajuste y reapertura"), ("D", "Vía D · Proceso preparado") })
         {
             var ts = trials.Where(t => t.Switch && t.Code.StartsWith(prefix) && t.ActionOk).ToList();
             if (ts.Count == 0 || (prefix == "C" && !liveWorks)) continue;

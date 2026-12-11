@@ -6,7 +6,7 @@ sigue siendo la interfaz principal y la versión para todos los demás equipos.
 
 | Carpeta | Contenido |
 | --- | --- |
-| `PruebaLiveCaptions/` | Programa de prueba de la fase 0. La versión 0.1 comprobó dos instancias, idioma por instancia, consumo, dispositivos y dónde se guarda el idioma; la 0.2 mide las palabras perdidas en cada cambio de idioma por tres vías, la latencia de Live Captions y dos trucos para abrir una segunda instancia. |
+| `PruebaLiveCaptions/` | Programa de prueba de la fase 0. La versión 0.1 comprobó dos instancias, idioma por instancia, consumo, dispositivos y dónde se guarda el idioma; la 0.2 mide las palabras perdidas en cada cambio de idioma por tres vías, la latencia de Live Captions y dos trucos para abrir una segunda instancia; la 0.3 añade la vía con el proceso preparado, la investigación de cómo Live Captions impide una segunda copia y tres trucos más (otro escritorio de Windows, cerrar sus objetos de instancia única y ambos a la vez). |
 
 ## Compilación
 

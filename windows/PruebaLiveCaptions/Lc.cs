@@ -139,6 +139,15 @@ internal static class Lc
         catch { return null; }
     }
 
+    public static void KillExcept(int keep)
+    {
+        foreach (var p in Processes())
+        {
+            if (p.Id == keep) continue;
+            try { p.Kill(); p.WaitForExit(5000); } catch { /* ya cerrado */ }
+        }
+    }
+
     public static void Kill(int pid)
     {
         try { var p = Process.GetProcessById(pid); p.Kill(); p.WaitForExit(5000); } catch { /* ya cerrado */ }

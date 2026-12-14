@@ -4,6 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Interpreter Pro · Prueba de precisión</title>
+<script>
+// Aislamiento de origen (ver coi-sw.js): habilita SharedArrayBuffer, necesario para que Whisper large-v3-turbo
+// use la tarjeta gráfica (el backend WebGPU de onnxruntime-web lo requiere). Sin él, el perfil con tarjeta gráfica
+// falla con «no available backend found»; Kroko en la CPU funciona igual. Se recarga una sola vez al instalarse.
+(function () {
+  if (window.crossOriginIsolated || !window.isSecureContext || !('serviceWorker' in navigator)) return;
+  var controlled = !!navigator.serviceWorker.controller;
+  var done = function () { try { return !!sessionStorage.getItem('coi-reload'); } catch (e) { return true; } };
+  navigator.serviceWorker.register('coi-sw.js').then(function () { return navigator.serviceWorker.ready; }).then(function () {
+    if (controlled || done()) return;
+    try { sessionStorage.setItem('coi-reload', '1'); } catch (e) { /* */ }
+    location.reload();
+  }).catch(function () { /* sin service worker: solo se mide Kroko en la CPU */ });
+}());
+</script>
 <style>
   :root { color-scheme: light dark; }
   body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.5; max-width: 760px; margin: 0 auto; padding: 24px; }

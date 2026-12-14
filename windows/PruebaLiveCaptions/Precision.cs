@@ -129,27 +129,61 @@ internal sealed class Precision
 
     // Live Captions muestra una ventana de texto que se desplaza; para reconstruir todo lo dicho se une cada
     // lectura con lo acumulado por la mayor coincidencia entre el final de lo acumulado y el principio de la lectura.
+    // La comparación se hace sobre palabras normalizadas (minúsculas, sin signos ni tildes), igual que el WER, para
+    // que «Good.» y «good» coincidan; así la ventana se solapa de verdad y no se duplica todo en cada muestra.
     static string Merge(string full, string cap)
     {
-        if (full.Length == 0) return cap.Trim();
-        var a = full.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var b = cap.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        int maxK = Math.Min(Math.Min(a.Length, b.Length), 30);
+        var bRaw = cap.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var bNorm = bRaw.Select(Norm).ToArray();
+        // Conserva solo las palabras con forma normalizada no vacía (descarta signos sueltos).
+        var b = bRaw.Zip(bNorm).Where(p => p.Second.Length > 0).ToArray();
+        if (b.Length == 0) return full;
+        if (full.Length == 0) return string.Join(' ', b.Select(p => p.First));
+
+        var aRaw = full.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var aNorm = aRaw.Select(Norm).Where(n => n.Length > 0).ToArray();
+
+        // Mayor solape entre el final de lo acumulado y el principio de la lectura (en palabras normalizadas).
+        int maxK = Math.Min(Math.Min(aNorm.Length, b.Length), 60);
         int best = 0;
         for (int k = maxK; k >= 1; k--)
         {
             bool ok = true;
             for (int i = 0; i < k; i++)
-                if (!a[a.Length - k + i].Equals(b[i], StringComparison.OrdinalIgnoreCase)) { ok = false; break; }
+                if (aNorm[aNorm.Length - k + i] != b[i].Second) { ok = false; break; }
             if (ok) { best = k; break; }
         }
         if (best == 0)
         {
-            // Sin coincidencia: la ventana saltó. Se añade todo (puede duplicar alguna palabra, poco frecuente).
-            return (full + " " + cap).Trim();
+            // Sin solape al final. Si toda la lectura ya aparece dentro de lo acumulado (la ventana no avanzó,
+            // solo cambiaron signos o mayúsculas), no se añade nada; si no, la ventana saltó de verdad y se añade.
+            if (Contains(aNorm, b.Select(p => p.Second).ToArray())) return full;
+            return (full + " " + string.Join(' ', b.Select(p => p.First))).Trim();
         }
-        var tail = b.Skip(best);
+        var tail = b.Skip(best).Select(p => p.First);
         return (full + " " + string.Join(' ', tail)).Trim();
+    }
+
+    // Normaliza una palabra como el WER (minúsculas, sin tildes salvo la ñ, sin signos).
+    static string Norm(string token)
+    {
+        var w = Wer.Words(token);
+        return w.Count > 0 ? string.Join("", w) : "";
+    }
+
+    // ¿Aparece la secuencia 'needle' como tramo contiguo dentro de 'hay'?
+    static bool Contains(string[] hay, string[] needle)
+    {
+        if (needle.Length == 0) return true;
+        if (needle.Length > hay.Length) return false;
+        for (int i = 0; i + needle.Length <= hay.Length; i++)
+        {
+            bool ok = true;
+            for (int j = 0; j < needle.Length; j++)
+                if (hay[i + j] != needle[j]) { ok = false; break; }
+            if (ok) return true;
+        }
+        return false;
     }
 
     void Cleanup()

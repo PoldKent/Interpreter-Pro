@@ -2,6 +2,18 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.1.0] - 2026-12-14
+
+### Nuevo
+- **El Historial pasa a ser una de las herramientas principales.** Ya no está en un menú: es una pestaña junto a «Subtítulos» en la barra superior, y tiene su propio botón en la portada.
+  - A la izquierda, «Todo el texto» (el historial continuo, agrupado por día) y cada grabación del modo Manual. A la derecha, el texto de lo elegido, que se selecciona y se copia como siempre.
+  - **Escuchar desde la frase seleccionada:** si la frase tiene audio grabado (modo «Manual con grabación»), al seleccionarla aparece el botón «Escuchar desde aquí»; también puede pulsarse su hora. La frase que suena queda resaltada y la lista la sigue.
+  - Reproductor con pausa, retroceso de 5 segundos, barra de posición y velocidad (0,75× a 1,5×).
+  - Las frases de «Todo el texto» que se dijeron durante una grabación también pueden escucharse desde ahí.
+  - Búsqueda en el texto, sin distinguir mayúsculas ni tildes.
+  - Cada frase reserva un espacio para la traducción, que se añadirá en este mismo lugar en una próxima versión.
+- Al abrir el Historial, el panel de Ajustes se pliega para dejar todo el ancho al texto, y vuelve al pasar a los subtítulos.
+
 ## [1.0.1] - 2026-12-14
 
 ### Mejorado

@@ -51,19 +51,29 @@ export function wer(refText, hypText) {
 // ort: módulo onnxruntime; models: { en, es } ya creados con createKroko; audio: Float32Array a 16 kHz;
 // segments: [{lang,text,start,end}] de la referencia; langs: idiomas a escuchar (uno o dos);
 // onProgress(fraction, partialText) opcional; realtime: si true, alimenta al ritmo real (para medir latencia).
-export async function runProfile({ models, audio, segments, langs = ['en', 'es'], onProgress, realtime = false }) {
+export async function runProfile({ models, audio, segments, langs = ['en', 'es'], onProgress, realtime = false, collectAudio = false }) {
   const seg = new Segmenter(SEGMENTATION);
   const streams = Object.fromEntries(langs.map((l) => [l, new KrokoStream(models[l])]));
   const dual = new DualStream(langs);
   const lines = [];           // { text, lang }
   const finalLat = [], liveLat = [], seen = new Set();
   const ms = { en: 0, es: 0 };
+  // Para el perfil con tarjeta gráfica: audio y pista de idioma de cada frase, igual que main.js entrega a Whisper.
+  const segAudio = new Map(), segHint = new Map();
+  const corr = [];
   let fed = 0;
   const t0 = performance.now();
 
   const step = async (chunk) => {
     fed += chunk.length;
-    for (const ev of seg.push(chunk)) if (ev.type === 'end' && ev.seg.voiced >= MIN_VOICED) dual.endPhrase(ev.seg.id, ev.seg.end / SR);
+    for (const ev of seg.push(chunk)) if (ev.type === 'end' && ev.seg.voiced >= MIN_VOICED) {
+      if (collectAudio) {
+        segAudio.set(ev.seg.id, Segmenter.audioOf(ev.seg));
+        const lv = dual.live();
+        segHint.set(ev.seg.id, { lang: lv.lang, text: lv.text });
+      }
+      dual.endPhrase(ev.seg.id, ev.seg.end / SR);
+    }
     for (const lang of langs) {
       streams[lang].accept(chunk);
       const a = performance.now();
@@ -72,7 +82,14 @@ export async function runProfile({ models, audio, segments, langs = ['en', 'es']
       dual.add(lang, toks, streams[lang].until);
     }
     const t = fed / SR;
-    for (const p of dual.ready()) { if (p.text) { for (const part of (p.parts.length ? p.parts : [{ text: p.text, lang: p.lang }])) lines.push(part); finalLat.push(t - p.end); } }
+    for (const p of dual.ready()) {
+      if (p.text) {
+        for (const part of (p.parts.length ? p.parts : [{ text: p.text, lang: p.lang }])) lines.push(part);
+        finalLat.push(t - p.end);
+        if (collectAudio && segAudio.has(p.id)) corr.push({ id: p.id, kroko: { text: p.text, lang: p.lang, parts: p.parts }, audio: segAudio.get(p.id), hint: segHint.get(p.id) });
+      }
+      if (collectAudio) { segAudio.delete(p.id); segHint.delete(p.id); }
+    }
     const live = dual.live();
     if (live.text) for (const x of dual.toks[live.lang]) { const k = live.lang + x.t; if (!seen.has(k)) { seen.add(k); liveLat.push(t - x.t); } }
     if (onProgress) onProgress(Math.min(1, fed / audio.length), lines.map((l) => l.text).join(' '));
@@ -102,5 +119,24 @@ export async function runProfile({ models, audio, segments, langs = ['en', 'es']
     seconds: +seconds.toFixed(1),
     liveLat: { p50: pct(liveLat, 0.5), p90: pct(liveLat, 0.9) },
     finalLat: { p50: pct(finalLat, 0.5), p90: pct(finalLat, 0.9) },
+    corr: collectAudio ? corr : undefined,
   };
+}
+
+// WER corregido del perfil con tarjeta gráfica: a partir de las frases de Kroko (corr, con su audio) y la decisión
+// Kroko/Whisper (chooser), arma la transcripción corregida y la puntúa por idioma, igual que bench-core puntúa Kroko.
+export function correctedWer({ corr, chooser, whisper, segments }) {
+  const lines = [];
+  for (const ph of corr) {
+    const wh = whisper.get(ph.id) || { text: '', lang: '' };
+    chooser.note(ph.kroko.parts && ph.kroko.parts.length ? ph.kroko.parts : [{ lang: ph.kroko.lang }]);
+    const chosen = chooser.choose(ph.kroko, wh);
+    const parts = chosen.parts && chosen.parts.length ? chosen.parts : [{ text: (chosen.parts && chosen.parts.length > 1 ? chosen.parts.map((p) => p.text).join(' ') : chosen.text) || '', lang: chosen.lang }];
+    for (const part of parts) if (part.text) lines.push(part);
+  }
+  const hypAll = lines.map((l) => l.text).join(' ');
+  const hypBy = { en: lines.filter((l) => l.lang === 'en').map((l) => l.text).join(' '), es: lines.filter((l) => l.lang === 'es').map((l) => l.text).join(' ') };
+  const refAll = segments.map((s) => s.text).join(' ');
+  const refBy = { en: segments.filter((s) => s.lang === 'en').map((s) => s.text).join(' '), es: segments.filter((s) => s.lang === 'es').map((s) => s.text).join(' ') };
+  return { text: hypAll, wer: { global: wer(refAll, hypAll), en: wer(refBy.en, hypBy.en), es: wer(refBy.es, hypBy.es) }, trusted: chooser.trusted };
 }

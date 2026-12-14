@@ -35,13 +35,15 @@ self.onmessage = async (e) => {
     const audio = new Float32Array(msg.audio);
     let lastPost = 0;
     const result = await runProfile({
-      models, audio, segments: msg.segments, langs, realtime: msg.realtime,
+      models, audio, segments: msg.segments, langs, realtime: msg.realtime, collectAudio: !!msg.collectAudio,
       onProgress: (frac, partial) => {
         const now = performance.now();
         if (now - lastPost > 300) { lastPost = now; self.postMessage({ type: 'measuring', frac, partial: partial.slice(-400) }); }
       },
     });
-    self.postMessage({ type: 'done', result });
+    // El audio de cada frase se transfiere (no se copia) para la pasada de corrección con la tarjeta gráfica.
+    const transfer = result.corr ? result.corr.map((p) => p.audio.buffer) : [];
+    self.postMessage({ type: 'done', result }, transfer);
   } catch (err) {
     self.postMessage({ type: 'error', message: String(err && err.message || err), download: downloadInfo(err) });
   }

@@ -21,9 +21,9 @@ internal sealed class Precision
     {
         Console.WriteLine($"Interpreter Pro · Prueba de precisión de Live Captions (versión {Report.Version})");
         Console.WriteLine();
-        Console.WriteLine("Reproduce un audio de prueba (inglés y español, unos 90 segundos cada pasada) y mide la");
-        Console.WriteLine("precisión de Live Captions. Hágalo en el mismo equipo donde ejecutó la página web de la prueba,");
-        Console.WriteLine("con el volumen audible y sin otros sonidos. Dura unos 4 minutos.");
+        Console.WriteLine("Abre dos Live Captions a la vez (una en inglés y otra en español), reproduce un audio de prueba");
+        Console.WriteLine("bilingüe de unos 90 segundos y mide su precisión combinada. Hágalo en el mismo equipo donde ejecutó");
+        Console.WriteLine("la página web de la prueba, con el volumen audible y sin otros sonidos. Dura unos 2 minutos.");
         Console.WriteLine();
         if (!File.Exists(Lc.ExePath)) { r.Result("Live Captions", "no existe en este equipo; esta prueba necesita Windows 11"); return 3; }
         if (ask)
@@ -49,33 +49,50 @@ internal sealed class Precision
         catch (Exception ex) { r.Result("Audio de prueba", "no se pudo cargar: " + ex.Message); return 4; }
         r.Line($"Audio de referencia: {Referencia.Segundos:0} s, {Referencia.Segmentos.Length} intervenciones.");
 
-        // Una sola Live Captions reconoce un idioma a la vez, así que no puede captar una conversación bilingüe: en
-        // inglés pierde el español y al revés. Por eso cada pasada se puntúa sobre TODA la conversación (los dos
-        // idiomas), igual que el motor web, y así la comparación es directa: el motor web, bilingüe, debería ganar.
-        var refFull = string.Join(" ", Referencia.Segmentos.Select(s => s.Text));
-        var byLang = new Dictionary<string, Wer.Result>();
-        var refByLang = new Dictionary<string, Wer.Result>();
-        foreach (var lang in new[] { "en", "es" })
+        // La idea de la etapa 2: DOS Live Captions a la vez, una en inglés y otra en español (se comprobó en la
+        // sonda 0.3 que es posible, cerrando los objetos de instancia única de la primera). Cada una reconoce su
+        // idioma, y juntas captan la conversación bilingüe. Aquí se mide ese producto: se abren las dos, se reproduce
+        // el audio UNA vez, y la precisión combinada (inglés en su instancia + español en la suya) se compara con la
+        // del motor web sobre el mismo audio.
+        r.Title("Dos Live Captions a la vez (inglés + español)");
+        string? enText, esText;
+        bool parallel;
+        var both = MeasureBoth(wav);
+        if (both != null)
         {
-            r.Title($"Live Captions en {Lang.Name(lang)}");
-            var full = Measure(lang, wav);
-            if (full == null) { r.Result($"Live Captions · {Lang.Name(lang)}", "no se pudo preparar Live Captions en este idioma"); continue; }
-            var res = Wer.Score(refFull, full);
-            byLang[lang] = res;
-            // Solo como referencia: precisión sobre las frases de ESE idioma (sin contar lo que dijo el otro).
+            (enText, esText) = both.Value;
+            parallel = true;
+            r.Line("Se abrieron dos Live Captions en paralelo: una en inglés y otra en español.");
+        }
+        else
+        {
+            // No se pudieron abrir las dos a la vez en este equipo: se mide cada idioma por separado. La precisión
+            // por idioma es la misma (cada instancia solo reconoce su idioma), solo que no se demostró el paralelo.
+            r.Line("No se pudieron abrir dos Live Captions a la vez en este equipo; se mide cada idioma por separado (la precisión por idioma es la misma).");
+            parallel = false;
+            enText = Measure("en", wav);
+            esText = Measure("es", wav);
+        }
+
+        var byLang = new Dictionary<string, Wer.Result>();
+        foreach (var (lang, text) in new[] { ("en", enText), ("es", esText) })
+        {
+            if (text == null) { r.Result($"Live Captions · {Lang.Name(lang)}", "no se pudo medir en este idioma"); continue; }
             var refOwn = string.Join(" ", Referencia.Segmentos.Where(s => s.Lang == lang).Select(s => s.Text));
-            refByLang[lang] = Wer.Score(refOwn, full);
-            r.Result($"Live Captions en {Lang.Name(lang)} · toda la conversación", $"{Wer.Pct(res.Rate)} ({res.Dist} errores en {res.RefWords} palabras)");
-            r.Detail($"   (solo frases en {Lang.Name(lang)}: {Wer.Pct(refByLang[lang].Rate)})");
-            r.Detail($"   Transcripción de Live Captions en {Lang.Name(lang)}: «{full}»");
+            var res = Wer.Score(refOwn, text);
+            byLang[lang] = res;
+            r.Result($"Live Captions en {Lang.Name(lang)}", $"{Wer.Pct(res.Rate)} ({res.Dist} errores en {res.RefWords} palabras)");
+            r.Detail($"   Transcripción en {Lang.Name(lang)}: «{text}»");
         }
 
         if (byLang.Count == 2)
         {
-            var mejor = byLang["en"].Rate <= byLang["es"].Rate ? "en" : "es";
-            r.Result("Live Captions · mejor de las dos (toda la conversación)", $"{Wer.Pct(byLang[mejor].Rate)} (en {Lang.Name(mejor)})");
-            r.Result("Para el informe", $"Live Captions sobre toda la conversación: inglés {Wer.Pct(byLang["en"].Rate)}, español {Wer.Pct(byLang["es"].Rate)}, mejor {Wer.Pct(byLang[mejor].Rate)}");
-            r.Line("Una sola Live Captions solo transcribe un idioma, así que pierde la mitad de la conversación. El motor web reconoce inglés y español a la vez.");
+            // Precisión combinada de las dos instancias sobre toda la conversación (el producto de la etapa 2).
+            int dist = byLang["en"].Dist + byLang["es"].Dist;
+            int words = byLang["en"].RefWords + byLang["es"].RefWords;
+            double rate = words > 0 ? (double)dist / words : 0;
+            r.Result("Live Captions · dos a la vez (toda la conversación)", $"{Wer.Pct(rate)} ({dist} errores en {words} palabras)");
+            r.Result("Para el informe", $"Live Captions (dos a la vez): global {Wer.Pct(rate)}, inglés {Wer.Pct(byLang["en"].Rate)}, español {Wer.Pct(byLang["es"].Rate)}" + (parallel ? "" : " [medido por separado]"));
         }
 
         Cleanup();
@@ -129,6 +146,79 @@ internal sealed class Precision
         while (!playing.IsCompleted) { Grab(); Thread.Sleep(120); }
         for (int i = 0; i < 25; i++) { Grab(); Thread.Sleep(120); } // un poco más para las últimas palabras
         return Reconstruct(snaps);
+    }
+
+    static bool IsAppObject(string name) =>
+        name.Contains("BaseNamedObjects", StringComparison.OrdinalIgnoreCase) || name.Contains("AppContainerNamedObjects", StringComparison.OrdinalIgnoreCase);
+
+    static void WaitReady(LcWindow w, int timeoutMs = 20000)
+    {
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < timeoutMs)
+        {
+            var (cap, ready) = w.State();
+            if (ready != null || cap != null) return;
+            Thread.Sleep(100);
+        }
+    }
+
+    // Abre dos Live Captions a la vez (inglés + español) cerrando los objetos de instancia única de la primera
+    // (comprobado en la sonda 0.3). Reproduce el audio una vez y captura ambas en paralelo. Devuelve las dos
+    // transcripciones reconstruidas (inglés, español), o null si no se pudieron abrir las dos en este equipo.
+    (string en, string es)? MeasureBoth(byte[] wav)
+    {
+        Lc.KillAll();
+        // Instancia 1: inglés.
+        Lc.WriteLanguage(code["en"]);
+        Thread.Sleep(300);
+        if (Lc.Start() == null) return null;
+        var w1 = Lc.WaitWindow(_ => true, 20000);
+        if (w1 == null) return null;
+        Native.Hide(w1.Hwnd);
+        WaitReady(w1);
+
+        // Cierra los objetos de instancia única de la primera para permitir una segunda (mutex primero).
+        var hs = Win.NamedHandles(w1.Pid, out _);
+        var own = hs?.Where(h => h.Type is "Mutant" or "Event" or "Semaphore" or "Section" && IsAppObject(h.Name)).ToList()
+                  ?? new List<Win.Handle>();
+        foreach (var h in own.Where(h => h.Type == "Mutant")) Win.CloseRemote(w1.Pid, h.Value);
+
+        // Instancia 2: español.
+        Lc.WriteLanguage(code["es"]);
+        Thread.Sleep(300);
+        if (Lc.Start() == null) return null;
+        var w2 = Lc.WaitWindow(x => x.Hwnd != w1.Hwnd && x.Pid != w1.Pid, 12000);
+        if (w2 == null)
+        {
+            // La segunda no apareció: se cierran también eventos, semáforos y secciones, y se reintenta una vez.
+            foreach (var h in own.Where(h => h.Type != "Mutant")) Win.CloseRemote(w1.Pid, h.Value);
+            if (!w1.Alive) return null;
+            if (Lc.Start() == null) return null;
+            w2 = Lc.WaitWindow(x => x.Hwnd != w1.Hwnd && x.Pid != w1.Pid, 12000);
+        }
+        if (w2 == null || !w1.Alive) return null;
+        Native.Hide(w2.Hwnd);
+        WaitReady(w2);
+        Thread.Sleep(800);
+
+        // Reproduce el audio una vez; captura las dos ventanas a la vez.
+        var s1 = new List<string>(); var s2 = new List<string>();
+        var player = new SoundPlayer(new MemoryStream(wav));
+        var playing = Task.Run(() => { try { player.PlaySync(); } catch { /* sin salida de audio */ } });
+        string last1 = "", last2 = "";
+        void Grab()
+        {
+            var c1 = w1.State().Caption; if (!string.IsNullOrWhiteSpace(c1) && c1 != last1) { s1.Add(c1!); last1 = c1!; }
+            var c2 = w2.State().Caption; if (!string.IsNullOrWhiteSpace(c2) && c2 != last2) { s2.Add(c2!); last2 = c2!; }
+        }
+        while (!playing.IsCompleted) { Grab(); Thread.Sleep(120); }
+        for (int i = 0; i < 25; i++) { Grab(); Thread.Sleep(120); }
+
+        var t1 = Reconstruct(s1);
+        var t2 = Reconstruct(s2);
+        // La 1 se lanzó en inglés y la 2 en español; si la detección de idioma lo contradice con claridad, se cambian.
+        if (Lang.Is(t1, "es") && Lang.Is(t2, "en")) return (t2, t1);
+        return (t1, t2);
     }
 
     // Reconstruye todo lo dicho a partir de las lecturas acumulativas de Live Captions.

@@ -2,10 +2,14 @@
 // y arma un informe para comparar con Live Captions en el mismo equipo. El audio predeterminado es el mismo
 // que reproduce el programa de Windows para Live Captions, de modo que las dos medidas sean comparables.
 import { REFERENCIA } from './bench-ref.js';
+import { correctedWer } from './bench-core.js';
+import { makeChooser } from './bench-choose.js';
 
 const $ = (id) => document.getElementById(id);
 const pct = (x) => (x * 100).toFixed(1).replace('.', ',') + ' %';
 const num = (x) => (x == null ? '—' : String(x).replace('.', ','));
+// Igual que main.js: la tarjeta gráfica debe revisar una frase de prueba en menos de 1,5 s para usarse en vivo.
+const SLOW_GPU_MS = 1500;
 
 // ---------- Información del equipo ----------
 
@@ -76,7 +80,7 @@ async function loadReferenceAudio() {
 
 // ---------- Ejecución ----------
 
-let state = { machine: null, audio: null, audioName: 'referencia', langs: ['en', 'es'], result: null };
+let state = { machine: null, audio: null, audioName: 'referencia', langs: ['en', 'es'], result: null, corrected: null };
 
 function setStatus(text) { $('estado').textContent = text; }
 function fileLabel(f) { return f.split('-').slice(1).join('-') || f; }
@@ -86,12 +90,15 @@ async function run() {
   $('elegir').disabled = true;
   $('informe-caja').hidden = true;
   $('progreso').hidden = false;
+  state.corrected = null;
   const bar = $('barra');
   bar.style.width = '0%';
+  // En un equipo con tarjeta gráfica útil se mide también el perfil con corrección de Whisper (como en la app).
+  const gpu = state.machine.webgpu === 'sí';
 
   const worker = new Worker('js/bench-worker.js', { type: 'module' });
   const files = {};
-  worker.onmessage = (e) => {
+  worker.onmessage = async (e) => {
     const m = e.data;
     if (m.type === 'progress') {
       files[m.file] = m;
@@ -108,6 +115,10 @@ async function run() {
       bar.style.width = '100%';
       state.result = m.result;
       worker.terminate();
+      if (gpu && m.result.corr && m.result.corr.length) {
+        try { await correctPass(m.result.corr); }
+        catch (err) { state.corrected = { error: String(err && err.message || err) }; }
+      }
       showReport();
     } else if (m.type === 'error') {
       worker.terminate();
@@ -117,9 +128,101 @@ async function run() {
     }
   };
   setStatus('Preparando…');
-  worker.postMessage({ type: 'run', audio: state.audio.buffer, segments: REFERENCIA.segments, langs: state.langs, realtime: true }, [state.audio.buffer]);
+  worker.postMessage({ type: 'run', audio: state.audio.buffer, segments: REFERENCIA.segments, langs: state.langs, realtime: true, collectAudio: gpu }, [state.audio.buffer]);
   // El búfer se transfirió; se recarga para una segunda pasada.
   state.audio = null;
+}
+
+// Perfil con tarjeta gráfica: Whisper large-v3-turbo vuelve a transcribir cada frase en la GPU y, mediante la misma
+// decisión que la app (bench-choose), sustituye a Kroko cuando coincide. Devuelve el WER corregido y la velocidad.
+async function correctPass(corr) {
+  setStatus('Perfil con tarjeta gráfica: preparando Whisper large-v3-turbo (la primera vez descarga ~1,4 GB)…');
+  const bar = $('barra');
+  const asr = new Worker('js/asr-worker.js', { type: 'module' });
+  const files = {};
+  // Carga del modelo en la GPU.
+  const ready = await new Promise((resolve, reject) => {
+    asr.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === 'progress') {
+        files[m.file] = m;
+        const loaded = Object.values(files).reduce((a, f) => a + (f.loaded || 0), 0);
+        const total = Object.values(files).reduce((a, f) => a + (f.total || 0), 0);
+        if (total) setStatus(`Perfil con tarjeta gráfica: descargando Whisper… ${(loaded / 1e6).toFixed(0)} de ${(total / 1e6).toFixed(0)} MB (solo la primera vez)`);
+      } else if (m.type === 'status') { setStatus('Perfil con tarjeta gráfica: ' + m.message); }
+      else if (m.type === 'ready') resolve(m);
+      else if (m.type === 'error') reject(new Error(m.message + (m.download && m.download.message ? ' — ' + m.download.message : '')));
+    };
+    asr.onerror = (ev) => reject(new Error(ev.message || 'no se pudo iniciar Whisper'));
+    const threads = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 2) - 1));
+    asr.postMessage({ type: 'load', modelKey: 'turbo', devicePref: 'webgpu', lang: 'auto', threads });
+  });
+
+  if (ready.device !== 'webgpu') {
+    asr.terminate();
+    state.corrected = { noGpu: true, warmMs: ready.warmMs };
+    return;
+  }
+
+  // Transcribe cada frase (una a una, como la cola de la app) y recoge texto, idioma y tiempo.
+  const whisper = new Map();
+  const compute = [];
+  for (let i = 0; i < corr.length; i++) {
+    const ph = corr[i];
+    setStatus(`Perfil con tarjeta gráfica: corrigiendo con Whisper… frase ${i + 1} de ${corr.length}`);
+    bar.style.width = (i / corr.length * 100).toFixed(0) + '%';
+    const hint = ph.hint && ph.hint.text && ph.hint.text.trim().split(/\s+/).length >= 3 ? ph.hint.lang : undefined;
+    const audio = ph.audio instanceof Float32Array ? ph.audio : new Float32Array(ph.audio);
+    const r = await new Promise((resolve, reject) => {
+      asr.onmessage = (e) => {
+        const m = e.data;
+        if (m.type === 'result' && m.segment === ph.id) resolve(m);
+        else if (m.type === 'error' && m.segment === ph.id) reject(new Error(m.message));
+      };
+      asr.postMessage({ type: 'transcribe', kind: 'final', segment: ph.id, audio, lang: 'auto', hint }, [audio.buffer]);
+    });
+    whisper.set(ph.id, { text: r.text, lang: r.lang, parts: r.parts });
+    if (r.ms) compute.push(r.ms);
+  }
+  asr.terminate();
+
+  const audioSecs = state.result.seconds || REFERENCIA.segundos || 1;
+  const chooser = makeChooser();
+  const cw = correctedWer({ corr, chooser, whisper, segments: REFERENCIA.segments });
+  const totalMs = compute.reduce((a, b) => a + b, 0);
+  const sorted = compute.slice().sort((a, b) => a - b);
+  state.corrected = {
+    wer: cw.wer,
+    trusted: cw.trusted,
+    warmMs: ready.warmMs,
+    slow: ready.warmMs > SLOW_GPU_MS,
+    rtf: +(totalMs / 1000 / audioSecs).toFixed(3),
+    phraseMsP50: sorted.length ? sorted[sorted.length >> 1] : null,
+    phrases: corr.length,
+  };
+}
+
+// Bloque del perfil con tarjeta gráfica (corrección con Whisper), solo si se midió.
+function correctionBlock() {
+  const c = state.corrected;
+  if (!c) {
+    return state.machine.webgpu === 'sí'
+      ? '\nPRECISIÓN · CON tarjeta gráfica (Whisper): no se pudo medir en esta pasada.\n'
+      : '\nPRECISIÓN · CON tarjeta gráfica (Whisper): este equipo no tiene tarjeta gráfica útil; la app usa solo Kroko.\n';
+  }
+  if (c.error) return `\nPRECISIÓN · CON tarjeta gráfica (Whisper): no se pudo medir (${c.error}).\n`;
+  if (c.noGpu) return `\nPRECISIÓN · CON tarjeta gráfica (Whisper): Whisper no se ejecutó en la tarjeta gráfica (WebGPU no disponible en el proceso del modelo); la app usaría solo Kroko.\n`;
+  const warm = c.warmMs != null ? (c.warmMs / 1000).toFixed(1).replace('.', ',') + ' s' : '—';
+  const nota = c.slow
+    ? `  NOTA: la tarjeta gráfica tardó ${warm} en una frase de prueba (más de 1,5 s), así que en uso real la app NO la usaría; estas cifras son solo de referencia.`
+    : (!c.trusted ? '  NOTA: Whisper no coincidió con Kroko en suficientes frases; la app lo habría desactivado a media sesión (aquí ya se refleja).' : '');
+  return `
+PRECISIÓN · CON tarjeta gráfica (Kroko en vivo + corrección de Whisper large-v3-turbo)
+  Global:  ${pct(c.wer.global.rate)}  (${c.wer.global.dist} errores en ${c.wer.global.refWords} palabras)
+  Inglés:  ${pct(c.wer.en.rate)}
+  Español: ${pct(c.wer.es.rate)}
+  Velocidad de Whisper: factor de tiempo real ${num(c.rtf)}, prueba inicial de la tarjeta gráfica ${warm}
+${nota ? nota + '\n' : ''}`;
 }
 
 function showReport() {
@@ -134,16 +237,16 @@ Tarjeta gráfica útil (WebGPU): ${m.webgpu}${m.adaptador ? ' — ' + m.adaptado
 Audio: ${state.audioName === 'referencia' ? 'referencia (bilingüe, 89 s)' : 'propio (' + state.audioName + ')'}
 Motor web medido: Kroko inglés + español (texto en vivo), en la CPU
 
-PRECISIÓN (tasa de error de palabra, menos es mejor)
+PRECISIÓN · SIN tarjeta gráfica (Kroko en la CPU — tasa de error de palabra, menos es mejor)
   Global:  ${pct(r.wer.global.rate)}  (${r.wer.global.dist} errores en ${r.wer.global.refWords} palabras)
   Inglés:  ${pct(r.wer.en.rate)}
   Español: ${pct(r.wer.es.rate)}
 
-VELOCIDAD
+VELOCIDAD (Kroko en la CPU)
   Factor de tiempo real (un solo núcleo, los dos idiomas): ${num(r.rtf.total)}  (${rtfOk ? 'va sobrado, sigue el audio en vivo' : 'MÁS LENTO que el tiempo real en este núcleo'})
   Latencia del texto en vivo:   ${num(r.liveLat.p50)} s (p90 ${num(r.liveLat.p90)} s)
   Latencia de la frase definitiva: ${num(r.finalLat.p50)} s (p90 ${num(r.finalLat.p90)} s)
-
+${correctionBlock()}
 LIVE CAPTIONS (rellénelo el programa de Windows, sobre el MISMO audio)
   Precisión global:  ____ %
   Latencia:          ____ s

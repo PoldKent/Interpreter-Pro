@@ -1,0 +1,185 @@
+// Prueba de precisión (página prueba.html): mide el motor web de Interpreter Pro sobre un audio de referencia
+// y arma un informe para comparar con Live Captions en el mismo equipo. El audio predeterminado es el mismo
+// que reproduce el programa de Windows para Live Captions, de modo que las dos medidas sean comparables.
+import { REFERENCIA } from './bench-ref.js';
+
+const $ = (id) => document.getElementById(id);
+const pct = (x) => (x * 100).toFixed(1).replace('.', ',') + ' %';
+const num = (x) => (x == null ? '—' : String(x).replace('.', ','));
+
+// ---------- Información del equipo ----------
+
+async function machineInfo() {
+  const ua = navigator.userAgent;
+  const m = {
+    navegador: browserName(ua),
+    nucleos: navigator.hardwareConcurrency || '?',
+    memoria: navigator.deviceMemory ? navigator.deviceMemory + ' GB o más' : 'desconocida',
+    so: osName(ua),
+    webgpu: 'no',
+    adaptador: '',
+  };
+  try {
+    if (navigator.gpu) {
+      const adapter = await navigator.gpu.requestAdapter();
+      if (adapter) {
+        m.webgpu = 'sí';
+        const info = adapter.info || (adapter.requestAdapterInfo && await adapter.requestAdapterInfo()) || {};
+        m.adaptador = [info.vendor, info.architecture, info.description].filter(Boolean).join(' ') || '(sin detalle)';
+      }
+    }
+  } catch (e) { /* sin WebGPU */ }
+  return m;
+}
+
+function browserName(ua) {
+  if (/Edg\//.test(ua)) return 'Edge ' + (ua.match(/Edg\/(\d+)/) || [])[1];
+  if (/Chrome\//.test(ua)) return 'Chrome ' + (ua.match(/Chrome\/(\d+)/) || [])[1];
+  if (/Firefox\//.test(ua)) return 'Firefox ' + (ua.match(/Firefox\/(\d+)/) || [])[1];
+  if (/Version\/.*Safari/.test(ua)) return 'Safari ' + (ua.match(/Version\/(\d+)/) || [])[1];
+  return 'navegador desconocido';
+}
+function osName(ua) {
+  if (/Windows NT 10/.test(ua)) return 'Windows 10 u 11';
+  if (/Windows NT 6\.1/.test(ua)) return 'Windows 7';
+  if (/Windows/.test(ua)) return 'Windows';
+  if (/Mac OS X/.test(ua)) return 'macOS';
+  if (/Android/.test(ua)) return 'Android';
+  if (/Linux/.test(ua)) return 'Linux';
+  return 'sistema desconocido';
+}
+
+// ---------- Audio ----------
+
+// Decodifica un ArrayBuffer de audio a Float32 mono a 16 kHz (lo que espera el motor).
+async function decodeTo16k(arrayBuffer) {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const tmp = new AC();
+  const decoded = await tmp.decodeAudioData(arrayBuffer.slice(0));
+  tmp.close();
+  const SR = 16000;
+  const length = Math.ceil(decoded.duration * SR);
+  const off = new OfflineAudioContext(1, length, SR);
+  const src = off.createBufferSource();
+  src.buffer = decoded;
+  src.connect(off.destination);
+  src.start();
+  const rendered = await off.startRendering();
+  return rendered.getChannelData(0).slice();
+}
+
+async function loadReferenceAudio() {
+  const res = await fetch(REFERENCIA.archivo);
+  if (!res.ok) throw new Error('no se pudo cargar el audio de referencia');
+  return decodeTo16k(await res.arrayBuffer());
+}
+
+// ---------- Ejecución ----------
+
+let state = { machine: null, audio: null, audioName: 'referencia', langs: ['en', 'es'], result: null };
+
+function setStatus(text) { $('estado').textContent = text; }
+function fileLabel(f) { return f.split('-').slice(1).join('-') || f; }
+
+async function run() {
+  $('empezar').disabled = true;
+  $('elegir').disabled = true;
+  $('informe-caja').hidden = true;
+  $('progreso').hidden = false;
+  const bar = $('barra');
+  bar.style.width = '0%';
+
+  const worker = new Worker('js/bench-worker.js', { type: 'module' });
+  const files = {};
+  worker.onmessage = (e) => {
+    const m = e.data;
+    if (m.type === 'progress') {
+      files[m.file] = m;
+      const loaded = Object.values(files).reduce((a, f) => a + (f.loaded || 0), 0);
+      const total = Object.values(files).reduce((a, f) => a + (f.total || 0), 0);
+      if (total) { bar.style.width = (loaded / total * 60).toFixed(0) + '%'; setStatus(`Descargando los modelos… ${(loaded / 1e6).toFixed(0)} de ${(total / 1e6).toFixed(0)} MB`); }
+    } else if (m.type === 'status') {
+      setStatus(m.message);
+    } else if (m.type === 'measuring') {
+      bar.style.width = (60 + m.frac * 40).toFixed(0) + '%';
+      setStatus('Midiendo la precisión y la velocidad…');
+      $('parcial').textContent = m.partial;
+    } else if (m.type === 'done') {
+      bar.style.width = '100%';
+      state.result = m.result;
+      worker.terminate();
+      showReport();
+    } else if (m.type === 'error') {
+      worker.terminate();
+      setStatus('Error: ' + m.message + (m.download && m.download.message ? ' — ' + m.download.message : ''));
+      $('empezar').disabled = false;
+      $('elegir').disabled = false;
+    }
+  };
+  setStatus('Preparando…');
+  worker.postMessage({ type: 'run', audio: state.audio.buffer, segments: REFERENCIA.segments, langs: state.langs, realtime: true }, [state.audio.buffer]);
+  // El búfer se transfirió; se recarga para una segunda pasada.
+  state.audio = null;
+}
+
+function showReport() {
+  $('progreso').hidden = true;
+  const r = state.result, m = state.machine;
+  const rtfOk = r.rtf.total < 1;
+  const report =
+`===== Interpreter Pro · prueba de precisión =====
+Fecha: ${new Date().toISOString().slice(0, 16).replace('T', ' ')}
+Equipo: ${m.so}, ${m.navegador}, ${m.nucleos} núcleos, memoria ${m.memoria}
+Tarjeta gráfica útil (WebGPU): ${m.webgpu}${m.adaptador ? ' — ' + m.adaptador : ''}
+Audio: ${state.audioName === 'referencia' ? 'referencia (bilingüe, 89 s)' : 'propio (' + state.audioName + ')'}
+Motor web medido: Kroko inglés + español (texto en vivo), en la CPU
+
+PRECISIÓN (tasa de error de palabra, menos es mejor)
+  Global:  ${pct(r.wer.global.rate)}  (${r.wer.global.dist} errores en ${r.wer.global.refWords} palabras)
+  Inglés:  ${pct(r.wer.en.rate)}
+  Español: ${pct(r.wer.es.rate)}
+
+VELOCIDAD
+  Factor de tiempo real (un solo núcleo, los dos idiomas): ${num(r.rtf.total)}  (${rtfOk ? 'va sobrado, sigue el audio en vivo' : 'MÁS LENTO que el tiempo real en este núcleo'})
+  Latencia del texto en vivo:   ${num(r.liveLat.p50)} s (p90 ${num(r.liveLat.p90)} s)
+  Latencia de la frase definitiva: ${num(r.finalLat.p50)} s (p90 ${num(r.finalLat.p90)} s)
+
+LIVE CAPTIONS (rellénelo el programa de Windows, sobre el MISMO audio)
+  Precisión global:  ____ %
+  Latencia:          ____ s
+=================================================`;
+  $('informe').value = report;
+  $('informe-caja').hidden = false;
+  $('empezar').disabled = false;
+  $('elegir').disabled = false;
+  loadReferenceAudio().then((a) => { state.audio = a; }).catch(() => {});
+}
+
+// ---------- Arranque ----------
+
+(async function init() {
+  setStatus('Detectando el equipo…');
+  state.machine = await machineInfo();
+  $('equipo').textContent = `${state.machine.so} · ${state.machine.navegador} · ${state.machine.nucleos} núcleos · WebGPU: ${state.machine.webgpu}${state.machine.adaptador ? ' (' + state.machine.adaptador + ')' : ''}`;
+  $('elegir').disabled = false;
+  try { state.audio = await loadReferenceAudio(); $('empezar').disabled = false; setStatus('Listo. Pulse «Empezar la prueba».'); }
+  catch (e) { setStatus('No se pudo cargar el audio de referencia. Puede usar su propio audio: ' + e.message); }
+
+  $('empezar').onclick = () => { if (state.audio) run(); };
+  $('elegir').onclick = () => $('archivo').click();
+  $('archivo').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    setStatus('Cargando su audio…');
+    try { state.audio = await decodeTo16k(await f.arrayBuffer()); state.audioName = f.name; $('empezar').disabled = false; setStatus('Audio propio cargado: ' + f.name + '. Pulse «Empezar la prueba».'); }
+    catch (err) { setStatus('No se pudo leer el audio: ' + err.message); }
+  };
+  $('copiar').onclick = async () => { try { await navigator.clipboard.writeText($('informe').value); $('copiar').textContent = 'Copiado'; setTimeout(() => $('copiar').textContent = 'Copiar el informe', 1500); } catch (e) { $('informe').select(); } };
+  $('descargar').onclick = () => {
+    const blob = new Blob([$('informe').value], { type: 'text/plain' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `InterpreterPro-precision-web-${new Date().toISOString().slice(0, 10)}.txt`;
+    a.click();
+  };
+})();

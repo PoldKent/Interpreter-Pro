@@ -6,14 +6,18 @@ internal static class Program
 {
     static int Main(string[] args)
     {
-        // Lector en otro escritorio (lo abre la propia prueba).
+        // Lector en otro escritorio (lo abre la propia prueba de la fase 0).
         var at = Array.IndexOf(args, "--lector");
         if (at >= 0 && at + 1 < args.Length) return Reader.Run(args[at + 1]);
 
         Console.OutputEncoding = Encoding.UTF8;
-        Console.Title = "Interpreter Pro · Prueba de Live Captions";
+        bool noAsk = args.Contains("--sin-preguntas");
+        // Por defecto, la prueba de precisión (web frente a Live Captions). «--fase0» ejecuta la prueba de la fase 0.
+        bool fase0 = args.Contains("--fase0");
+        Console.Title = fase0 ? "Interpreter Pro · Prueba de Live Captions (fase 0)" : "Interpreter Pro · Prueba de precisión";
         var report = new Report();
-        var probe = new Probe(report, ask: !args.Contains("--sin-preguntas"));
+        Probe? probe = fase0 ? new Probe(report, ask: !noAsk) : null;
+        var precision = fase0 ? null : new Precision(report, ask: !noAsk);
         var saved = false;
         void Save()
         {
@@ -26,11 +30,11 @@ internal static class Program
         }
         Console.CancelKeyPress += (_, e) =>
         {
-            try { probe.Abort(); } catch { /* se cierra igualmente */ }
+            try { probe?.Abort(); } catch { /* se cierra igualmente */ }
             Save();
         };
         int code;
-        try { code = probe.Run(); }
+        try { code = fase0 ? probe!.Run() : precision!.Run(); }
         catch (Exception ex) { report.Line("Error inesperado: " + ex); code = 1; }
         Save();
         Console.WriteLine("Pulse Enter para cerrar.");

@@ -13,8 +13,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>PruebaLiveCaptions</AssemblyName>
     <RootNamespace>PruebaLiveCaptions</RootNamespace>
-    <Version>0.3.1</Version>
-    <Product>Interpreter Pro · Prueba de Live Captions</Product>
+    <Version>0.4.0</Version>
+    <Product>Interpreter Pro · Prueba de precisión y de Live Captions</Product>
     <Copyright>Interpreter Pro</Copyright>
     <InvariantGlobalization>false</InvariantGlobalization>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
@@ -23,6 +23,11 @@
   <ItemGroup>
     <!-- Los proyectos WPF no incluyen System.IO entre los using implícitos. -->
     <Using Include="System.IO" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Audio de referencia de la prueba de precisión, el mismo que mide la página web. -->
+    <EmbeddedResource Include="referencia-prueba.wav" />
   </ItemGroup>
 
 </Project>

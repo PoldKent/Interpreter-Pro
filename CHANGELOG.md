@@ -2,6 +2,11 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.0.1] - 2026-12-14
+
+### Mejorado
+- El texto en vivo ahora aparece **palabra a palabra**, de forma fluida como en Live Captions, en lugar de a bloques cada vez que el modelo entrega un tramo (cada ~1,3 s). Un pequeño cursor marca el final del texto provisional mientras se escribe. No cambia el modelo ni la precisión, solo cómo se muestra: el texto se sigue seleccionando y copiando igual, y el efecto se pausa mientras haya una selección para no romperla.
+
 ## [1.0.0] - 2026-12-11
 
 Primera versión estable. Reúne todo lo publicado en las versiones candidatas 1.0.0-rc.1 a rc.17 (detalle más abajo) y corrige los problemas encontrados en una revisión completa del código y de la documentación.

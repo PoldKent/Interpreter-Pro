@@ -26,6 +26,12 @@ export class CaptionsView {
 
     this.follow = true;
     this.pendingLive = null;
+    // Revelado del texto en vivo palabra a palabra (fluido, como Live Captions), sin cambiar el modelo.
+    this.liveWords = [];
+    this.liveShown = 0;
+    this.liveLang = '';
+    this.liveRaf = null;
+    this.liveLast = 0;
     this.rows = new Map(); // id de frase -> elemento
     this.deferred = new Map(); // correcciones esperando a que se quite la selección
     this.scroller.addEventListener('scroll', () => {
@@ -56,7 +62,7 @@ export class CaptionsView {
 
   el(tag, cls) { const e = this.doc.createElement(tag); if (cls) e.className = cls; return e; }
 
-  destroy() { this.unsub && this.unsub(); this.ro && this.ro.disconnect(); }
+  destroy() { this.unsub && this.unsub(); this.ro && this.ro.disconnect(); this.stopTyper(); }
 
   applySettings(s) {
     const st = this.root.style;
@@ -99,11 +105,57 @@ export class CaptionsView {
     this.toBottom();
   }
 
+  // El modelo entrega el texto provisional a ráfagas (un bloque cada ~1,3 s). Para que fluya palabra a palabra
+  // como Live Captions, guardamos el texto objetivo y lo vamos descubriendo con un pequeño temporizador.
   renderLive(live) {
-    if (!live) { this.liveEl.textContent = ''; this.liveEl.dataset.lang = ''; return; }
-    this.liveEl.dataset.lang = live.lang || '';
-    this.liveEl.textContent = live.text;
+    if (!live || !live.text) {
+      this.stopTyper();
+      this.liveWords = []; this.liveShown = 0; this.liveLang = '';
+      this.liveEl.textContent = ''; this.liveEl.dataset.lang = '';
+      this.liveEl.classList.remove('cap-live-on');
+      return;
+    }
+    const words = live.text.split(/\s+/).filter(Boolean);
+    this.liveLang = live.lang || '';
+    // Si el bloque nuevo acorta o corrige lo ya mostrado, no revelamos de más.
+    if (this.liveShown > words.length) this.liveShown = words.length;
+    this.liveWords = words;
+    // Refleja al instante las correcciones del tramo ya visible (mismas palabras, sin salto); el resto fluye.
+    if (!this.selectionIn(this.liveEl)) this.writeLive();
+    this.ensureTyper();
   }
+
+  writeLive() {
+    this.liveEl.dataset.lang = this.liveLang;
+    this.liveEl.classList.toggle('cap-live-on', this.liveShown > 0);
+    this.liveEl.textContent = this.liveWords.slice(0, this.liveShown).join(' ');
+  }
+
+  ensureTyper() {
+    if (this.liveRaf != null) return;
+    const step = () => {
+      this.liveRaf = null;
+      // No tocar la línea en vivo mientras esté seleccionada (rompería la selección): se espera.
+      const selected = this.selectionIn(this.liveEl);
+      if (!selected) {
+        const backlog = this.liveWords.length - this.liveShown;
+        if (backlog > 0) {
+          const now = (this.win.performance || Date).now();
+          const interval = backlog >= 10 ? 55 : backlog >= 5 ? 90 : 150;
+          if (now - this.liveLast >= interval) {
+            this.liveShown = Math.min(this.liveWords.length, this.liveShown + (backlog > 20 ? 3 : backlog > 12 ? 2 : 1));
+            this.liveLast = now;
+            this.writeLive();
+            if (this.follow && !this.hasSelection()) this.toBottom();
+          }
+        }
+      }
+      if (this.liveShown < this.liveWords.length || selected) this.liveRaf = this.win.requestAnimationFrame(step);
+    };
+    this.liveRaf = this.win.requestAnimationFrame(step);
+  }
+
+  stopTyper() { if (this.liveRaf != null) { this.win.cancelAnimationFrame(this.liveRaf); this.liveRaf = null; } }
 
   updateRow(l) {
     const row = this.rows.get(l.id);

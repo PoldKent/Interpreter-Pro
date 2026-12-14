@@ -25,6 +25,13 @@
 .cap-time { padding: .22em 0; }
 .cap-live { min-height: 1em; opacity: .62; font-style: italic; overflow-wrap: anywhere; }
 .cap-live:empty::before { content: "\200b"; }
+/* Cursor de "en directo" al final del texto provisional, mientras aparece palabra a palabra. */
+.cap-live.cap-live-on::after {
+  content: ""; display: inline-block; width: .08em; height: 1em; margin-left: .06em;
+  vertical-align: text-bottom; background: currentColor; opacity: .55; animation: cap-caret 1s steps(2, start) infinite;
+}
+@keyframes cap-caret { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cap-live.cap-live-on::after { animation: none; } }
 .cap-jump {
   position: absolute; right: 12px; bottom: 10px; border: 0; border-radius: 999px; padding: 6px 12px;
   font: 600 13px/1 system-ui, sans-serif; background: #2f7cf6; color: #fff; cursor: pointer;

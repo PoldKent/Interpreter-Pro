@@ -2,3 +2,4 @@ windows/**/bin/
 windows/**/obj/
 bench/streaming/__pycache__/
 bench/node_modules/
+bench/package-lock.json

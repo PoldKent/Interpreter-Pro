@@ -13,7 +13,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>PruebaLiveCaptions</AssemblyName>
     <RootNamespace>PruebaLiveCaptions</RootNamespace>
-    <Version>0.4.2</Version>
+    <Version>0.5.0</Version>
     <Product>Interpreter Pro · Prueba de precisión y de Live Captions</Product>
     <Copyright>Interpreter Pro</Copyright>
     <InvariantGlobalization>false</InvariantGlobalization>

@@ -49,26 +49,33 @@ internal sealed class Precision
         catch (Exception ex) { r.Result("Audio de prueba", "no se pudo cargar: " + ex.Message); return 4; }
         r.Line($"Audio de referencia: {Referencia.Segundos:0} s, {Referencia.Segmentos.Length} intervenciones.");
 
+        // Una sola Live Captions reconoce un idioma a la vez, así que no puede captar una conversación bilingüe: en
+        // inglés pierde el español y al revés. Por eso cada pasada se puntúa sobre TODA la conversación (los dos
+        // idiomas), igual que el motor web, y así la comparación es directa: el motor web, bilingüe, debería ganar.
+        var refFull = string.Join(" ", Referencia.Segmentos.Select(s => s.Text));
         var byLang = new Dictionary<string, Wer.Result>();
+        var refByLang = new Dictionary<string, Wer.Result>();
         foreach (var lang in new[] { "en", "es" })
         {
             r.Title($"Live Captions en {Lang.Name(lang)}");
             var full = Measure(lang, wav);
             if (full == null) { r.Result($"Live Captions · {Lang.Name(lang)}", "no se pudo preparar Live Captions en este idioma"); continue; }
-            var refText = string.Join(" ", Referencia.Segmentos.Where(s => s.Lang == lang).Select(s => s.Text));
-            var res = Wer.Score(refText, full);
+            var res = Wer.Score(refFull, full);
             byLang[lang] = res;
-            r.Result($"Live Captions · {Lang.Name(lang)}", $"{Wer.Pct(res.Rate)} ({res.Dist} errores en {res.RefWords} palabras)");
+            // Solo como referencia: precisión sobre las frases de ESE idioma (sin contar lo que dijo el otro).
+            var refOwn = string.Join(" ", Referencia.Segmentos.Where(s => s.Lang == lang).Select(s => s.Text));
+            refByLang[lang] = Wer.Score(refOwn, full);
+            r.Result($"Live Captions en {Lang.Name(lang)} · toda la conversación", $"{Wer.Pct(res.Rate)} ({res.Dist} errores en {res.RefWords} palabras)");
+            r.Detail($"   (solo frases en {Lang.Name(lang)}: {Wer.Pct(refByLang[lang].Rate)})");
             r.Detail($"   Transcripción de Live Captions en {Lang.Name(lang)}: «{full}»");
         }
 
         if (byLang.Count == 2)
         {
-            int dist = byLang["en"].Dist + byLang["es"].Dist;
-            int words = byLang["en"].RefWords + byLang["es"].RefWords;
-            double rate = words > 0 ? (double)dist / words : 0;
-            r.Result("Live Captions · precisión global", $"{Wer.Pct(rate)} ({dist} errores en {words} palabras)");
-            r.Result("Para el informe", $"Live Captions: global {Wer.Pct(rate)}, inglés {Wer.Pct(byLang["en"].Rate)}, español {Wer.Pct(byLang["es"].Rate)}");
+            var mejor = byLang["en"].Rate <= byLang["es"].Rate ? "en" : "es";
+            r.Result("Live Captions · mejor de las dos (toda la conversación)", $"{Wer.Pct(byLang[mejor].Rate)} (en {Lang.Name(mejor)})");
+            r.Result("Para el informe", $"Live Captions sobre toda la conversación: inglés {Wer.Pct(byLang["en"].Rate)}, español {Wer.Pct(byLang["es"].Rate)}, mejor {Wer.Pct(byLang[mejor].Rate)}");
+            r.Line("Una sola Live Captions solo transcribe un idioma, así que pierde la mitad de la conversación. El motor web reconoce inglés y español a la vez.");
         }
 
         Cleanup();
@@ -109,59 +116,68 @@ internal sealed class Precision
         var player = new SoundPlayer(new MemoryStream(wav));
         var playing = Task.Run(() => { try { player.PlaySync(); } catch { /* sin salida de audio */ } });
 
-        var full = "";
+        // Se guardan las lecturas distintas de Live Captions. Cada lectura es ACUMULATIVA: contiene al frente la
+        // frase que se está revisando y, a continuación, todo el texto ya fijado desde el principio (una frase por
+        // línea). Por eso no se van uniendo (eso duplicaba todo); se reconstruye al final a partir de las lecturas.
+        var snaps = new List<string>();
         var last = "";
-        while (!playing.IsCompleted)
+        void Grab()
         {
             var cap = w.State().Caption;
-            if (!string.IsNullOrEmpty(cap) && cap != last) { full = Merge(full, cap); last = cap!; }
-            Thread.Sleep(120);
+            if (!string.IsNullOrWhiteSpace(cap) && cap != last) { snaps.Add(cap!); last = cap!; }
         }
-        // Un poco más para recoger las últimas palabras.
-        for (int i = 0; i < 25; i++)
-        {
-            var cap = w.State().Caption;
-            if (!string.IsNullOrEmpty(cap) && cap != last) { full = Merge(full, cap); last = cap!; }
-            Thread.Sleep(120);
-        }
-        return full;
+        while (!playing.IsCompleted) { Grab(); Thread.Sleep(120); }
+        for (int i = 0; i < 25; i++) { Grab(); Thread.Sleep(120); } // un poco más para las últimas palabras
+        return Reconstruct(snaps);
     }
 
-    // Live Captions muestra una ventana de texto que se desplaza; para reconstruir todo lo dicho se une cada
-    // lectura con lo acumulado por la mayor coincidencia entre el final de lo acumulado y el principio de la lectura.
-    // La comparación se hace sobre palabras normalizadas (minúsculas, sin signos ni tildes), igual que el WER, para
-    // que «Good.» y «good» coincidan; así la ventana se solapa de verdad y no se duplica todo en cada muestra.
-    static string Merge(string full, string cap)
+    // Reconstruye todo lo dicho a partir de las lecturas acumulativas de Live Captions.
+    // Cada lectura = [frase en curso, al frente] + [historial completo, una frase ya fijada por línea].
+    // El historial crece y es estable, así que la lectura con más líneas tiene todas las frases menos la primera
+    // (que va pegada a la frase en curso en la línea 0). La primera frase se recupera como el sufijo común de la
+    // línea 0 entre las lecturas completas (la frase en curso cambia; la primera frase fijada no).
+    static string Reconstruct(List<string> snaps)
     {
-        var bRaw = cap.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var bNorm = bRaw.Select(Norm).ToArray();
-        // Conserva solo las palabras con forma normalizada no vacía (descarta signos sueltos).
-        var b = bRaw.Zip(bNorm).Where(p => p.Second.Length > 0).ToArray();
-        if (b.Length == 0) return full;
-        if (full.Length == 0) return string.Join(' ', b.Select(p => p.First));
+        var parsed = snaps
+            .Select(s => s.Replace("\r", "").Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0).ToArray())
+            .Where(a => a.Length > 0).ToList();
+        if (parsed.Count == 0) return "";
+        int maxLines = parsed.Max(a => a.Length);
+        var complete = parsed.Where(a => a.Length == maxLines).ToList();
+        var chosen = complete[complete.Count - 1];
+        var tail = chosen.Skip(1).ToList(); // frases 2..N, ya limpias
 
-        var aRaw = full.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var aNorm = aRaw.Select(Norm).Where(n => n.Length > 0).ToArray();
+        // Primera frase: sufijo común (en palabras) de la línea 0 de las lecturas completas; si solo hay una, se
+        // comparan las dos últimas lecturas cualesquiera.
+        var line0s = complete.Select(a => a[0]).ToList();
+        if (line0s.Count < 2 && parsed.Count >= 2) line0s = parsed.Skip(parsed.Count - 2).Select(a => a[0]).ToList();
+        var sent1 = LongestCommonWordSuffix(line0s);
+        if (sent1.Length == 0) sent1 = chosen[0];
 
-        // Mayor solape entre el final de lo acumulado y el principio de la lectura (en palabras normalizadas).
-        int maxK = Math.Min(Math.Min(aNorm.Length, b.Length), 60);
-        int best = 0;
-        for (int k = maxK; k >= 1; k--)
+        var parts = new List<string> { sent1 };
+        parts.AddRange(tail);
+        return string.Join(" ", parts.Where(p => p.Length > 0));
+    }
+
+    // Sufijo común más largo, comparando palabras normalizadas pero devolviendo el texto real de la primera cadena.
+    static string LongestCommonWordSuffix(List<string> lines)
+    {
+        if (lines.Count == 0) return "";
+        var wordLists = lines.Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToList();
+        var normLists = wordLists.Select(ws => ws.Select(Norm).ToArray()).ToList();
+        if (lines.Count == 1) return lines[0];
+        int k = 0;
+        int minLen = normLists.Min(n => n.Length);
+        while (k < minLen)
         {
-            bool ok = true;
-            for (int i = 0; i < k; i++)
-                if (aNorm[aNorm.Length - k + i] != b[i].Second) { ok = false; break; }
-            if (ok) { best = k; break; }
+            var w0 = normLists[0][normLists[0].Length - 1 - k];
+            bool same = w0.Length > 0 && normLists.All(n => n[n.Length - 1 - k] == w0);
+            if (!same) break;
+            k++;
         }
-        if (best == 0)
-        {
-            // Sin solape al final. Si toda la lectura ya aparece dentro de lo acumulado (la ventana no avanzó,
-            // solo cambiaron signos o mayúsculas), no se añade nada; si no, la ventana saltó de verdad y se añade.
-            if (Contains(aNorm, b.Select(p => p.Second).ToArray())) return full;
-            return (full + " " + string.Join(' ', b.Select(p => p.First))).Trim();
-        }
-        var tail = b.Skip(best).Select(p => p.First);
-        return (full + " " + string.Join(' ', tail)).Trim();
+        if (k == 0) return "";
+        var src = wordLists[0];
+        return string.Join(" ", src.Skip(src.Length - k));
     }
 
     // Normaliza una palabra como el WER (minúsculas, sin tildes salvo la ñ, sin signos).
@@ -169,21 +185,6 @@ internal sealed class Precision
     {
         var w = Wer.Words(token);
         return w.Count > 0 ? string.Join("", w) : "";
-    }
-
-    // ¿Aparece la secuencia 'needle' como tramo contiguo dentro de 'hay'?
-    static bool Contains(string[] hay, string[] needle)
-    {
-        if (needle.Length == 0) return true;
-        if (needle.Length > hay.Length) return false;
-        for (int i = 0; i + needle.Length <= hay.Length; i++)
-        {
-            bool ok = true;
-            for (int j = 0; j < needle.Length; j++)
-                if (hay[i + j] != needle[j]) { ok = false; break; }
-            if (ok) return true;
-        }
-        return false;
     }
 
     void Cleanup()

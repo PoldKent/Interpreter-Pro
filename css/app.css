@@ -31,7 +31,6 @@ button.note-close:hover { opacity: 1; background: rgba(127, 127, 127, .2); }
 
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
 .settings { display: grid; gap: 16px; }
-.page-captions { height: min(60vh, 600px); margin-bottom: 12px; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
 
 label { display: block; font-size: 14px; font-weight: 600; margin: 0 0 12px; }
@@ -250,7 +249,6 @@ dialog.screen, dialog.drawer { height: 100vh; max-height: 100vh; height: 100dvh;
   .screen-head h2 { font-size: 18px; }
   .screen-head .done { min-width: 80px; }
   .screen-body { padding: 12px 12px 24px; grid-template-columns: 1fr; }
-  .page-captions { height: 60vh; height: 60dvh; }
   .themes { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
@@ -273,20 +271,104 @@ dialog.screen, dialog.drawer { height: 100vh; max-height: 100vh; height: 100dvh;
 .themes .t-yellow[aria-pressed="true"] { background: #000; color: #ffd84d; }
 .themes .t-light[aria-pressed="true"] { background: #f6f6f1; color: #111418; }
 
-/* Grabaciones del modo Manual. */
-.rec-section { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
-.rec-section h3 { font-size: 16px; margin: 0 0 4px; }
-.rec-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.rec-list button { width: 100%; text-align: left; display: flex; justify-content: space-between; gap: 12px; font-weight: 500; }
-.rec-list .rec-when { color: var(--muted); font-size: 13px; white-space: nowrap; }
-.rec-name { flex: 1; font: 600 18px/1.3 inherit; padding: 6px 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ink); margin-right: 8px; }
-.rec-name:hover, .rec-name:focus { border-color: var(--line); background: var(--bg); }
-#rec-audio { width: 100%; margin: 4px 0 8px; }
-.rec-lines { max-height: 50vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 12px; user-select: text; }
-.rec-line { margin: 0 0 6px; line-height: 1.45; }
-.rec-line .rec-at { font: 600 12px/1 system-ui, sans-serif; color: var(--accent); border: 0; background: none; padding: 2px 6px 2px 0; min-height: 0; cursor: pointer; user-select: none; }
-.rec-line .rec-lang { font-size: 11px; color: var(--muted); margin-right: 6px; user-select: none; }
-.rec-empty { color: var(--muted); font-size: 14px; }
+/* Pestañas del modo acoplado: Subtítulos | Historial. */
+.ws-tabs { display: inline-flex; flex: none; padding: 3px; gap: 3px; border-radius: 10px; background: rgba(127, 127, 127, .12); }
+.ws-tabs button { min-height: 36px; padding: 6px 14px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-weight: 600; font-size: 14px; white-space: nowrap; }
+.ws-tabs button:hover { color: var(--ink); }
+.ws-tabs button[aria-selected="true"] { background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
+.tab-count { display: inline-block; min-width: 20px; margin-left: 4px; padding: 1px 6px; border-radius: 999px; font-size: 11.5px; line-height: 17px; text-align: center; background: rgba(47, 124, 246, .16); color: var(--accent); }
+.tab-count:empty { display: none; }
+.workspace[data-tab="history"] .ws-captions, .workspace[data-tab="live"] .hist { display: none; }
+/* Botón de la portada con un pequeño reloj dibujado. */
+.hist-ico { display: inline-block; position: relative; width: 16px; height: 16px; margin: 0 8px -2px 0; border: 1.8px solid currentColor; border-radius: 50%; opacity: .9; }
+.hist-ico::before { content: ""; position: absolute; left: 5.5px; top: 2px; width: 1.8px; height: 5px; background: currentColor; }
+.hist-ico::after { content: ""; position: absolute; left: 5.5px; top: 6.2px; width: 4px; height: 1.8px; background: currentColor; }
+
+/* Historial: lista a la izquierda (todo el texto y cada grabación) y el texto a la derecha. */
+.hist { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; gap: 12px; }
+.hist-nav { flex: none; width: 250px; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
+.hist-list { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1 1 auto; min-height: 0; display: grid; align-content: start; gap: 2px; }
+button.hist-item { width: 100%; display: grid; gap: 2px; text-align: left; padding: 8px 10px; min-height: 0; border: 0; border-radius: 8px; background: transparent; font-weight: 600; font-size: 14px; }
+button.hist-item:hover { background: rgba(127, 127, 127, .1); }
+button.hist-item[aria-current="true"] { background: rgba(47, 124, 246, .14); box-shadow: inset 3px 0 0 var(--accent); }
+.hi-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hi-sub { font-weight: 400; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hi-live { margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #fff; background: #d6453d; vertical-align: 1px; }
+.hist-group { margin: 10px 10px 2px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.hist-storage { margin: 8px 6px 2px; font-size: 12px; line-height: 1.4; color: var(--muted); }
+.hist-storage:empty { display: none; }
+.hist-main { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.hist-head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 14px 10px 18px; border-bottom: 1px solid var(--line); }
+.hist-title { flex: 1 1 220px; min-width: 0; }
+.hist-title h2 { margin: 0; font-size: 18px; }
+.hist-name { width: 100%; margin: -4px 0 0 -6px; font-family: inherit; font-size: 18px; font-weight: 700; line-height: 1.3; padding: 3px 6px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ink); }
+.hist-name:hover, .hist-name:focus { border-color: var(--line); background: var(--bg); }
+.hist-meta { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.hist-meta:empty { display: none; }
+.hist-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.hist-search { width: 200px; min-height: 38px; padding: 6px 10px; font: 14px/1.3 inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+.hist-actions button.tool { min-height: 38px; padding: 6px 10px; border-color: var(--line); }
+.hist-actions button.tool.danger[data-confirm="true"] { border-color: #d6453d; color: #d6453d; }
+button.hist-soon:disabled { cursor: default; opacity: .55; border-style: dashed; }
+.hist-soon span { font-weight: 400; font-size: 12px; color: var(--muted); }
+.hist-found { flex: none; margin: 0; padding: 6px 18px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); }
+
+/* Reproductor de la grabación. */
+.hist-player { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: rgba(47, 124, 246, .08); border-bottom: 1px solid var(--line); }
+button.hp-play { flex: none; width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 50%; border: 0; background: var(--accent); color: #fff; font-size: 14px; }
+button.hp-btn { flex: none; min-height: 34px; padding: 4px 9px; border: 0; background: transparent; font-weight: 500; font-size: 13px; color: var(--muted); }
+button.hp-btn:hover { background: rgba(127, 127, 127, .14); color: var(--ink); }
+.hp-title { flex: 0 1 auto; max-width: 200px; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hp-seek { flex: 1 1 120px; margin: 0; accent-color: var(--accent); }
+.hp-time { flex: none; font: 500 13px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--muted); }
+select.hp-rate { flex: none; width: auto; min-height: 34px; margin: 0; padding: 4px 6px; font-size: 13px; }
+
+/* Texto: cada frase con su hora (que reproduce el audio, si lo hay), su idioma y, en el futuro, su traducción. */
+.hist-lines { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 10px 18px 24px; font-size: 16.5px; line-height: 1.55; user-select: text; -webkit-user-select: text; overscroll-behavior: contain; }
+.h-day { position: sticky; top: -10px; z-index: 1; margin: 6px -18px 6px; padding: 8px 18px 6px; font-size: 12.5px; font-weight: 700; color: var(--muted); background: var(--panel); user-select: none; -webkit-user-select: none; }
+.h-row { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; padding: 4px 8px; margin: 0 -8px; border-radius: 8px; overflow-wrap: anywhere; }
+.h-meta { display: inline-flex; align-items: baseline; gap: 6px; padding-top: 2px; user-select: none; -webkit-user-select: none; }
+button.h-at { min-height: 0; padding: 2px 6px; border: 0; border-radius: 6px; background: transparent; font: 600 12px/1.3 system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--muted); cursor: default; }
+button.h-at:disabled { opacity: 1; cursor: default; }
+.h-audio button.h-at { color: var(--accent); cursor: pointer; }
+.h-audio button.h-at::before { content: "▶ "; font-size: 9px; vertical-align: 1px; }
+.h-audio button.h-at:hover { background: rgba(47, 124, 246, .14); }
+.h-tag { font: 700 10.5px/1 system-ui, sans-serif; padding: 3px 5px; border-radius: 4px; background: rgba(127, 127, 127, .16); color: var(--muted); letter-spacing: .02em; }
+.h-row[data-lang="en"] .h-tag { background: rgba(80, 160, 255, .2); color: #2f6fd0; }
+.h-row[data-lang="es"] .h-tag { background: rgba(255, 170, 60, .24); color: #a8620c; }
+@media (prefers-color-scheme: dark) { .h-row[data-lang="en"] .h-tag { color: #9cc3ff; } .h-row[data-lang="es"] .h-tag { color: #ffc27a; } }
+.h-text { min-width: 0; }
+.h-tr { grid-column: 2; color: var(--muted); }
+.h-pending .h-text { opacity: .7; }
+.h-row.h-playing { background: rgba(47, 124, 246, .13); box-shadow: inset 3px 0 0 var(--accent); }
+.h-row ::selection, .hist-lines ::selection { background: rgba(47, 124, 246, .35); }
+.h-empty { color: var(--muted); font-size: 15px; margin: 18px 0; }
+.hist-tip { flex: none; margin: 0; padding: 8px 18px; font-size: 13px; line-height: 1.4; color: var(--muted); border-top: 1px solid var(--line); }
+.hist-tip:empty { display: none; }
+button.hist-listen { position: absolute; z-index: 5; min-height: 34px; padding: 6px 12px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font-size: 13.5px; box-shadow: 0 6px 18px rgba(0, 0, 0, .28); white-space: nowrap; user-select: none; -webkit-user-select: none; }
+
+/* Pantallas medianas y teléfonos: la lista pasa a una fila desplazable encima del texto. */
+@media (max-width: 860px) {
+  .hist { flex-direction: column; gap: 8px; }
+  .hist-nav { width: auto; padding: 6px; }
+  .hist-list { display: flex; overflow-x: auto; overflow-y: hidden; gap: 6px; }
+  .hist-list li { flex: none; max-width: 240px; }
+  .hist-group { display: none; }
+  button.hist-item { background: rgba(127, 127, 127, .08); }
+  .hist-storage { display: none; }
+  .hist-search { width: 100%; flex: 1 1 160px; }
+  .hp-title { display: none; }
+}
+@media (max-width: 640px) {
+  .ws-tabs button { padding: 6px 10px; }
+  .hist { gap: 0; }
+  .hist-nav, .hist-main { border-radius: 0; border-width: 0 0 1px; }
+  .hist-head { padding: 10px 12px; }
+  .hist-lines { padding: 8px 12px 20px; font-size: 16px; }
+  .h-day { margin: 6px -12px; padding: 8px 12px 6px; }
+  .hist-player { flex-wrap: wrap; gap: 6px 8px; padding: 8px 10px; }
+  .hp-seek { order: 10; flex-basis: 100%; }
+}
 
 /* Selectores de motor y modelo: solo en el modo de pruebas (?pruebas en la dirección). */
 body:not([data-test="true"]) .test-only { display: none !important; }

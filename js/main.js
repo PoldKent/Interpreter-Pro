@@ -4,7 +4,7 @@ import { renderCablePage, levelMeter, CABLE_PAGES } from './cable-guide.js';
 import { Transcript } from './transcript.js';
 import { CaptionsView } from './captions-view.js';
 import { Recording, purgeOlderThan } from './sessions.js';
-import { initRecordingsUI } from './recordings-ui.js';
+import { initHistoryUI } from './history-ui.js';
 import { DualStream } from './kroko.js';
 import { diag } from './diagnostics.js';
 import { initPrivacyUI } from './privacy-ui.js';
@@ -98,8 +98,6 @@ if (MOBILE || LOW_MEMORY) {
 
 const transcript = new Transcript();
 const views = new Set();
-const pageView = new CaptionsView($('page-captions'), transcript, settings);
-views.add(pageView);
 // Subtítulos del modo acoplado (en esta ventana, junto a los ajustes).
 const dockView = new CaptionsView($('ws-captions'), transcript, settings);
 views.add(dockView);
@@ -191,8 +189,8 @@ function onSettingChanged(key) {
   if (['source', 'micDeviceId', 'sysDeviceId'].includes(key)) { showSysChoice(); syncToggle(); }
   if (key === 'micDeviceId' && cableDlg.open && cablePage === 3) runCableCheck();
   if (key === 'view') applyView();
-  if (key === 'historyMode') { syncToggle(); if (!running) setStatus(''); recUI.refresh(); }
-  if (key === 'recDays') purgeOlderThan(Number(settings.recDays)).then((n) => n && recUI.refresh());
+  if (key === 'historyMode') { syncToggle(); if (!running) setStatus(''); historyUI.refresh(); }
+  if (key === 'recDays') purgeOlderThan(Number(settings.recDays)).then((n) => n && historyUI.refresh());
   if (key === 'source' && running) setStatus('La nueva fuente de audio se aplicará la próxima vez que se inicie.');
 }
 
@@ -1022,7 +1020,7 @@ function stop() {
   recording = null;
   // Se libera la captura (micrófono y sistema). Antes no se liberaba y, al pulsar Empezar de nuevo, el audio
   // llegaba duplicado (dos capturas a la vez) y el texto salía sin sentido.
-  if (rec) rec.stop().then(() => { recUI.refresh(); refreshUsage(); if (!running) capture.stop(); });
+  if (rec) rec.stop().then(() => { historyUI.refresh(); refreshUsage(); if (!running) capture.stop(); });
   else capture.stop();
   if (running) diag.sessionEnd();
   running = false;
@@ -1032,7 +1030,7 @@ function stop() {
   updateCoverShow();
   renderMeters({}, false);
   keepAwake(false);
-  setStatus(rec ? 'Grabación guardada. Puede escucharla en Historial → Grabaciones.' : 'Detenido. El historial se conserva.');
+  setStatus(rec ? 'Grabación guardada. Puede escucharla en la pestaña Historial.' : 'Detenido. El texto queda en la pestaña Historial.');
 }
 
 // ---------- Modo Manual: grabaciones ----------
@@ -1042,6 +1040,7 @@ function startRecording() {
     const r = capture.recordStream();
     recording = new Recording(r && r.stream, r || {});
     lastRecording = recording;
+    recording.save().then(() => historyUI.refresh());
   } catch (e) {
     console.warn('No se pudo iniciar la grabación:', e);
     recording = null;
@@ -1068,7 +1067,6 @@ function showCaptionsHint() {
     : `Pulse ${verb}. Los subtítulos aparecerán aquí.`;
   dockView.root.style.setProperty('--cap-ph', JSON.stringify(live));
   if (floating) floating.view.root.style.setProperty('--cap-ph', JSON.stringify(live));
-  pageView.root.style.setProperty('--cap-ph', JSON.stringify('Todavía no hay texto transcrito.'));
 }
 
 // Sin Mezcla estéreo ni cable virtual, el audio del sistema se obtiene compartiendo la pantalla.
@@ -1295,24 +1293,39 @@ function setSide(open, remember = false) {
   if (remember && WIDE()) { settings.sidePanel = open; saveSettings(); }
   if (open) { listDevices(); refreshUsage(); }
 }
-function showWorkspace() {
+// tab: 'live' (subtítulos) o 'history' (historial).
+function showWorkspace(tab = 'live') {
+  setTab(tab);
   if (!isWorkspace()) {
     document.body.dataset.view = 'workspace';
     $('cover').hidden = true;
     workspace.hidden = false;
-    setSide(WIDE() && settings.sidePanel !== false);
+    setSide(WIDE() && settings.sidePanel !== false && workspace.dataset.tab !== 'history');
     placeSettings();
   }
   dockView.toBottom();
   updateCoverShow();
 }
 function showCover() {
+  if (workspace.dataset.tab === 'history') historyUI.hide();
   document.body.dataset.view = 'cover';
   workspace.hidden = true;
   $('cover').hidden = false;
   placeSettings();
   updateCoverShow();
 }
+// Pestañas del modo acoplado: los subtítulos en vivo o el historial (una de las herramientas principales).
+function setTab(tab) {
+  const prev = workspace.dataset.tab;
+  workspace.dataset.tab = tab;
+  for (const b of workspace.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+  // El historial necesita el ancho: los ajustes se pliegan (siguen a un clic) y vuelven al pasar a los subtítulos.
+  if (tab === 'history' && (prev !== 'history' || !isWorkspace())) { if (isWorkspace()) setSide(false); historyUI.show(); }
+  if (tab !== 'history' && prev === 'history') { historyUI.hide(); if (isWorkspace()) setSide(WIDE() && settings.sidePanel !== false); }
+  if (tab === 'live') requestAnimationFrame(() => dockView.toBottom());
+}
+const openHistory = () => showWorkspace('history');
+
 // Botón secundario de la portada mientras se escucha: volver a ver los subtítulos, o acoplarlos.
 function updateCoverShow() {
   const b = $('cover-show');
@@ -1715,7 +1728,8 @@ $('cover-show').addEventListener('click', () => {
   if (settings.view === 'floating' && !MOBILE) undock(); else showWorkspace();
 });
 $('ws-undock').addEventListener('click', () => undock());
-$('ws-history').addEventListener('click', () => { openDialog('history-dlg'); recUI.refresh(); });
+for (const b of workspace.querySelectorAll('[data-tab]')) b.addEventListener('click', () => setTab(b.dataset.tab));
+$('cover-history').addEventListener('click', openHistory);
 $('ws-side-toggle').addEventListener('click', () => setSide(workspace.dataset.side !== 'open', true));
 $('ws-side-close').addEventListener('click', () => setSide(false, true));
 // Fuera del panel de ajustes (cuando se abre por encima de los subtítulos), un clic lo cierra.
@@ -1730,11 +1744,10 @@ function openDialog(id) {
   if (id === 'settings-dlg') { $(id).append(settingsBody); }
   const d = $(id);
   if (d.showModal) d.showModal(); else d.setAttribute('open', '');
-  if (id === 'history-dlg') pageView.toBottom && pageView.toBottom();
 }
 $('open-settings').addEventListener('click', () => { openDialog('settings-dlg'); listDevices(); refreshUsage(); });
 $('dev-permission').addEventListener('click', askDeviceNames);
-$('open-history').addEventListener('click', () => openDialog('history-dlg'));
+$('open-history').addEventListener('click', openHistory);
 for (const d of document.querySelectorAll('dialog')) {
   d.addEventListener('click', (e) => {
     const r = d.getBoundingClientRect();
@@ -1742,16 +1755,17 @@ for (const d of document.querySelectorAll('dialog')) {
     if (outside || e.target.closest('[data-close]')) { if (d.close) d.close(); else d.removeAttribute('open'); }
   });
 }
-$('dl-txt').addEventListener('click', () => download('subtitulos.txt', transcript.asText()));
-$('clear').addEventListener('click', () => {
-  const b = $('clear');
-  if (b.dataset.confirm === 'true') { transcript.clear(); b.dataset.confirm = 'false'; b.textContent = 'Borrar historial'; return; }
-  b.dataset.confirm = 'true';
-  b.textContent = 'Pulse de nuevo para confirmar';
-  setTimeout(() => { b.dataset.confirm = 'false'; b.textContent = 'Borrar historial'; }, 4000);
+const historyUI = initHistoryUI({
+  $, transcript, download, settings,
+  isRecording: () => !!recording, active: () => activeRecording(),
+  isVisible: () => isWorkspace() && workspace.dataset.tab === 'history',
+  // Enlace a los ajustes de grabación: el panel lateral (o los ajustes a pantalla completa) en la tarjeta 4.
+  openSettings() {
+    setSide(true);
+    const card = document.querySelector('[data-choice="historyMode"]');
+    if (card) card.closest('.card').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  },
 });
-const recUI = initRecordingsUI({ $, download, openDialog, isRecording: () => !!recording, active: () => activeRecording(), settings });
-$('open-history').addEventListener('click', () => recUI.refresh());
 purgeOlderThan(Number(settings.recDays)).catch(() => {});
 const showCount = () => { $('count').textContent = transcript.lines.length ? `· ${transcript.lines.length}` : ''; };
 transcript.subscribe(showCount);
@@ -1820,4 +1834,4 @@ privacyUI = initPrivacyUI({
 });
 
 // Para pruebas automáticas.
-window.__ip = { get floating() { return floating; }, transcript, settings, asr, segmenter, capture, onSamples, onResult, commitFinal, correctLines, openFloating, MOBILE, corrector, dock, undock, showWorkspace, showCover, openCable, setStatus, showNote };
+window.__ip = { get floating() { return floating; }, historyUI, setTab, startRecording, stop, get recording() { return recording; }, transcript, settings, asr, segmenter, capture, onSamples, onResult, commitFinal, correctLines, openFloating, MOBILE, corrector, dock, undock, showWorkspace, showCover, openCable, setStatus, showNote };

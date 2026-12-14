@@ -51,6 +51,7 @@
     <div class="cover-actions">
       <button type="button" class="primary big start-btn" data-action="start"><span class="when-off">Empezar</span><span class="when-on">Detener</span></button>
       <button id="cover-show" type="button" class="ghost-light big-ghost" hidden>Ver los subtítulos</button>
+      <button id="cover-history" type="button" class="ghost-light big-ghost cover-history"><span class="hist-ico" aria-hidden="true"></span>Historial</button>
     </div>
 
     <div class="view-pick desktop-only" data-choice="view" aria-label="Dónde mostrar los subtítulos">
@@ -90,17 +91,21 @@
       <button type="button" class="foot-link win-only" data-open-cable="0">Configurar VB-Cable</button>
       <a href="https://github.com/PoldKent/Interpreter-Pro" target="_blank" rel="noopener">GitHub</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.0.1</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.1.0</a>
     </nav>
   </footer>
 </main>
 
 <!-- Modo acoplado: los subtítulos en esta misma ventana, con los ajustes a un lado. -->
-<section id="workspace" class="workspace" data-side="open" aria-label="Subtítulos" hidden>
+<section id="workspace" class="workspace" data-side="open" data-tab="live" aria-label="Subtítulos" hidden>
   <header class="ws-bar">
     <button id="ws-home" type="button" class="ws-brand" title="Volver a la portada" aria-label="Volver a la portada">
       <span class="logo sm" aria-hidden="true"><span></span><span></span></span><span class="ws-name">Interpreter Pro</span>
     </button>
+    <div class="ws-tabs" role="tablist" aria-label="Vista">
+      <button id="tab-live" type="button" role="tab" data-tab="live" aria-selected="true" aria-controls="ws-captions">Subtítulos</button>
+      <button id="tab-history" type="button" role="tab" data-tab="history" aria-selected="false" aria-controls="hist">Historial <span id="hist-count" class="tab-count"></span></button>
+    </div>
     <button type="button" class="primary start-btn ws-start" data-action="start"><span class="when-off">Empezar</span><span class="when-on">Detener</span></button>
     <div class="meters" aria-label="Fuentes de audio">
       <span class="meter" data-meter="mic" data-on="false"><span class="dot"></span>Micrófono<span class="bar"><i></i></span></span>
@@ -109,14 +114,52 @@
     <span class="ws-status" data-status role="status"></span>
     <div class="ws-tools">
       <button id="ws-undock" type="button" class="tool desktop-only" title="Mostrar los subtítulos en una ventana aparte, siempre visible sobre las demás aplicaciones"><span class="vp-ico vp-floating" aria-hidden="true"></span><span class="tool-label">Ventana flotante</span></button>
-      <button id="ws-history" type="button" class="tool" title="Historial y grabaciones"><span class="tool-ico" aria-hidden="true">🕘</span><span class="tool-label">Historial</span></button>
       <button id="ws-side-toggle" type="button" class="tool" aria-controls="ws-side" title="Mostrar u ocultar los ajustes"><span class="tool-ico" aria-hidden="true">⚙</span><span class="tool-label">Ajustes</span></button>
     </div>
     <progress data-progress class="ws-progress" max="1" value="0" hidden></progress>
   </header>
   <p class="note ws-note" data-note hidden><span></span><button type="button" class="note-close" aria-label="Cerrar el aviso">✕</button></p>
   <div class="ws-main">
-    <div id="ws-captions" class="ws-captions"></div>
+    <div id="ws-captions" class="ws-captions" role="tabpanel" aria-labelledby="tab-live"></div>
+    <!-- Historial: todo el texto y cada grabación; con audio grabado, se escucha desde la frase seleccionada. -->
+    <section id="hist" class="hist" role="tabpanel" aria-labelledby="tab-history">
+      <nav class="hist-nav" aria-label="Textos guardados">
+        <ul id="hist-list" class="hist-list"></ul>
+        <p id="hist-storage" class="hist-storage"></p>
+      </nav>
+      <div class="hist-main">
+        <header class="hist-head">
+          <div class="hist-title">
+            <h2 id="hist-heading">Todo el texto</h2>
+            <input id="hist-name" class="hist-name" type="text" aria-label="Nombre de la grabación" maxlength="120" hidden>
+            <p id="hist-meta" class="hist-meta"></p>
+          </div>
+          <div class="hist-actions">
+            <input id="hist-search" class="hist-search" type="search" placeholder="Buscar en el texto" aria-label="Buscar en el texto">
+            <button id="hist-translate" type="button" class="tool hist-soon" disabled title="La traducción de cada frase se añadirá aquí en una próxima versión">Traducción <span>próximamente</span></button>
+            <button id="hist-dl-txt" type="button" class="tool">Descargar texto</button>
+            <button id="hist-dl-audio" type="button" class="tool" hidden>Descargar audio</button>
+            <button id="hist-delete" type="button" class="tool danger" data-confirm="false">Borrar historial</button>
+          </div>
+        </header>
+        <p id="hist-found" class="hist-found" role="status" hidden></p>
+        <div id="hist-player" class="hist-player" hidden>
+          <button id="hp-play" type="button" class="hp-play" aria-label="Reproducir">▶</button>
+          <button id="hp-back" type="button" class="hp-btn" title="Retroceder 5 segundos" aria-label="Retroceder 5 segundos">↺ 5 s</button>
+          <span id="hp-title" class="hp-title"></span>
+          <input id="hp-seek" class="hp-seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Posición del audio">
+          <span id="hp-time" class="hp-time">0:00 / 0:00</span>
+          <select id="hp-rate" class="hp-rate" aria-label="Velocidad de reproducción">
+            <option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option>
+          </select>
+          <button id="hp-close" type="button" class="hp-btn" aria-label="Cerrar el reproductor">✕</button>
+          <audio id="hp-audio" preload="metadata"></audio>
+        </div>
+        <div id="hist-lines" class="hist-lines"></div>
+        <p id="hist-tip" class="hist-tip"></p>
+        <button id="hist-listen" type="button" class="hist-listen" hidden>▶ Escuchar desde aquí</button>
+      </div>
+    </section>
     <aside id="ws-side" class="ws-side" aria-label="Ajustes">
       <div class="ws-side-head">
         <h2>Ajustes</h2>
@@ -126,40 +169,6 @@
     </aside>
   </div>
 </section>
-
-<dialog id="history-dlg" class="drawer wide" aria-label="Historial">
-  <div class="drawer-head">
-    <h2>Historial</h2>
-    <button type="button" class="close" data-close aria-label="Cerrar">✕</button>
-  </div>
-  <p class="muted small">El historial conserva todo el texto transcrito en este equipo. Puede seleccionarlo y copiarlo como cualquier otro texto.</p>
-  <div id="page-captions" class="page-captions"></div>
-  <div class="row">
-    <button id="dl-txt" type="button" class="ghost">Descargar .txt</button>
-    <button id="clear" type="button" class="ghost danger" data-confirm="false">Borrar historial</button>
-  </div>
-  <section id="rec-section" class="rec-section" hidden>
-    <h3>Grabaciones</h3>
-    <p id="rec-storage" class="muted small"></p>
-    <ul id="rec-list" class="rec-list"></ul>
-  </section>
-</dialog>
-
-<dialog id="rec-dlg" class="drawer wide" aria-label="Grabación">
-  <div class="drawer-head">
-    <input id="rec-name" class="rec-name" type="text" aria-label="Nombre de la grabación" maxlength="120">
-    <button type="button" class="close" data-close aria-label="Cerrar">✕</button>
-  </div>
-  <p id="rec-meta" class="muted small"></p>
-  <audio id="rec-audio" controls preload="metadata"></audio>
-  <p class="muted small">Haga clic en la hora de una frase para escuchar el audio desde ese punto. El texto puede seleccionarse y copiarse normalmente.</p>
-  <div id="rec-lines" class="rec-lines"></div>
-  <div class="row">
-    <button id="rec-dl-txt" type="button" class="ghost">Descargar texto (.txt)</button>
-    <button id="rec-dl-audio" type="button" class="ghost">Descargar audio</button>
-    <button id="rec-delete" type="button" class="ghost danger" data-confirm="false">Borrar grabación</button>
-  </div>
-</dialog>
 
 <dialog id="settings-dlg" class="screen" aria-label="Ajustes">
   <header class="screen-head">

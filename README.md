@@ -70,11 +70,11 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 
 ### Historial: Automático o Manual con grabación
 
-Se elige en Ajustes → Historial y grabaciones.
+El Historial es una pestaña junto a «Subtítulos» (y un botón en la portada). Muestra «Todo el texto», agrupado por día, y cada grabación por separado, con búsqueda en el texto. El modo se elige en Ajustes → Historial y grabaciones.
 
 - **Automático** (predeterminado): todo el texto se agrega a un único historial continuo, que puede descargarse en formato .txt.
 - **Manual con grabación:** el botón principal pasa a ser *Grabar*. Cada grabación, por ejemplo cada llamada, se guarda por separado con su texto y una copia del audio original en Opus: unos 11 MB por hora con una fuente y 14 MB por hora con dos (estéreo, con el micrófono a la izquierda y el sistema a la derecha).
-  - En Historial → Grabaciones puede escucharla, hacer clic en la hora de una frase para oír ese momento, cambiarle el nombre, descargar el texto y el audio, o borrarla.
+  - En la pestaña **Historial** puede escucharla: seleccione una frase y pulse «Escuchar desde aquí», o pulse su hora. La frase que suena queda resaltada. También puede cambiarle el nombre, descargar el texto y el audio, o borrarla.
   - Puede activar el borrado automático de las grabaciones con más de 7, 30, 90 o 365 días.
 - Todo se guarda solo en este equipo (almacenamiento del navegador). Si borra los datos de navegación, también se borran las grabaciones: exporte las importantes.
 - Antes de grabar una llamada, informe a los participantes y obtenga su consentimiento cuando la ley lo exija.
@@ -177,7 +177,7 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 
 | Archivo | Qué hace |
 | --- | --- |
-| `index.html` | Portada, modo acoplado (subtítulos con los ajustes al lado, también en teléfonos), Ajustes, Historial, vista de grabación, guías y plantilla de la ventana flotante |
+| `index.html` | Portada, modo acoplado (subtítulos con los ajustes al lado, también en teléfonos), pestaña Historial, Ajustes, guías y plantilla de la ventana flotante |
 | `js/main.js` | Ajustes, dispositivos, inicio y detención, motores, modo acoplado y ventana flotante, guías y modo Manual |
 | `js/share-guide.js` | Guía ilustrada para compartir el sonido del equipo con la pantalla |
 | `js/cable-guide.js` | Guía ilustrada de VB-Cable (dibujos de las ventanas de Windows) y medidor de la comprobación |
@@ -198,7 +198,7 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 | `js/data-reset.js` | Espacio ocupado y «Borrar todos los datos de la aplicación», limitado a los datos propios |
 | `js/privacy-ui.js` | Sección «Privacidad y datos» de Ajustes y confirmación del borrado |
 | `docs/supabase-informes.sql` | Tabla de informes técnicos en Supabase, con permiso solo para añadir |
-| `js/recordings-ui.js` | Lista de grabaciones y vista con audio y texto |
+| `js/history-ui.js` | Pestaña Historial: todo el texto y las grabaciones, búsqueda y reproducción desde la frase seleccionada |
 | `js/captions-view.js` | Representa los subtítulos sin interrumpir la selección |
 | `js/transcript.js` | Historial continuo guardado en el navegador y exportación .txt |
 | `vendor/noise-suppressor/` | RNNoise en WebAssembly (licencias en su README) |

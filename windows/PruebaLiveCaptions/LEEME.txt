@@ -1,0 +1,30 @@
+Interpreter Pro · Prueba de precisión de Live Captions (versión 0.4)
+====================================================================
+
+Este programa reproduce un audio de prueba (una consulta médica en inglés y español) y mide la precisión
+de Live Captions sobre ese mismo audio. Sirve para compararla con la de la aplicación web, que se mide
+en la página de prueba. Hágalo en el mismo equipo donde ejecutó esa página.
+
+Antes de empezar
+  - Debe ser Windows 11 con Live Captions configurado y con el inglés y el español descargados
+    (Live Captions › Ajustes › Cambiar idioma).
+  - Mantenga el volumen audible. Sonará el audio de prueba en inglés y en español.
+  - Cierre otros audios y videos: cualquier otro sonido se mezcla con la medición.
+
+Cómo usarlo
+  1. Descomprima el archivo ZIP y abra PruebaLiveCaptions.exe.
+  2. Si Windows muestra «Windows protegió su PC», pulse «Más información» y luego «Ejecutar de todas formas».
+     El aviso aparece porque el programa todavía no tiene firma digital.
+  3. Pulse Enter para empezar y no use el equipo mientras dura la prueba (unos 4 minutos).
+  4. Al terminar se guarda un informe en el Escritorio:
+     InterpreterPro-prueba-LiveCaptions-AAAAMMDD-HHMM.txt
+     Copie del informe la línea «Para el informe: Live Captions …» y péguela en el informe de la
+     página web, donde dice «LIVE CAPTIONS». Envíe el informe de la web por el chat del proyecto.
+
+Qué hace con su equipo
+  - Abre Live Captions (oculto) en inglés y luego en español, reproduce el audio de prueba y lee su texto.
+  - Al terminar lo cierra y le devuelve el idioma que tenía (puede abrirlo con Windows + Ctrl + L).
+  - No instala nada, no envía nada por internet y no graba audio.
+
+Para la prueba técnica de la fase 0 (dos instancias, cambio de idioma), abra el programa con la opción
+«--fase0». No hace falta para la prueba de precisión.

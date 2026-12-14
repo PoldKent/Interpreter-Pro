@@ -1,0 +1,43 @@
+name: Programa de prueba de Live Captions
+
+on:
+  push:
+    paths:
+      - 'windows/**'
+      - '.github/workflows/windows-prueba.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compilar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Compilar
+        run: >
+          dotnet publish windows/PruebaLiveCaptions/PruebaLiveCaptions.csproj -c Release -r win-x64
+          --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publicar
+
+      - name: Añadir instrucciones
+        run: Copy-Item windows/PruebaLiveCaptions/LEEME.txt publicar/
+
+      - name: Leer la versión
+        id: version
+        shell: pwsh
+        run: |
+          $v = ([xml](Get-Content windows/PruebaLiveCaptions/PruebaLiveCaptions.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          "valor=$v" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PruebaLiveCaptions-${{ steps.version.outputs.valor }}
+          path: publicar/
+          retention-days: 30

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interpreter Pro · Prueba de precisión</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.5; max-width: 760px; margin: 0 auto; padding: 24px; }
+  h1 { font-size: 1.5rem; }
+  h2 { font-size: 1.1rem; margin-top: 1.6em; }
+  .caja { border: 1px solid rgba(128,128,128,.4); border-radius: 10px; padding: 16px; margin: 16px 0; }
+  .equipo { font-size: .9rem; opacity: .8; }
+  button { font: inherit; padding: 10px 18px; border-radius: 8px; border: 1px solid rgba(128,128,128,.5); background: Canvas; cursor: pointer; margin: 4px 6px 4px 0; }
+  button.primario { background: #2563eb; color: #fff; border-color: #2563eb; }
+  button:disabled { opacity: .5; cursor: default; }
+  #barra-fondo { height: 10px; background: rgba(128,128,128,.25); border-radius: 6px; overflow: hidden; margin: 10px 0; }
+  #barra { height: 100%; width: 0; background: #2563eb; transition: width .3s; }
+  #parcial { font-size: .85rem; opacity: .7; min-height: 2.4em; white-space: pre-wrap; }
+  textarea { width: 100%; min-height: 320px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem; border-radius: 8px; padding: 10px; box-sizing: border-box; }
+  ol { padding-left: 1.2em; }
+  .nota { font-size: .9rem; opacity: .85; }
+</style>
+</head>
+<body>
+<h1>Prueba de precisión de Interpreter Pro</h1>
+<p>Esta página mide en este equipo la <strong>precisión</strong> y la <strong>velocidad</strong> del motor de reconocimiento de la aplicación web, sobre un audio bilingüe (inglés y español) de una consulta médica. Sirve para compararla con Live Captions en el mismo equipo.</p>
+<p class="nota">Todo ocurre dentro del navegador: el audio no sale del equipo. La primera vez se descargan los modelos (unos 225 MB), que quedan guardados para las siguientes pruebas.</p>
+
+<div class="caja">
+  <div class="equipo" id="equipo">Detectando el equipo…</div>
+  <p id="estado">Preparando…</p>
+  <button class="primario" id="empezar" disabled>Empezar la prueba</button>
+  <button id="elegir" disabled>Usar mi propio audio…</button>
+  <input type="file" id="archivo" accept="audio/*" hidden>
+  <div id="progreso" hidden>
+    <div id="barra-fondo"><div id="barra"></div></div>
+    <div id="parcial"></div>
+  </div>
+</div>
+
+<div class="caja" id="informe-caja" hidden>
+  <h2>Informe de este equipo</h2>
+  <p class="nota">Copie o descargue este informe. Si va a medir también Live Captions, hágalo con el programa de Windows y pegue sus números donde dice «LIVE CAPTIONS».</p>
+  <textarea id="informe" readonly></textarea>
+  <button id="copiar">Copiar el informe</button>
+  <button id="descargar">Descargar</button>
+</div>
+
+<h2>Cómo comparar con Live Captions</h2>
+<ol class="nota">
+  <li>Ejecute aquí la prueba y copie el informe.</li>
+  <li>Abra el programa de Windows «Prueba de Live Captions» (modo precisión). Reproduce el mismo audio y mide Live Captions.</li>
+  <li>Pegue los números de Live Captions en el informe y envíelo por el chat del proyecto.</li>
+</ol>
+<p class="nota">En equipos sin Windows 11 (por ejemplo, el Zenbook con Windows 7) solo se mide el motor web; Live Captions no existe ahí.</p>
+
+<script type="module" src="js/bench-run.js"></script>
+</body>
+</html>

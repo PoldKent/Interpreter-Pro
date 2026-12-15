@@ -3,11 +3,13 @@
 // que reproduce el programa de Windows para Live Captions, de modo que las dos medidas sean comparables.
 import { REFERENCIA } from './bench-ref.js';
 import { correctedWer } from './bench-core.js';
+import { runLive } from './bench-live.js';
 import { makeChooser } from './bench-choose.js';
 
 const $ = (id) => document.getElementById(id);
 const pct = (x) => (x * 100).toFixed(1).replace('.', ',') + ' %';
 const num = (x) => (x == null ? '—' : String(x).replace('.', ','));
+const secs = (x) => (x == null ? '—' : x.toFixed(2).replace('.', ',') + ' s');
 // Igual que main.js: la tarjeta gráfica debe revisar una frase de prueba en menos de 1,5 s para usarse en vivo.
 const SLOW_GPU_MS = 1500;
 
@@ -96,41 +98,39 @@ async function run() {
   // En un equipo con tarjeta gráfica útil se mide también el perfil con corrección de Whisper (como en la app).
   const gpu = state.machine.webgpu === 'sí';
 
-  const worker = new Worker('js/bench-worker.js', { type: 'module' });
   const files = {};
-  worker.onmessage = async (e) => {
-    const m = e.data;
+  const onLoad = (m) => {
     if (m.type === 'progress') {
       files[m.file] = m;
       const loaded = Object.values(files).reduce((a, f) => a + (f.loaded || 0), 0);
       const total = Object.values(files).reduce((a, f) => a + (f.total || 0), 0);
-      if (total) { bar.style.width = (loaded / total * 60).toFixed(0) + '%'; setStatus(`Descargando los modelos… ${(loaded / 1e6).toFixed(0)} de ${(total / 1e6).toFixed(0)} MB`); }
-    } else if (m.type === 'status') {
-      setStatus(m.message);
-    } else if (m.type === 'measuring') {
-      bar.style.width = (60 + m.frac * 40).toFixed(0) + '%';
-      setStatus('Midiendo la precisión y la velocidad…');
-      $('parcial').textContent = m.partial;
-    } else if (m.type === 'done') {
-      bar.style.width = '100%';
-      state.result = m.result;
-      worker.terminate();
-      if (gpu && m.result.corr && m.result.corr.length) {
-        try { await correctPass(m.result.corr); }
-        catch (err) { state.corrected = { error: String(err && err.message || err) }; }
-      }
-      showReport();
-    } else if (m.type === 'error') {
-      worker.terminate();
-      setStatus('Error: ' + m.message + (m.download && m.download.message ? ' — ' + m.download.message : ''));
-      $('empezar').disabled = false;
-      $('elegir').disabled = false;
-    }
+      if (total) { bar.style.width = (loaded / total * 30).toFixed(0) + '%'; setStatus(`Descargando los modelos… ${(loaded / 1e6).toFixed(0)} de ${(total / 1e6).toFixed(0)} MB`); }
+    } else if (m.type === 'status') setStatus(m.message);
   };
-  setStatus('Preparando…');
-  worker.postMessage({ type: 'run', audio: state.audio.buffer, segments: REFERENCIA.segments, langs: state.langs, realtime: true, collectAudio: gpu }, [state.audio.buffer]);
-  // El búfer se transfirió; se recarga para una segunda pasada.
+  const onProgress = (frac, partial) => {
+    bar.style.width = (30 + frac * 70).toFixed(0) + '%';
+    setStatus(`Midiendo en tiempo real (${Math.round(frac * 100)} % del audio). Mantenga esta pestaña a la vista y no use el equipo mientras tanto.`);
+    $('parcial').textContent = partial.slice(-400);
+  };
+  setStatus('Descargando y preparando los modelos…');
+  const audio = state.audio;
+  // El búfer se usa durante la medición; se recarga al terminar para una segunda pasada.
   state.audio = null;
+  try {
+    state.result = await runLive({ audio, segments: REFERENCIA.segments, onLoad, onProgress, collectAudio: gpu });
+  } catch (err) {
+    setStatus('Error: ' + (err && err.message || err));
+    $('empezar').disabled = false;
+    $('elegir').disabled = false;
+    state.audio = audio;
+    return;
+  }
+  bar.style.width = '100%';
+  if (gpu && state.result.corr && state.result.corr.length) {
+    try { await correctPass(state.result.corr); }
+    catch (err) { state.corrected = { error: String(err && err.message || err) }; }
+  }
+  showReport();
 }
 
 // Perfil con tarjeta gráfica: Whisper large-v3-turbo vuelve a transcribir cada frase en la GPU y, mediante la misma
@@ -228,25 +228,26 @@ ${nota ? nota + '\n' : ''}`;
 function showReport() {
   $('progreso').hidden = true;
   const r = state.result, m = state.machine;
-  const rtfOk = r.rtf.total < 1;
+  const rtfOk = r.rtf.max < 1;
   const report =
 `===== Interpreter Pro · prueba de precisión =====
 Fecha: ${new Date().toISOString().slice(0, 16).replace('T', ' ')}
 Equipo: ${m.so}, ${m.navegador}, ${m.nucleos} núcleos, memoria ${m.memoria}
 Tarjeta gráfica útil (WebGPU): ${m.webgpu}${m.adaptador ? ' — ' + m.adaptador : ''}
 Audio: ${state.audioName === 'referencia' ? 'referencia (bilingüe, 89 s)' : 'propio (' + state.audioName + ')'}
-Motor web medido: Kroko inglés + español (texto en vivo), en la CPU
+Motor web medido: Kroko inglés + español (texto en vivo), en la CPU\nVersión de la prueba: 2 (retraso medido con el reloj en este equipo)
 
 PRECISIÓN · SIN tarjeta gráfica (Kroko en la CPU — tasa de error de palabra, menos es mejor)
   Global:  ${pct(r.wer.global.rate)}  (${r.wer.global.dist} errores en ${r.wer.global.refWords} palabras)
   Inglés:  ${pct(r.wer.en.rate)}
   Español: ${pct(r.wer.es.rate)}
 
-VELOCIDAD (Kroko en la CPU)
-  Factor de tiempo real (un solo núcleo, los dos idiomas): ${num(r.rtf.total)}  (${rtfOk ? 'va sobrado, sigue el audio en vivo' : 'MÁS LENTO que el tiempo real en este núcleo'})
-  Latencia del texto en vivo:   ${num(r.liveLat.p50)} s (p90 ${num(r.liveLat.p90)} s)
-  Latencia de la frase definitiva: ${num(r.finalLat.p50)} s (p90 ${num(r.finalLat.p90)} s)
-${correctionBlock()}
+VELOCIDAD DEL TEXTO EN VIVO (Kroko en la CPU, igual que la aplicación: dos modelos en paralelo, audio al ritmo real)
+  Retraso del texto en vivo: ${secs(r.engineLat.p50)} (p90 ${secs(r.engineLat.p90)})  — desde que se dice cada palabra hasta que el motor la entrega
+  Retraso visible en pantalla: ${secs(r.screenLat.p50)} (p90 ${secs(r.screenLat.p90)})  — estimado, con el efecto palabra a palabra de los subtítulos
+  Frase definitiva: ${secs(r.finalLat.p50)} (p90 ${secs(r.finalLat.p90)}) después de terminar la frase
+  Carga de la CPU (factor de tiempo real por modelo, cada uno en su núcleo): inglés ${num(r.rtf.en)}, español ${num(r.rtf.es)}  (${rtfOk ? 'va sobrado' : 'el equipo NO da abasto: el texto se va retrasando'})
+${r.maxLag > 4 ? `  AVISO: en algún momento el motor llegó a ir ${secs(r.maxLag)} por detrás del audio.\n` : ''}${correctionBlock()}
 LIVE CAPTIONS (rellénelo el programa de Windows, sobre el MISMO audio)
   Precisión global:  ____ %
   Latencia:          ____ s

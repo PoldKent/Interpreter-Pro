@@ -2,6 +2,13 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Sin publicar]
+
+### Prueba de precisión (prueba.html)
+- **El retraso del texto en vivo se mide ahora con el reloj, en el propio equipo.** Antes se calculaba el retraso propio del modelo (igual en cualquier ordenador) y no reflejaba si un equipo lento, como la Zenbook, se queda atrás. La prueba funciona ahora exactamente como la aplicación: dos modelos (inglés y español) en paralelo, cada uno en su núcleo, con el audio entregado al ritmo real.
+- El informe muestra tres retrasos: el del motor (desde que se dice cada palabra hasta que llega a la pantalla), el visible (estimado, con el efecto palabra a palabra de los subtítulos) y el de la frase definitiva; y la carga de cada modelo en la CPU.
+- Comprobada en Chrome 109, la última versión de Chrome para Windows 7.
+
 ## [1.1.0] - 2026-12-14
 
 ### Nuevo

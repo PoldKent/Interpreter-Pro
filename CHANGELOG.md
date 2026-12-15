@@ -2,6 +2,16 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.2.5] - 2026-12-15
+
+### Programa portable para Windows 0.5.1: menos carga en el equipo
+- **Las dos Live Captions ocultas se cierran 2 minutos después de pulsar Detener** y se vuelven a abrir al pulsar Empezar (tardan unos segundos; mientras tanto, el texto en vivo lo escribe Interpreter Pro). Antes quedaban abiertas mientras el programa estuviera abierto y seguían transcribiendo todo el sonido del equipo aunque no se usaran, lo que volvía lento un equipo modesto.
+- Con la aplicación detenida, el programa ya no lee las ventanas de Live Captions, y la comprobación de que siguen abiertas pasa de cada 40 ms a cada segundo.
+- La versión 0.5 se actualiza sola a esta.
+
+### Tarjeta gráfica muy lenta
+- Si la tarjeta gráfica tardó más de cinco veces el límite en la frase de prueba (por ejemplo, 16 s en una gráfica integrada), no se vuelve a probar en 6 meses en lugar de cada mes. Cada prueba carga 1,6 GB en la tarjeta gráfica y la deja ocupada varios segundos.
+
 ## [1.2.4] - 2026-12-15
 
 ### Mejorado

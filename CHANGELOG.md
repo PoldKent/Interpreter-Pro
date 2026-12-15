@@ -2,6 +2,19 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.2.8] - 2026-12-15
+
+### Programa portable para Windows 0.6: de 412 archivos a 8
+- **La carpeta del programa tiene ahora 8 archivos** en lugar de 412: `InterpreterPro.exe`, que lleva dentro .NET y todas las bibliotecas, las seis bibliotecas de Windows que WPF y WebView2 necesitan a su lado (`*_cor3.dll` y `WebView2Loader.dll`) y `LEEME.txt`. Ocupa 159 MB en lugar de 175 MB y el ZIP baja de 70 a 63 MB.
+- El .exe no está comprimido ni se descomprime en una carpeta temporal al abrirse (el formato que Chrome bloqueaba como «peligroso»), así que arranca igual de rápido que antes.
+- Se eliminan las traducciones de .NET a otros idiomas (checo, alemán, japonés…), que el programa no usaba.
+- **La versión 0.5 se actualiza sola**: al abrirse por primera vez, la 0.6 traslada a la carpeta `version-anterior` los cerca de 400 archivos sueltos de la versión anterior. La carpeta `datos` (historial, ajustes y modelos) no se toca.
+
+### Repositorio depurado
+- Se retira el programa de prueba de Live Captions (`windows/PruebaLiveCaptions`, con dos copias duplicadas de los audios de prueba, 8,9 MB): su medición la hace ahora la prueba de precisión del programa (Ajustes › Opciones avanzadas › «Medir también Live Captions»).
+- Se retiran los scripts de medición de la etapa Moonshine y Parakeet (`bench/`) y los de la primera comparación de modelos en streaming. Los resultados siguen documentados en `bench/README.md` y `bench/streaming/README.md`, y los scripts, en el historial de git.
+- El repositorio pasa de 147 a 100 archivos.
+
 ## [1.2.7] - 2026-12-15
 
 ### Nuevo: reducción de ruido también en el sonido del equipo

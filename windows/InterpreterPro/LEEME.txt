@@ -1,4 +1,4 @@
-Interpreter Pro para Windows (versión 0.5, portable)
+Interpreter Pro para Windows (versión 0.6, portable)
 ====================================================
 
 Este programa muestra la misma aplicación Interpreter Pro que la página web, con estas ventajas:
@@ -12,7 +12,8 @@ Este programa muestra la misma aplicación Interpreter Pro que la página web, c
     transparencia real: se ve lo que hay detrás. La transparencia se regula en Ajustes › Subtítulos.
     Se mueve arrastrando su barra superior y se cambia de tamaño desde los bordes.
 
-Es portable: no se instala. Descomprima el ZIP y abra InterpreterPro.exe. El historial, los ajustes y los
+Es portable: no se instala. Descomprima el ZIP y abra InterpreterPro.exe. La carpeta solo contiene el
+programa (InterpreterPro.exe), seis bibliotecas de Windows que necesita a su lado (*.dll) y este archivo. El historial, los ajustes y los
 modelos descargados se guardan en la carpeta «datos», junto al programa, así que puede copiar la carpeta
 completa a otro equipo o a una memoria USB. Si la carpeta no se puede modificar (por ejemplo, dentro de
 Archivos de programa), los datos se guardan en %LOCALAPPDATA%\InterpreterPro.

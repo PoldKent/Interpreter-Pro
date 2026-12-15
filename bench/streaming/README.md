@@ -21,7 +21,7 @@ Las referencias y los audios están en la carpeta privada del proyecto (`benchma
 
 `KROKO=/ruta/modelos node ../stream.mjs salida.json llamada.wav` (añada `ORT=web` para WebAssembly).
 
-Reproducir: `bench.py parakeet <nombre>` (frases de `real.mjs DUMP`), `cont.py '<modelo>' <nombre>` (streaming continuo con marcas de tiempo), `pick3.py <en> <es>` (elección de idioma), `table.py`, `portion.py`, `packscore.py`; velocidad WASM con `kroko-wasm.js`, `ortweb.mjs` y `both.js`. Modelos: releases `asr-models` de k2-fsa/sherpa-onnx.
+Los scripts de esta primera comparación (`bench.py`, `cont.py`, `pick3.py`, `table.py`, `portion.py`, `packscore.py`, `kroko-wasm.js`, `ortweb.mjs`, `both.js`) se retiraron en la versión 1.2.8; siguen en el historial de git (commit `a07ed08`). Modelos: releases `asr-models` de k2-fsa/sherpa-onnx.
 
 ## Perfil con tarjeta gráfica (rc.14): Kroko + corrección con Whisper large-v3-turbo
 

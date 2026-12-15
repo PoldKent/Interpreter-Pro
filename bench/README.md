@@ -1,6 +1,18 @@
 # Banco de pruebas de precisión y velocidad
 
-> Desde la v1.0.0-rc.9, los ordenadores sin tarjeta gráfica usan Kroko en streaming. Comparación con llamadas reales en [`streaming/README.md`](streaming/README.md); simulación de la aplicación en `stream.mjs`.
+Herramientas vigentes:
+
+| Carpeta o archivo | Contenido |
+| --- | --- |
+| [`streaming/`](streaming/README.md) | Kroko en streaming (motor actual), corrección con Whisper turbo, pausa en silencio y comparación de perfiles con Live Captions |
+| `stream.mjs` | Simulación de la aplicación con Kroko (mismo detector de frases y elección de idioma) |
+| `turbo-real.py` | Whisper large-v3-turbo int8 en la CPU, usado por `streaming/turbo-*.py` |
+| [`lc-hybrid/`](lc-hybrid/README.md) | Modo híbrido con Live Captions: simulación y pruebas en el navegador |
+| [`altavoces/`](altavoces/README.md) | Sonido de los altavoces en el programa de Windows |
+| [`ruido/`](ruido/README.md) | Reducción de ruido |
+| `exigente/` | Generación del audio de la prueba exigente |
+
+Las secciones siguientes son el historial de mediciones de la etapa Moonshine y Parakeet (9 y 10 de diciembre de 2026). Sus scripts (`asr.mjs`, `moon.mjs`, `pk.mjs`, `pipeline.mjs`, `score*.py`, etc.) se retiraron en la versión 1.2.8; siguen en el historial de git (commit `a07ed08`).
 
 Mide la tasa de error por palabra (WER) y el factor de tiempo real (RTF: segundos de cálculo por segundo de audio) de los motores de Interpreter Pro con frases de atención telefónica en inglés y en español.
 
@@ -51,7 +63,6 @@ Tres llamadas más (referencia: transcripciones de Vibe; sin contar muletillas n
 
 La mayoría de los errores restantes son turnos cortos omitidos cuando hablan dos personas casi a la vez, nombres propios y palabras de una persona con acento. Whisper large-v3-turbo, que es la referencia, no se puede medir en este banco (requiere GPU).
 
-Reproducir: copie los archivos de [sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8) en `models/parakeet/`, corte las frases con `WAV=llamada.wav DUMP=data/seg-llamada node real.mjs conversation x`, transcriba con `PHRASE=1 THREADS=4 node pk.mjs data/seg-llamada resultado.json` (añada `WASM=1` para WebAssembly) y puntúe con `python3 score-real.py referencia.txt resultado.json`.
 
 ## Prueba de extremo a extremo con los ajustes predeterminados
 
@@ -94,13 +105,3 @@ Parte de la llamada de 70 s que Live Captions mostró (único texto de Live Capt
 Whisper turbo se ejecutó en la CPU con el export int8 de sherpa-onnx (`turbo-real.py`); la aplicación usa fp16/q4 en la GPU, con el mismo modelo. `score-hybrid.py` aplica la misma elección que `chooseFinal` en `js/main.js`.
 
 Tiempo desde el final de una frase hasta el texto final, con Parakeet en Chromium (Xeon de 4 núcleos, 3 hilos, 2,5 min de la llamada en español): mediana 1,5 s, p90 2,9 s. En ese equipo Parakeet tarda 0,3–0,45 s por segundo de audio, así que no hay texto provisional (se reserva la CPU para las frases finales).
-
-## Cómo reproducirlo
-
-Requiere Node.js 18 o posterior, Python 3 con `numpy`, `scipy` y `jiwer`, y `espeak-ng` (voces en español).
-
-1. `npm install` (Transformers.js, ONNX Runtime, Whisper tiny/base/small y Kokoro desde npm).
-2. Modelos Moonshine: copie `encoder_model.onnx` y `decoder_model_merged.onnx` de `@usefulsensors/moonshine-js` a `models/moonshine/{en-tiny,en-base,es-base}/quantized/`.
-3. `node gen.mjs` genera el audio de `sentences.json`; `python3 mkseg.py` y `python3 mkseg2.py` crean las condiciones (llamada, mezcla, voces de fondo y divisiones).
-4. `node asr.mjs moonshine:en-base`, `moonshine:en-tiny`, `moonshine:es-base`, `whisper:tiny`, `whisper:base`, `whisper:small` (añada `clean wasm` para medir WebAssembly). Para las condiciones difíciles: `SEGS=data/segments2.json TAG=-x node asr.mjs <motor> hard,split`.
-5. `python3 score.py`, `python3 score2.py` y `python3 score-pack.py` muestran las tablas. Extremo a extremo: `TAIL=20 SEL=-0.15 node pipeline.mjs fast final` y `python3 score-pipe.py final`; voces de fondo: `python3 mkbabble.py 3 6 10 15`, `node hardeval.mjs data/seg-b10 b10` y `python3 hardscore.py b10`. `node chk-split.mjs` comprueba que el código de la aplicación (`js/score.js`) corta las frases en el mismo punto que el banco de pruebas.

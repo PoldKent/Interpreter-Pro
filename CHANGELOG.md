@@ -2,6 +2,26 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.1.9] - 2026-12-15
+
+### Nuevo: programa portable para Windows 0.3 (Windows 10 y 11)
+- **Sonido de los altavoces sin compartir la pantalla ni instalar VB-Cable.** El programa escucha directamente la salida de audio predeterminada de Windows (WASAPI en modo *loopback*, como Vibe y Live Captions) y entrega el audio a la aplicación. En Ajustes, «Sonido del equipo» elige por defecto «Altavoces de Windows». En la prueba estándar con el audio simulado del programa, el error de las frases definitivas es el mismo que por micrófono (4,0 % frente a 4,3 %) y el texto aparece igual de rápido (1,73 s frente a 1,69 s de mediana).
+- **También en Windows 10** (versión 2004 o posterior), por ejemplo en un portátil sin Live Captions: todo el texto lo escribe Interpreter Pro, como en el navegador. En Windows 11 sigue el modo híbrido con Live Captions.
+- **Portable de verdad:** se descomprime y se abre, sin instalar nada. El historial, los ajustes y los modelos descargados se guardan en la carpeta «datos», junto al programa (los de la versión anterior se trasladan solos). Si la carpeta no se puede modificar, se usa %LOCALAPPDATA%\InterpreterPro.
+- **Actualización automática:** al abrirse y cada 6 horas, el programa comprueba si hay una versión nueva, la descarga en segundo plano, comprueba su huella SHA-256 y ofrece «Reiniciar y actualizar». Nunca se reinicia en medio de una transcripción: si no se pulsa, se instala al cerrar. La versión anterior queda en «version-anterior».
+- Mientras se escucha una grabación del Historial, el sonido del equipo no se transcribe, para no mezclarla con la conversación.
+
+### Publicación
+- **Cada versión se publica también como release de GitHub**, con el programa adjunto (InterpreterPro-Windows.zip). El enlace de descarga es público y fijo: https://github.com/PoldKent/Interpreter-Pro/releases/latest. En la web, si hay que compartir la pantalla en Windows, Ajustes ofrece el programa.
+
+## [1.1.8] - 2026-12-15
+
+### Prueba de precisión y velocidad
+- **Botón en Ajustes › Opciones avanzadas** para abrir la prueba desde la aplicación.
+- **Live Captions con el mismo audio y a la vez** (dentro del programa para Windows 11, versión 0.2): la prueba reproduce el audio por los altavoces predeterminados, que es lo que oye Live Captions, mientras se lo entrega a nuestro motor, y el informe compara la precisión y el retraso de los dos y el resultado del modo híbrido. Funciona con la prueba estándar, la exigente y con su propio audio.
+- **Su propio audio con su texto correcto**: se puede pegar lo que se dice en el audio (una frase por línea; «EN:» o «ES:» al principio fija el idioma) para medir la precisión. Antes, un audio propio se puntuaba contra el texto de la prueba estándar. Sin texto correcto se mide solo la velocidad y el informe incluye lo que escribió cada uno.
+- El programa para Windows 11 vuelve a avisar de que Live Captions está lista al empezar una segunda medición o sesión.
+
 ## [1.1.7] - 2026-12-15
 
 ### Nuevo: programa de prueba para Windows 11 (modo híbrido, versión 0.1)

@@ -1,36 +1,55 @@
-Interpreter Pro para Windows 11 (versión de prueba 0.1)
-=======================================================
+Interpreter Pro para Windows (versión 0.3, portable)
+====================================================
 
-Este programa muestra la misma aplicación Interpreter Pro que la página web, con una diferencia: el texto
-en vivo lo escriben los subtítulos en directo de Windows (Live Captions), que aparecen antes, y la frase
-definitiva la sigue escribiendo Interpreter Pro, que comete menos errores.
+Este programa muestra la misma aplicación Interpreter Pro que la página web, con dos ventajas:
 
-Para ello abre dos Live Captions ocultas, una en inglés y otra en español, y las cierra al salir. No las
-verá en pantalla ni en la barra de tareas. El idioma que tenía configurado en Live Captions se conserva.
-Si tenía Live Captions abierto, el programa lo cierra al pulsar Empezar y lo vuelve a abrir al salir.
+  - Escucha directamente lo que suena por los altavoces de Windows, sin compartir la pantalla y sin
+    instalar VB-Cable. Funciona en Windows 10 (versión 2004 o posterior) y en Windows 11.
+  - En Windows 11, el texto en vivo lo escriben los subtítulos en directo de Windows (Live Captions), que
+    aparecen antes, y la frase definitiva la sigue escribiendo Interpreter Pro, que comete menos errores.
+    En Windows 10, o sin Live Captions, todo el texto lo escribe Interpreter Pro, igual que en el navegador.
 
-Antes de empezar
-  - Debe ser Windows 11 con Live Captions configurado y con el inglés y el español descargados
-    (Live Captions › Ajustes › Cambiar idioma).
-  - Live Captions oye lo que suena por los altavoces predeterminados de Windows y, si activa
-    «Incluir audio del micrófono» en sus ajustes, también el micrófono predeterminado. Para que el texto
-    en vivo corresponda a la conversación, Live Captions debe oír el mismo audio que Interpreter Pro.
-    Si no lo oye, el programa sigue funcionando con el texto en vivo de Interpreter Pro.
+Es portable: no se instala. Descomprima el ZIP y abra InterpreterPro.exe. El historial, los ajustes y los
+modelos descargados se guardan en la carpeta «datos», junto al programa, así que puede copiar la carpeta
+completa a otro equipo o a una memoria USB. Si la carpeta no se puede modificar (por ejemplo, dentro de
+Archivos de programa), los datos se guardan en %LOCALAPPDATA%\InterpreterPro.
 
 Si Chrome bloquea la descarga del ZIP («este archivo es peligroso»)
   Es una falsa alarma: el programa no está firmado digitalmente. En chrome://downloads, pulse los tres
   puntos del archivo y elija «Conservar», o descárguelo con Microsoft Edge.
 
 Cómo usarlo
-  1. Descomprima el archivo ZIP en una carpeta y abra InterpreterPro.exe (dentro de la carpeta).
+  1. Descomprima el archivo ZIP y abra InterpreterPro.exe, dentro de la carpeta InterpreterPro.
   2. Si Windows muestra «Windows protegió su PC», pulse «Más información» y luego «Ejecutar de todas formas».
-  3. Pulse Empezar como en la página web. La primera vez, Live Captions tarda unos segundos en abrirse;
-     mientras tanto, el texto en vivo es el de Interpreter Pro.
-  4. Para volver al texto en vivo de Interpreter Pro: Ajustes › Opciones avanzadas › desmarque
-     «Texto provisional con los subtítulos en directo de Windows».
+  3. Pulse Empezar como en la página web. En «Sonido del equipo», la opción automática es «Altavoces de
+     Windows»: el programa escucha la salida de audio predeterminada (altavoces o auriculares).
+  4. Mientras escucha una grabación del Historial, el sonido del equipo no se transcribe, para no mezclar
+     la grabación con la conversación.
+
+Live Captions (solo Windows 11)
+  - Live Captions debe estar configurado, con el inglés y el español descargados
+    (Live Captions › Ajustes › Cambiar idioma). El programa abre dos Live Captions ocultas, una en inglés
+    y otra en español, y las cierra al salir. El idioma que tenía configurado en Live Captions se conserva.
+    Si tenía Live Captions abierto, el programa lo cierra al pulsar Empezar y lo vuelve a abrir al salir.
+  - Live Captions oye los mismos altavoces que Interpreter Pro y, si activa «Incluir audio del micrófono»
+    en sus ajustes, también el micrófono predeterminado.
+  - Para volver al texto en vivo de Interpreter Pro: Ajustes › Opciones avanzadas › desmarque
+    «Texto provisional con los subtítulos en directo de Windows».
+
+Actualizaciones
+  La aplicación (la parte web) se actualiza sola, como en el navegador. El programa comprueba al abrirse, y
+  cada 6 horas, si hay una versión nueva en https://github.com/PoldKent/Interpreter-Pro/releases. Si la hay,
+  la descarga en segundo plano y muestra «Reiniciar y actualizar». Nunca se reinicia en medio de una
+  transcripción: si no pulsa el botón, la versión nueva se instala al cerrar el programa. La versión anterior
+  queda en la carpeta «version-anterior» y la carpeta «datos» no se modifica.
+
+Comparar Live Captions con Interpreter Pro
+  Ajustes › Opciones avanzadas › Prueba de precisión y velocidad › «Abrir la prueba». Elija la prueba estándar,
+  la exigente o su propio audio (con su texto correcto, si lo tiene, para medir la precisión) y deje marcada
+  «Medir también Live Captions». El audio suena por los altavoces predeterminados mientras los dos lo
+  transcriben, y el informe compara la precisión y el retraso de cada uno.
 
 Para ayudar a ajustarlo
   Abra el programa desde una ventana de comandos con:  InterpreterPro.exe --registro
-  Guardará cada lectura de Live Captions con su momento en
-  %LOCALAPPDATA%\InterpreterPro\registro-live-captions-<fecha>.tsv
+  Guardará cada lectura de Live Captions con su momento en datos\registro-live-captions-<fecha>.tsv
   El archivo contiene el texto que se dijo: compártalo solo si la conversación no es confidencial.

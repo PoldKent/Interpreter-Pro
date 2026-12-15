@@ -13,7 +13,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>InterpreterPro</AssemblyName>
     <RootNamespace>InterpreterPro</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.3.0</Version>
     <Product>Interpreter Pro</Product>
     <Copyright>Interpreter Pro</Copyright>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
@@ -22,6 +22,7 @@
   <ItemGroup>
     <Using Include="System.IO" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <PackageReference Include="NAudio.Wasapi" Version="3.3.0" />
   </ItemGroup>
 
 </Project>

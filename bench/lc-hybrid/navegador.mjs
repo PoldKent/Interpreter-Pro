@@ -11,13 +11,12 @@
 // Necesita Playwright (preinstalado en el entorno de pruebas) y los modelos de
 // https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models (sherpa-onnx-streaming-zipformer-{en,es}-kroko-2025-08-06).
 
-import http from 'node:http';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { REFERENCIA, REFERENCIA_EXIGENTE } from '../../js/bench-ref.js';
 import { wer } from '../../js/bench-core.js';
+import { serve } from './servidor.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -27,27 +26,7 @@ if (!MODELS || !ORT) { console.error('Faltan MODELS y ORT (ver el comentario del
 const which = process.argv[2] === 'exigente' ? 'exigente' : 'estandar';
 const REF = which === 'exigente' ? REFERENCIA_EXIGENTE : REFERENCIA;
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.svg': 'image/svg+xml', '.wav': 'audio/wav' };
-const server = http.createServer((req, res) => {
-  const url = new URL(req.url, 'http://x');
-  let file;
-  if (url.pathname.startsWith('/__ort/')) file = path.join(ORT, url.pathname.slice(7));
-  else if (url.pathname.startsWith('/__hf/')) file = path.join(MODELS, url.pathname.slice(6).replace('/resolve/main', ''));
-  else file = path.join(ROOT, url.pathname === '/' ? 'index.html' : url.pathname);
-  if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
-  const ext = path.extname(file);
-  const head = { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp', 'Cross-Origin-Resource-Policy': 'cross-origin', 'Cache-Control': 'no-store' };
-  if (ext === '.js' || ext === '.mjs') {
-    const body = fs.readFileSync(file, 'utf8')
-      .replaceAll('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/', 'http://127.0.0.1:8123/__ort/')
-      .replace(/https:\/\/huggingface\.co\/csukuangfj\//g, 'http://127.0.0.1:8123/__hf/');
-    res.writeHead(200, head); res.end(body); return;
-  }
-  head['Content-Length'] = fs.statSync(file).size;
-  res.writeHead(200, head);
-  fs.createReadStream(file).pipe(res);
-});
-await new Promise((r) => server.listen(8123, '127.0.0.1', r));
+const server = await serve(ROOT, MODELS, ORT);
 
 // Sustituto del programa de Windows. Las Live Captions simuladas empiezan a escribir cuando el micrófono falso
 // empieza a sonar (getUserMedia), con el mismo audio de referencia.

@@ -550,3 +550,8 @@ a.dl-btn:hover { filter: brightness(1.08); }
   .win-menu { left: 30%; }
 }
 .win-files.tall { padding-bottom: 48px; }
+
+/* Aviso de versión nueva del programa para Windows (js/program-update.js). */
+.upd-bar { position: fixed; z-index: 50; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; flex-wrap: wrap; gap: 10px; max-width: min(720px, calc(100vw - 32px)); padding: 10px 12px 10px 16px; border-radius: 12px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 6px 24px rgba(0, 0, 0, .18); font-size: 14px; }
+.upd-bar > span { flex: 1 1 260px; }
+.upd-bar[hidden] { display: none; }

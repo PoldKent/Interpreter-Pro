@@ -59,9 +59,12 @@ function wordTimes(toks) {
   return out;
 }
 
-// audio: Float32Array a 16 kHz; segments: referencia; onLoad(msg) recibe el progreso de la descarga;
-// onProgress(fraction, textoDefinitivo); collectAudio: guarda el audio de cada frase para la corrección con GPU.
-export async function runLive({ audio, segments, onLoad, onProgress, collectAudio = false }) {
+// audio: Float32Array a 16 kHz; segments: referencia (vacía si no hay texto correcto: entonces no se puntúa);
+// onLoad(msg) recibe el progreso de la descarga; onProgress(fraction, textoDefinitivo); collectAudio: guarda el audio
+// de cada frase para la corrección con GPU; play: además lo reproduce por los altavoces, sincronizado, para que lo
+// oiga Live Captions (programa de Windows 11); beforePlay(): se espera antes de empezar (Live Captions lista);
+// onStart(start): momento (performance.now) en que empieza a sonar el audio.
+export async function runLive({ audio, segments, onLoad, onProgress, collectAudio = false, play = false, beforePlay = null, onStart = null }) {
   const workers = {}, threads = { en: 1, es: 1 };
   const ms = { en: 0, es: 0 }, maxLag = { en: 0, es: 0 };
   let onTokens = null;
@@ -87,6 +90,8 @@ export async function runLive({ audio, segments, onLoad, onProgress, collectAudi
     throw err;
   }
 
+  if (beforePlay) await beforePlay();
+
   // 2. Reproducción al ritmo real.
   const seg = new Segmenter(SEGMENTATION);
   const dual = new DualStream(['en', 'es']);
@@ -97,6 +102,8 @@ export async function runLive({ audio, segments, onLoad, onProgress, collectAudi
   const typer = new TyperModel();
   let liveKey = null, liveTimes = [], liveSeen = 0; // frase en curso: tiempos de sus palabras y cuántas llegaron
   let fed = 0, start = 0, finished = false;
+  // Palabras de cada modelo con el momento del audio en que las escribe (para medir el retraso de Live Captions).
+  const krokoWords = { en: [], es: [] };
 
   const now = () => performance.now();
   const wall = () => (now() - start) / 1000; // segundos desde que empezó a «sonar» el audio
@@ -137,6 +144,11 @@ export async function runLive({ audio, segments, onLoad, onProgress, collectAudi
   onTokens = (m, err) => {
     if (err) { rejectDone(err); return; }
     if (m.reset) return;
+    for (const x of m.toks) {
+      const list = krokoWords[m.lang];
+      if (!list.length || /^\s/.test(x.tok)) { if (x.tok.trim()) list.push({ w: x.tok.trim(), t: x.t }); }
+      else list[list.length - 1].w += x.tok;
+    }
     dual.add(m.lang, m.toks, m.until);
     ms[m.lang] += m.ms || 0;
     maxLag[m.lang] = Math.max(maxLag[m.lang], fed / SR - m.until);
@@ -159,8 +171,25 @@ export async function runLive({ audio, segments, onLoad, onProgress, collectAudi
     }
   };
 
-  const tick = ticker(20);
+  let ctx = null;
   start = now();
+  if (play) {
+    // El audio suena por la salida predeterminada de Windows (la que oye Live Captions) al mismo tiempo que el motor
+    // lo recibe. El motor empieza a recibirlo cuando empieza a sonar.
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ctx = new AC();
+    await ctx.resume();
+    const buf = ctx.createBuffer(1, audio.length, SR);
+    buf.copyToChannel(audio, 0);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    const lead = 0.2;
+    src.start(ctx.currentTime + lead);
+    start = now() + (lead + (ctx.baseLatency || 0) + (ctx.outputLatency || 0)) * 1000;
+  }
+  if (onStart) onStart(start);
+  const tick = ticker(20);
   tick.onmessage = () => {
     const due = Math.min(total, Math.floor((now() - start) / 1000 * SR / BLOCK) * BLOCK);
     while (fed + BLOCK <= due) {
@@ -181,7 +210,7 @@ export async function runLive({ audio, segments, onLoad, onProgress, collectAudi
     if (finished && (wall() - Math.max(total / SR, lastAdvance) > 30 || wall() > 3 * total / SR + 60)) { incomplete = true; resolveDone(); }
   };
 
-  try { await done; } finally { tick.terminate(); for (const w of Object.values(workers)) w.terminate(); }
+  try { await done; } finally { tick.terminate(); for (const w of Object.values(workers)) w.terminate(); if (ctx) ctx.close(); }
 
   const seconds = audio.length / SR;
   // Las cifras se puntúan escritas con letras en el idioma de su línea (ver spellNumbers).
@@ -196,7 +225,9 @@ export async function runLive({ audio, segments, onLoad, onProgress, collectAudi
     phrases: lines.length,
     // true si la prueba terminó sin que los modelos llegaran al final del audio (faltará texto del final).
     incomplete,
-    wer: { global: wer(refAll, hypAll), en: wer(refBy.en, hypBy.en), es: wer(refBy.es, hypBy.es) },
+    wer: segments.length ? { global: wer(refAll, hypAll), en: wer(refBy.en, hypBy.en), es: wer(refBy.es, hypBy.es) } : null,
+    krokoWords,
+    start,
     // Factor de tiempo real de cada modelo en su propio núcleo (por encima de 1, el equipo no da abasto).
     rtf: { en: +(ms.en / 1000 / seconds).toFixed(3), es: +(ms.es / 1000 / seconds).toFixed(3), max: +(Math.max(ms.en, ms.es) / 1000 / seconds).toFixed(3) },
     seconds: +seconds.toFixed(1),

@@ -6,20 +6,27 @@ using Microsoft.Web.WebView2.Wpf;
 
 namespace InterpreterPro;
 
-// Ventana del programa: la aplicación web de Interpreter Pro dentro de WebView2 (el motor de Edge que trae Windows 11),
-// con la misma interfaz que en el navegador. La página y el programa se hablan con mensajes (js/lc-bridge.js).
+// Ventana del programa: la aplicación web de Interpreter Pro dentro de WebView2 (el motor de Edge que traen Windows 10
+// y 11), con la misma interfaz que en el navegador. La página y el programa se hablan con mensajes (js/lc-bridge.js):
+// texto de Live Captions (solo Windows 11), audio de los altavoces (SpeakerCapture) y avisos de versión nueva (Updater).
 internal sealed class MainWindow : Window
 {
-    public static string DataFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InterpreterPro");
-    static string Version => Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "";
+    static readonly Version AppVersion = Normalize(Assembly.GetExecutingAssembly().GetName().Version);
+    static string Version => AppVersion.ToString(3);
+    static Version Normalize(Version? v) => v == null ? new Version(0, 0, 0) : new Version(v.Major, v.Minor, Math.Max(0, v.Build));
 
     readonly WebView2 web = new();
     readonly LcPair lc;
+    readonly SpeakerCapture speakers = new();
+    readonly Updater updater = new(AppVersion);
+    readonly string[] args;
     readonly Uri home;
+    bool restarting;
 
-    public MainWindow(string url, string? logPath)
+    public MainWindow(string url, string? logPath, string[] args)
     {
         home = new Uri(url);
+        this.args = args;
         lc = new LcPair(logPath);
         Title = "Interpreter Pro";
         Width = 1200; Height = 800;
@@ -28,15 +35,25 @@ internal sealed class MainWindow : Window
         Content = web;
         lc.Text += (lang, text, baseline) => Post(new { type = "lc", lang, text, baseline });
         lc.Status += (state, detail) => Post(new { type = "lc-status", state, detail });
+        speakers.Samples += pcm => Post(new { type = "sys-pcm", d = Pcm(pcm) });
+        speakers.Status += (state, detail) => Post(new { type = "sys-status", state, detail });
+        updater.Status += (state, version, link) => Post(new { type = "upd", state, version, url = link });
         Loaded += async (_, _) => await Init();
-        Closed += (_, _) => lc.Dispose();
+        Closed += (_, _) =>
+        {
+            speakers.Dispose();
+            lc.Dispose();
+            // Una versión nueva ya descargada se instala al cerrar, si no se instaló antes.
+            if (!restarting && updater.ReadyVersion != null) updater.Apply();
+            updater.Dispose();
+        };
     }
 
     async Task Init()
     {
         try
         {
-            var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(DataFolder, "WebView2"));
+            var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Portable.DataDir, "WebView2"));
             await web.EnsureCoreWebView2Async(env);
         }
         catch (Exception ex)
@@ -74,6 +91,7 @@ internal sealed class MainWindow : Window
         };
         core.WebMessageReceived += (_, e) => OnMessage(e);
         core.Navigate(home.ToString());
+        updater.Begin();
     }
 
     void OnMessage(CoreWebView2WebMessageReceivedEventArgs e)
@@ -85,13 +103,37 @@ internal sealed class MainWindow : Window
         switch (type)
         {
             case "lc-hello":
-                Post(new { type = "lc-hello", version = Version, liveCaptions = Lc.Exists });
+                Post(new { type = "lc-hello", version = Version, liveCaptions = Lc.Exists, loopback = true });
                 if (lc.State != "stopped") Post(new { type = "lc-status", state = lc.State, detail = lc.Detail });
+                // La página se recargó (o se abrió otra vez): se le repite el aviso de versión nueva.
+                if (updater.ReadyVersion != null) Post(new { type = "upd", state = "ready", version = updater.ReadyVersion, url = updater.ManualUrl });
+                else if (updater.ManualVersion != null) Post(new { type = "upd", state = "manual", version = updater.ManualVersion, url = updater.ManualUrl });
                 break;
+            case "sys-start": Task.Run(speakers.Start); break;
+            case "sys-stop": Task.Run(speakers.Stop); break;
+            case "upd-apply": ApplyUpdate(); break;
             case "lc-start": lc.Start(); break;
             case "lc-stop": lc.Stop(); break;
         }
     }
+
+    void ApplyUpdate()
+    {
+        if (updater.ReadyVersion == null) return;
+        speakers.Stop();
+        lc.Stop();
+        if (!updater.Apply())
+        {
+            Post(new { type = "upd", state = "manual", version = updater.ReadyVersion, url = updater.ManualUrl });
+            return;
+        }
+        restarting = true;
+        try { Updater.Relaunch(args); } catch { /* se abrirá la versión nueva la próxima vez */ }
+        Close();
+    }
+
+    // Audio de 16 bits en base64 (unos 0,9 KB por cada trozo de 20 ms).
+    static string Pcm(short[] pcm) => Convert.ToBase64String(System.Runtime.InteropServices.MemoryMarshal.AsBytes(pcm.AsSpan()));
 
     // Los mensajes salen del hilo de Live Captions: WebView2 solo acepta llamadas desde el hilo de la ventana.
     void Post(object message)

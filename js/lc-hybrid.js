@@ -26,7 +26,12 @@ const split = (text) => (text || '').replace(/\r/g, '').split(/\s+/).filter(Bool
 // La ventana muestra el historial con lo más reciente al final (como lo lee LiveCaptions-Translator), revisa las
 // últimas palabras mientras se habla y puede descartar texto antiguo por el principio.
 export class LcStream {
-  constructor() { this.words = []; this.lastChange = -Infinity; }
+  // keep: conserva las palabras que la ventana descarta por el principio (la prueba de precisión necesita el texto
+  // completo; la aplicación, no).
+  constructor({ keep = false } = {}) { this.words = []; this.lastChange = -Infinity; this.keep = keep; this.archive = []; }
+
+  // Todas las palabras desde el principio (con keep).
+  all() { return this.archive.concat(this.words); }
 
   update(text, now) {
     const next = split(text);
@@ -39,8 +44,10 @@ export class LcStream {
       // Sin coincidencia con el texto anterior. Si la ventana se vació y empezó de nuevo (mucho más corta), todo es
       // nuevo; si no, se revisó el principio de un texto corto: cada posición conserva su momento.
       const reset = next.length < prev.length / 2;
+      if (this.keep && reset) this.archive.push(...prev);
       for (let i = 0; i < next.length; i++) words.push({ w: next[i], n: n[i], t: !reset && i < prev.length ? prev[i].t : now });
     } else {
+      if (this.keep && off > 0) this.archive.push(...prev.slice(0, off));
       // Las palabras revisadas conservan el momento en que apareció su posición: son el mismo trozo de audio.
       for (let i = 0; i < next.length; i++) {
         const j = off + i;

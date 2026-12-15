@@ -52,9 +52,18 @@ const check = (ok, msg) => { console.log((ok ? 'OK   ' : 'FALLO') + ' ' + msg); 
       cap.stop();
       out[name].closed = !cap.nsCtx && !(cap.nsNodes || []).length;
     }
+    // Limpieza de un audio ya grabado (prueba de precisión): debe devolver sonido, más bajo que la mezcla con ruido.
+    const { denoiseSamples } = await import('/js/audio.js');
+    const x = new Float32Array(16000 * 5);
+    let seed = 3;
+    for (let i = 0; i < x.length; i++) { seed = (seed * 1103515245 + 12345) % 2147483648; x[i] = 0.1 * (seed / 2147483648 - 0.5); }
+    const y = await denoiseSamples(x);
+    const rms = (a) => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
+    out.offline = { len: y.length === x.length, rmsIn: rms(x), rmsOut: rms(y.subarray(16000)) };
     return out;
   });
   console.log('Captura en directo:', JSON.stringify(r));
+  check(r.offline.len && r.offline.rmsOut > 0 && r.offline.rmsOut < r.offline.rmsIn / 4, `prueba: el ruido blanco baja de ${r.offline.rmsIn.toFixed(4)} a ${r.offline.rmsOut.toFixed(4)}`);
   check(r.ambos.mic && r.ambos.sys && r.ambos.nodes === 2, 'micrófono y sonido del equipo con un filtro cada uno');
   check(r['sistema-limpio'].sys && r['sistema-limpio'].nodes === 1, 'solo sonido del equipo, con filtro');
   check(!r['sistema-sin'].sys && r['sistema-sin'].nodes === 0, 'sonido del equipo sin filtro si la opción está apagada');

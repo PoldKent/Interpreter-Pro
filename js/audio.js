@@ -51,10 +51,13 @@ async function rnnoiseWasm() {
 
 // Limpia un audio ya grabado (Float32 mono a 16 kHz) con el mismo filtro RNNoise que la captura en directo, para la
 // prueba de precisión. Se pasa a 48 kHz, se filtra y se vuelve a 16 kHz con el remuestreo del navegador.
+// El filtro carga su WebAssembly en segundo plano y hasta entonces no deja pasar nada; un contexto sin conexión
+// renderiza más rápido que eso, así que se detiene al principio hasta que el filtro está listo (prueba: con audio de
+// entrada, a la salida tiene que haber sonido).
 export async function denoiseSamples(samples) {
   const wasmBinary = await rnnoiseWasm();
-  const n48 = samples.length * 3;
-  const ctx = new OfflineAudioContext(1, n48, 48000);
+  const LEAD = 4800; // 0,1 s a 48 kHz antes de que empiece el audio
+  const ctx = new OfflineAudioContext(1, samples.length * 3 + LEAD, 48000);
   await ctx.audioWorklet.addModule(new URL('rnnoise-worklet.js', NS_BASE).href);
   const buf = ctx.createBuffer(1, samples.length, SR);
   buf.copyToChannel(samples, 0);
@@ -63,12 +66,21 @@ export async function denoiseSamples(samples) {
   const node = new AudioWorkletNode(ctx, NS_ID, { processorOptions: { maxChannels: 1, wasmBinary } });
   src.connect(node);
   node.connect(ctx.destination);
-  src.start();
+  src.start(LEAD / 48000);
+  const t = 1024 / 48000;
+  ctx.suspend(t).then(() => setTimeout(() => ctx.resume(), 1500));
   const clean = await ctx.startRendering();
   try { node.port.postMessage('destroy'); } catch (e) { /* */ }
+  const out48 = clean.getChannelData(0).subarray(LEAD);
+  let eIn = 0, eOut = 0;
+  for (let i = 0; i < samples.length; i++) eIn += samples[i] * samples[i];
+  for (let i = 0; i < out48.length; i += 3) eOut += out48[i] * out48[i];
+  if (eIn > 0 && eOut < eIn * 1e-6) throw new Error('el filtro de ruido no llegó a cargarse');
   const back = new OfflineAudioContext(1, samples.length, SR);
+  const b48 = back.createBuffer(1, out48.length, 48000);
+  b48.copyToChannel(out48, 0);
   const s2 = back.createBufferSource();
-  s2.buffer = clean;
+  s2.buffer = b48;
   s2.connect(back.destination);
   s2.start();
   return (await back.startRendering()).getChannelData(0).slice();

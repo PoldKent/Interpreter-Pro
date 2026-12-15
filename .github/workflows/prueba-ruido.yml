@@ -35,7 +35,7 @@ jobs:
       - name: Medir
         run: |
           node bench/ruido/musica.mjs ~/fondo 95
-          cd bench/ruido && MODELS=~/models ORT=~/ortpkg/node_modules/onnxruntime-web/dist FONDO=~/fondo node navegador.mjs
+          cd bench/ruido && MODELS=~/models ORT=~/ortpkg/node_modules/onnxruntime-web/dist FONDO=~/fondo node navegador.mjs "${VARIANTES:-limpio+rnn,media+rnn,fuerte+rnn,rosa-media+rnn}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

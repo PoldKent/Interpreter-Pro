@@ -2,6 +2,24 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.3.0] - 2026-12-15
+
+### Avisos que se solucionan solos
+- **Cada aviso explica qué hizo ya la aplicación para resolver el problema** y lleva un enlace «Cómo solucionarlo» a la nueva página [Ayuda y soluciones](https://poldkent.github.io/Interpreter-Pro/ayuda.html), con lo que hace la aplicación sola y los pasos por si se repite. Cuando hay una solución inmediata, el aviso trae además su botón («Volver a probar la tarjeta gráfica», «Volver a abrir Live Captions», «Detener la otra pestaña», «Reintentar la descarga», «Abrir la ventana flotante», «Volver a empezar la escucha»).
+- **Live Captions oye ahora el micrófono sola** (programa para Windows 0.7): al pulsar Empezar, el programa configura Live Captions para que oiga lo mismo que Interpreter Pro (sonido del equipo, micrófono o los dos; también el micrófono cuando la llamada entra por VB-Cable). Si aun así Live Captions no escribe nada, activa «Incluir audio del micrófono» y el sonido del equipo, la vuelve a abrir y lo recuerda. En Windows 11 25H2/26H2 recientes usa el ajuste `AudioCaptureMode` de Live Captions; en compilaciones anteriores marca la casilla «Incluir audio del micrófono» de sus Preferencias. Al cerrar, Live Captions vuelve a oír lo que la persona tenía configurado.
+- **Si Live Captions no se abre, se vuelve a intentar sola** una vez antes de avisar.
+- **El falso aviso «la tarjeta gráfica no es lo bastante rápida»**: la prueba de velocidad medía también la compilación de una parte del modelo (la detección de idioma), que no se calentaba antes, y una sola prueba lenta descartaba la tarjeta gráfica 30 días. Ahora se calientan los dos caminos del modelo, la prueba se hace dos veces (vale la más rápida) y, si sale lenta, se repite sola a los 8 y a los 30 segundos: basta con una rápida. Solo con tres pruebas lentas y la ventana a la vista se recuerda, y durante 7 días (30 si es cinco veces más lenta que el límite).
+- **La tarjeta gráfica ya no se desactiva por un atasco pasajero**: si en plena sesión tarda demasiado (por ejemplo, otro programa la ocupa), la corrección se pausa un minuto y se reanuda sola, sin recordarlo; las medidas con la ventana oculta no cuentan. Si la corrección deja de coincidir con lo que se oye, se aparta 3 minutos y se vuelve a probar.
+- **El programa para Windows mantiene la prioridad de la aplicación** con su ventana minimizada o tapada por la llamada (antes, el motor de Edge la ponía en segundo plano y el reconocimiento y la corrección con la tarjeta gráfica se retrasaban).
+- **Altavoces de Windows**: si se escucha «la salida predeterminada» y esta cambia (por ejemplo, al conectar unos auriculares), el programa pasa a la nueva sin cortar la sesión; si la salida deja de funcionar, la vuelve a abrir sola tres veces y, si no puede, la página vuelve a empezar la escucha una vez.
+- **Error del reconocimiento**: la escucha vuelve a empezar sola una vez, conservando el texto. Un error de la corrección con la tarjeta gráfica ya no detiene nada: esa frase se queda con el texto de Kroko.
+
+### Nuevo: «Buscar actualizaciones»
+- **Ajustes › 6 Versión y actualizaciones › Buscar actualizaciones** (y el enlace del pie de la portada): comprueba en el momento si hay una versión nueva de la página (con «Actualizar ahora», nunca en medio de una transcripción) y, en el programa para Windows 0.7 o posterior, si hay una versión nueva del programa, que se descarga y se ofrece con el aviso «Reiniciar y actualizar». Muestra también las versiones de la página y del programa.
+
+### Pruebas
+- `bench/avisos/navegador.mjs`: la aplicación real en Chromium con el programa para Windows y la tarjeta gráfica simulados comprueba la corrección automática de Live Captions, el reintento al abrirla, «Buscar actualizaciones», «Detener la otra pestaña» y la repetición de la prueba de la tarjeta gráfica (17 de 17 comprobaciones correctas).
+
 ## [1.2.8] - 2026-12-15
 
 ### Programa portable para Windows 0.6: de 412 archivos a 8

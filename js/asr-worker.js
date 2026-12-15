@@ -106,17 +106,26 @@ async function load({ modelKey, devicePref }) {
   sotId = gc.decoder_start_token_id;
   langIds = { en: gc.lang_to_id['<|en|>'], es: gc.lang_to_id['<|es|>'] };
 
-  // Calentamiento: la primera ejecución compila los kernels y tarda más.
+  // Calentamiento: la primera ejecución compila los kernels y tarda más. Se calientan los dos caminos que usa una
+  // frase real: con el idioma fijado y con detección de idioma («auto»). Antes solo se calentaba el primero y la
+  // prueba de velocidad incluía la compilación del segundo, así que una tarjeta gráfica potente podía salir «lenta».
   self.postMessage({ type: 'status', message: 'Preparando el modelo…' });
   await transcribe({ audio: new Float32Array(16000), lang: 'en', kind: 'live' });
+  await transcribe({ audio: new Float32Array(16000), lang: 'auto', kind: 'live' });
   // Prueba de velocidad: una frase de 3 s ya con los kernels listos (detección de idioma y transcripción, como
   // una frase real). Su duración, sobre todo la del codificador (que siempre procesa 30 s), es casi la de cada
-  // corrección; la aplicación la usa para decidir si la tarjeta gráfica es lo bastante rápida.
-  const t0 = performance.now();
-  await transcribe({ audio: new Float32Array(48000), lang: 'auto', kind: 'live' });
-  const warmMs = Math.round(performance.now() - t0);
+  // corrección; la aplicación la usa para decidir si la tarjeta gráfica es lo bastante rápida. Se hace dos veces y
+  // vale la más rápida: un pico pasajero del equipo no descarta la tarjeta gráfica.
+  const warmMs = Math.min(await speedTest(), await speedTest());
 
   self.postMessage({ type: 'ready', device, model: modelKey, warmMs });
+}
+
+// Una frase de prueba de 3 s, como en una corrección real. Devuelve los milisegundos.
+async function speedTest() {
+  const t0 = performance.now();
+  await transcribe({ audio: new Float32Array(48000), lang: 'auto', kind: 'live' });
+  return Math.round(performance.now() - t0);
 }
 
 // Detecta inglés o español mirando solo esos dos tokens de idioma en el primer paso del decodificador.
@@ -212,6 +221,10 @@ self.onmessage = async (e) => {
   try {
     if (msg.type === 'load') {
       await load(msg);
+    } else if (msg.type === 'bench') {
+      // La aplicación repite la prueba de velocidad antes de descartar la tarjeta gráfica (ver main.js).
+      if (!model) { self.postMessage({ type: 'bench', ms: null }); return; }
+      self.postMessage({ type: 'bench', ms: await speedTest() });
     } else if (msg.type === 'download') {
       await download(msg);
       self.postMessage({ type: 'downloaded' });

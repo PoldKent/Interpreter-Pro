@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interpreter Pro · Ayuda y soluciones</title>
+<!-- Cada aviso de la aplicación enlaza aquí («Cómo solucionarlo») con el ancla de su sección. Cada sección explica qué
+     significa el aviso, qué hace la aplicación sola para resolverlo y qué puede hacer la persona si no basta. -->
+<style>
+  :root { color-scheme: light dark; --acento: #2563eb; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.55; max-width: 780px; margin: 0 auto; padding: 24px; }
+  h1 { font-size: 1.6rem; margin-bottom: .2em; }
+  h2 { font-size: 1.15rem; margin: 0 0 .4em; }
+  h3 { font-size: .95rem; margin: 1em 0 .2em; text-transform: uppercase; letter-spacing: .03em; opacity: .75; }
+  nav ul { columns: 2; padding-left: 1.2em; }
+  @media (max-width: 600px) { nav ul { columns: 1; } }
+  section { border: 1px solid rgba(128,128,128,.35); border-radius: 12px; padding: 16px 18px; margin: 18px 0; scroll-margin-top: 16px; }
+  section:target { border-color: var(--acento); box-shadow: 0 0 0 3px rgba(37, 99, 235, .25); }
+  .auto { border-left: 4px solid #16a34a; padding: 8px 12px 8px 2.2em; background: rgba(22, 163, 74, .08); border-radius: 0 8px 8px 0; }
+  ol, ul { padding-left: 1.3em; }
+  li { margin: .25em 0; }
+  kbd { font: inherit; font-size: .9em; padding: 1px 6px; border: 1px solid rgba(128,128,128,.5); border-radius: 4px; }
+  .pie { font-size: .9rem; opacity: .8; margin-top: 2em; }
+  a { color: var(--acento); }
+</style>
+</head>
+<body>
+<h1>Ayuda y soluciones</h1>
+<p>Interpreter Pro avisa cuando algo no funciona como debería. Casi siempre lo resuelve solo; esta página explica, para cada aviso, qué ha ocurrido, qué hace la aplicación automáticamente y qué puede hacer usted si el aviso se repite.</p>
+
+<nav aria-label="Avisos">
+  <ul>
+    <li><a href="#live-captions">Live Captions no oye la conversación</a></li>
+    <li><a href="#tarjeta-grafica">La tarjeta gráfica aparece como lenta</a></li>
+    <li><a href="#descarga">No se pudo descargar un modelo</a></li>
+    <li><a href="#altavoces">Se dejó de escuchar los altavoces</a></li>
+    <li><a href="#error-transcripcion">Error de transcripción</a></li>
+    <li><a href="#ventana-flotante">No se pudo abrir la ventana flotante</a></li>
+    <li><a href="#otra-pestana">Otra pestaña está escuchando</a></li>
+    <li><a href="#actualizaciones">Buscar actualizaciones</a></li>
+  </ul>
+</nav>
+
+<section id="live-captions">
+  <h2>Los subtítulos en directo de Windows (Live Captions) no oyen la conversación</h2>
+  <p>Solo en el programa para Windows 11. Live Captions escribe el texto en vivo más rápido, pero únicamente oye dos cosas: los <strong>altavoces predeterminados de Windows</strong> y, si está activado, el <strong>micrófono predeterminado de Windows</strong>. Si la conversación llega por otro dispositivo (por ejemplo, el micrófono, o CABLE Output de VB-Cable, que para Windows es un micrófono), Live Captions no la oye.</p>
+  <h3>Qué hace la aplicación sola</h3>
+  <ul class="auto">
+    <li>Al pulsar Empezar, configura Live Captions para que oiga lo mismo que Interpreter Pro: el sonido del equipo, el micrófono o los dos.</li>
+    <li>Si aun así Live Captions no escribe nada mientras Interpreter Pro sí lo hace, activa en Live Captions «Incluir audio del micrófono» y el sonido del equipo, y vuelve a abrir las dos ventanas ocultas de Live Captions. Lo recuerda para las próximas veces.</li>
+    <li>Si Live Captions no se puede abrir, lo vuelve a intentar sola una vez.</li>
+    <li>Mientras tanto, el texto en vivo lo escribe Interpreter Pro, con la misma precisión: la transcripción nunca se detiene.</li>
+  </ul>
+  <h3>Qué puede hacer usted si se repite</h3>
+  <ol>
+    <li>Abra <strong>Configuración de Windows › Sistema › Sonido</strong> y compruebe que, en «Entrada», el dispositivo predeterminado es el mismo micrófono que eligió en los Ajustes de Interpreter Pro. Si usa VB-Cable para la llamada, elija <strong>CABLE Output</strong> como dispositivo de entrada predeterminado.</li>
+    <li>Si la llamada suena por unos auriculares o altavoces concretos, compruebe que son la salida predeterminada de Windows.</li>
+    <li>Pulse el botón «Volver a abrir Live Captions» del aviso.</li>
+    <li>Si prefiere comprobarlo a mano: abra Live Captions con <kbd>Win</kbd> + <kbd>Ctrl</kbd> + <kbd>L</kbd>, pulse el engranaje › Preferencias y active «Incluir audio del micrófono» (en las versiones más recientes de Windows 11: «Sonido del sistema y micrófono»).</li>
+  </ol>
+</section>
+
+<section id="tarjeta-grafica">
+  <h2>La tarjeta gráfica aparece como lenta o no se usa</h2>
+  <p>En un ordenador con tarjeta gráfica, el modelo Whisper large-v3-turbo revisa cada frase en ella para mejorar la precisión. Antes de usarla, la aplicación mide cuánto tarda en revisar una frase de prueba; el límite es 1,5 segundos. Una tarjeta gráfica potente puede dar una prueba lenta si en ese momento la ocupa otro programa (un juego, un editor de vídeo, otra pestaña con la aplicación) o si la ventana de la aplicación estaba minimizada.</p>
+  <h3>Qué hace la aplicación sola</h3>
+  <ul class="auto">
+    <li>Si la primera prueba es lenta, la repite sola dos veces más (a los 8 y a los 30 segundos). Basta con que una salga rápida para usar la tarjeta gráfica.</li>
+    <li>Solo si las tres son lentas, y la ventana estaba a la vista, recuerda el resultado durante 7 días; después vuelve a probar sola.</li>
+    <li>Si en plena sesión la tarjeta gráfica se retrasa, pausa la corrección un minuto y la reanuda sola, en lugar de desactivarla.</li>
+    <li>Si la corrección deja de coincidir con lo que se oye, la aparta 3 minutos y vuelve a probarla.</li>
+    <li>El programa para Windows mantiene la prioridad de la aplicación aunque su ventana esté minimizada o tapada por la llamada.</li>
+    <li>Mientras tanto, Kroko escribe y corrige el texto en el procesador: la transcripción nunca se detiene.</li>
+  </ul>
+  <h3>Qué puede hacer usted si se repite</h3>
+  <ol>
+    <li>Cierre los programas que usen la tarjeta gráfica (juegos, editores de vídeo o de imagen, otras pestañas con Interpreter Pro) y pulse <strong>«Volver a probar la tarjeta gráfica»</strong> en el aviso.</li>
+    <li>Actualice el controlador de la tarjeta gráfica desde la página del fabricante (AMD Software: Adrenalin Edition, NVIDIA App o Intel Arc Control) y actualice el navegador.</li>
+    <li>En un portátil, conéctelo a la corriente: con batería, Windows reduce la potencia de la tarjeta gráfica.</li>
+    <li>En Chrome o Edge, compruebe en <code>chrome://gpu</code> que «WebGPU» aparece como disponible por hardware.</li>
+  </ol>
+</section>
+
+<section id="descarga">
+  <h2>No se pudo descargar un modelo</h2>
+  <p>La primera vez, la aplicación descarga los modelos de reconocimiento (unos 225 MB, y 1,4 GB más con tarjeta gráfica). Si la conexión se corta, la descarga no se completa.</p>
+  <h3>Qué hace la aplicación sola</h3>
+  <ul class="auto">
+    <li>Reintenta cada archivo varias veces y continúa donde quedó, sin empezar de cero.</li>
+    <li>Si aun así no termina, usa un modelo más ligero en esa sesión y sigue descargando en segundo plano; al terminar, activa sola el modelo de máxima precisión.</li>
+  </ul>
+  <h3>Qué puede hacer usted si se repite</h3>
+  <ol>
+    <li>Compruebe la conexión a Internet y pulse «Reintentar» en el aviso.</li>
+    <li>Si está en una red de empresa o con VPN, pruebe con otra red: algunas bloquean <code>huggingface.co</code>, de donde se descargan los modelos.</li>
+    <li>Compruebe que el disco tiene al menos 3 GB libres.</li>
+  </ol>
+</section>
+
+<section id="altavoces">
+  <h2>Se dejó de escuchar los altavoces de Windows</h2>
+  <p>Solo en el programa para Windows. Ocurre cuando desaparece la salida de audio que se estaba escuchando, por ejemplo al desconectar unos auriculares o al cambiar la salida predeterminada.</p>
+  <h3>Qué hace la aplicación sola</h3>
+  <ul class="auto">
+    <li>Si sigue «la salida predeterminada de Windows» y esta cambia, pasa a la nueva sin cortar la sesión.</li>
+    <li>Si la salida deja de funcionar, la vuelve a abrir sola tres veces (con la predeterminada si la elegida ya no existe) y, si no lo consigue, vuelve a empezar la escucha una vez.</li>
+  </ul>
+  <h3>Qué puede hacer usted si se repite</h3>
+  <ol>
+    <li>Compruebe en el icono de sonido de la barra de tareas que hay una salida de audio activa.</li>
+    <li>En Ajustes › Qué escuchar › Sonido del equipo, elija la opción «Predeterminado - …» para que la aplicación siga siempre a la salida de audio en uso.</li>
+    <li>Pulse «Volver a empezar la escucha» en el aviso.</li>
+  </ol>
+</section>
+
+<section id="error-transcripcion">
+  <h2>Error de transcripción</h2>
+  <p>El motor de reconocimiento de voz falló a mitad de la sesión, normalmente por falta de memoria en el equipo.</p>
+  <h3>Qué hace la aplicación sola</h3>
+  <ul class="auto">
+    <li>Vuelve a empezar la escucha una vez de forma automática. El texto anterior se conserva.</li>
+  </ul>
+  <h3>Qué puede hacer usted si se repite</h3>
+  <ol>
+    <li>Cierre pestañas y programas que no necesite para liberar memoria y pulse «Volver a empezar la escucha».</li>
+    <li>Si el equipo tiene 4 GB de memoria, evite tener abierta a la vez la prueba de precisión.</li>
+    <li>Si el error continúa, active en Ajustes › Privacidad y datos «Compartir información técnica»: el informe ayuda a corregirlo.</li>
+  </ol>
+</section>
+
+<section id="ventana-flotante">
+  <h2>No se pudo abrir la ventana flotante</h2>
+  <p>El navegador solo permite abrir la ventana flotante justo después de un clic, y algunos navegadores no admiten ventanas siempre visibles.</p>
+  <h3>Qué hace la aplicación sola</h3>
+  <ul class="auto">
+    <li>Muestra los subtítulos en la ventana principal para no perder nada.</li>
+  </ul>
+  <h3>Qué puede hacer usted si se repite</h3>
+  <ol>
+    <li>Pulse «Abrir la ventana flotante» en el aviso (ese clic basta para que el navegador la permita).</li>
+    <li>Use Google Chrome o Microsoft Edge actualizados; en Firefox y Safari la ventana no puede quedar siempre visible.</li>
+    <li>Si el navegador bloqueó la ventana emergente, permítalas para este sitio desde el icono de la barra de direcciones.</li>
+  </ol>
+</section>
+
+<section id="otra-pestana">
+  <h2>Otra pestaña de Interpreter Pro está escuchando</h2>
+  <p>Cada pestaña carga sus propios modelos. Con dos trabajando a la vez, el procesador se reparte y el texto llega con retraso.</p>
+  <h3>Qué puede hacer usted</h3>
+  <ol>
+    <li>Pulse «Detener la otra pestaña» en el aviso: las demás pestañas de la aplicación se detienen solas.</li>
+    <li>Si la otra pestaña es la prueba de precisión, deténgala o ciérrela desde esa pestaña.</li>
+  </ol>
+</section>
+
+<section id="actualizaciones">
+  <h2>Buscar actualizaciones</h2>
+  <p>La aplicación web se actualiza sola cada vez que se abre. El programa para Windows busca versiones nuevas al abrirse y cada 6 horas, las descarga en segundo plano y las instala al reiniciarse, sin tocar la carpeta «datos».</p>
+  <p>Para comprobarlo en el momento, abra <strong>Ajustes › 6 Versión y actualizaciones › Buscar actualizaciones</strong>, o pulse «Buscar actualizaciones» en el pie de la portada. Si hay una versión nueva de la página, el botón «Actualizar ahora» la carga (nunca en medio de una transcripción). Si la hay del programa para Windows (versión 0.7 o posterior), se descarga y aparece el aviso «Reiniciar y actualizar».</p>
+  <p>Todas las versiones: <a href="https://github.com/PoldKent/Interpreter-Pro/releases" target="_blank" rel="noopener">página de versiones en GitHub</a> · <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener">lista de cambios</a>.</p>
+</section>
+
+<p class="pie"><a href="./">Volver a Interpreter Pro</a></p>
+</body>
+</html>

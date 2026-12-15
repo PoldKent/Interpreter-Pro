@@ -30,6 +30,14 @@ internal sealed class LcPair : IDisposable
     readonly StreamWriter? log;
     readonly Stopwatch clock = Stopwatch.StartNew();
     string? origLang;
+    // Qué oye Live Captions (AudioCaptureMode). origMode: el valor de la persona, que se devuelve al cerrarlas;
+    // wantMode: el que pide la página (0 = no se toca); openedMode: con el que se abrieron las actuales.
+    int? origMode;
+    bool origModeRead;
+    int wantMode, openedMode;
+    // «Live Captions no oye la conversación»: tras abrirlas, se activa además la casilla del micrófono en las
+    // compilaciones de Windows 11 que aún no tienen AudioCaptureMode.
+    bool fixMic;
     Thread? thread;
     volatile bool forwarding, disposed, rebase;
     public string State { get; private set; } = "stopped";
@@ -49,25 +57,72 @@ internal sealed class LcPair : IDisposable
     }
 
     // Empieza a enviar el texto. La primera vez abre las dos Live Captions (en su propio hilo).
-    public void Start()
+    // mode: qué debe oír Live Captions (1 sonido del equipo, 2 micrófono, 3 los dos; 0 = como la tenga la persona).
+    // Si ya estaban abiertas oyendo otra cosa, se vuelven a abrir.
+    public void Start(int mode = 0)
     {
         lock (gate)
         {
             if (disposed) return;
             closeTimer.Change(Timeout.Infinite, Timeout.Infinite);
-            if (thread == null)
-            {
-                SetState("starting", "");
-                var g = gen;
-                thread = new Thread(() => Run(g)) { IsBackground = true, Name = "Live Captions" };
-                thread.SetApartmentState(ApartmentState.MTA);
-                thread.Start();
-            }
+            if (mode is >= 1 and <= 3) wantMode = mode;
+            if (thread != null && wantMode != 0 && openedMode != wantMode) ReopenLocked();
+            else if (thread == null) Launch();
+            else if (State == "error") ReopenLocked();
             else if (State == "ready") SetState("ready", Detail);
             // El hilo lee primero lo que ya muestra cada ventana y se lo envía a la página como texto de antes.
             rebase = true;
             forwarding = true;
         }
+    }
+
+    // Live Captions no oye la conversación: se le activan el sonido del equipo y el micrófono y se vuelven a abrir.
+    public void Fix()
+    {
+        lock (gate)
+        {
+            if (disposed) return;
+            wantMode = 3;
+            fixMic = true;
+            ReopenLocked();
+            rebase = true;
+            forwarding = true;
+        }
+    }
+
+    // Se vuelven a abrir las dos (después de un error, o con otro ajuste de qué oír).
+    public void Restart()
+    {
+        lock (gate)
+        {
+            if (disposed) return;
+            ReopenLocked();
+            rebase = true;
+            forwarding = true;
+        }
+    }
+
+    void Launch(Thread? previous = null)
+    {
+        SetState("starting", "");
+        var g = gen;
+        // Si la apertura anterior aún estaba en curso, se espera a que termine (abandona sola al ver otro gen).
+        thread = new Thread(() => { previous?.Join(20000); Run(g); }) { IsBackground = true, Name = "Live Captions" };
+        thread.SetApartmentState(ApartmentState.MTA);
+        thread.Start();
+    }
+
+    // Con gate tomado: se cierran las actuales (el hilo anterior termina solo al cambiar gen) y se abren de nuevo.
+    void ReopenLocked()
+    {
+        closeTimer.Change(Timeout.Infinite, Timeout.Infinite);
+        gen++;
+        var open = windows.Values.ToList();
+        var previous = thread;
+        windows = new();
+        thread = null;
+        Kill(open);
+        Launch(previous);
     }
 
     // Deja de enviar texto. Live Captions sigue abierta un rato para la próxima vez y luego se cierra.
@@ -95,7 +150,14 @@ internal sealed class LcPair : IDisposable
             SetState("stopped", "");
         }
         Kill(open);
+        RestoreUserSettings();
+    }
+
+    // Se devuelven el idioma y lo que oía Live Captions según los tenía la persona.
+    void RestoreUserSettings()
+    {
         if (origLang != null) { try { Lc.WriteLanguage(origLang); } catch { /* sin acceso */ } }
+        if (origModeRead && openedMode != 0) { try { Lc.WriteCaptureMode(origMode); } catch { /* sin acceso */ } }
     }
 
     static void Kill(IEnumerable<LcWindow> list)
@@ -117,14 +179,35 @@ internal sealed class LcPair : IDisposable
         try
         {
             var opened = new Dictionary<string, LcWindow>();
-            var ok = Open(opened);
+            var ok = Open(opened, g);
+            var micNote = "";
+            bool doFix;
+            lock (gate) { doFix = fixMic && g == gen; if (doFix) fixMic = false; }
+            if (ok && doFix && opened.TryGetValue("en", out var first))
+            {
+                // Compilaciones sin AudioCaptureMode: la casilla «Incluir audio del micrófono». Con el menú abierto en
+                // la ventana oculta, se cierran las dos y se vuelven a abrir (así también la española lo oye).
+                var r = Lc.EnsureMic(first, out var why);
+                micNote = r switch
+                {
+                    Lc.MicResult.Activated => " · micrófono activado en Live Captions",
+                    Lc.MicResult.AlreadyOn => " · micrófono ya activado en Live Captions",
+                    _ => "",
+                };
+                log?.WriteLine($"{clock.ElapsedMilliseconds}\t-\tmicrófono: {r} {why}");
+                Kill(opened.Values);
+                opened.Clear();
+                Thread.Sleep(500);
+                lock (gate) { if (g != gen || disposed) return; }
+                ok = Open(opened, g);
+            }
             lock (gate)
             {
                 // Se cerró (o se cerró el programa) mientras se abrían: estas ventanas ya no se usan.
                 if (g != gen || disposed) { Kill(opened.Values); return; }
                 if (!ok) return;
                 windows = opened;
-                SetState("ready", opened.Count == 2 ? "inglés y español" : "solo " + string.Join(", ", opened.Keys));
+                SetState("ready", (opened.Count == 2 ? "inglés y español" : "solo " + string.Join(", ", opened.Keys)) + micNote);
                 rebase = true;
             }
             Poll(g, opened);
@@ -135,11 +218,21 @@ internal sealed class LcPair : IDisposable
     static bool IsAppObject(string name) =>
         name.Contains("BaseNamedObjects", StringComparison.OrdinalIgnoreCase) || name.Contains("AppContainerNamedObjects", StringComparison.OrdinalIgnoreCase);
 
-    bool Open(Dictionary<string, LcWindow> windows)
+    bool Stale(int g) { lock (gate) return g != gen || disposed; }
+
+    bool Open(Dictionary<string, LcWindow> windows, int g)
     {
+        if (Stale(g)) return false;
         if (!Lc.Exists) { SetState("error", "este equipo no tiene Live Captions (necesita Windows 11)"); return false; }
-        origLang = Lc.ReadLanguage();
+        // Se leen una sola vez: al volver a abrirlas, el registro puede tener todavía los valores del programa.
+        origLang ??= Lc.ReadLanguage();
+        if (!origModeRead) { origMode = Lc.ReadCaptureMode(); origModeRead = true; }
+        int mode;
+        lock (gate) mode = wantMode;
         Lc.KillAll();
+        // Qué oye: lo lee cada Live Captions al abrirse. Se deja así mientras estén abiertas y se devuelve al cerrarlas.
+        if (mode != 0) { try { Lc.WriteCaptureMode(mode); } catch { /* sin acceso */ } }
+        openedMode = mode;
 
         // Instancia 1: inglés.
         Lc.WriteLanguage(Code["en"]);
@@ -150,6 +243,7 @@ internal sealed class LcPair : IDisposable
         Lc.Hide(w1.Hwnd);
         Lc.WaitReady(w1);
         windows["en"] = w1;
+        if (Stale(g)) return false; // el hilo de Run cierra las que ya se abrieron
 
         // Se cierran los objetos de instancia única de la primera (el mutex primero) y se abre la segunda en español.
         var hs = Win.NamedHandles(w1.Pid, out _);
@@ -231,7 +325,7 @@ internal sealed class LcPair : IDisposable
         closeTimer.Dispose();
         thread?.Join(2000);
         Kill(windows.Values);
-        if (origLang != null) { try { Lc.WriteLanguage(origLang); } catch { /* sin acceso */ } }
+        RestoreUserSettings();
         log?.Dispose();
     }
 }

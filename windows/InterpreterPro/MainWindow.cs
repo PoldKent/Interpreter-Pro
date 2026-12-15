@@ -35,6 +35,7 @@ internal sealed class MainWindow : Window
     NAudio.CoreAudioApi.MMDeviceEnumerator? devEnum;
     NAudio.CoreAudioApi.MMDeviceNotificationClient? devWatch;
     System.Threading.Timer? devTimer;
+    System.Threading.Timer? followTimer;
 
     public MainWindow(string url, string? logPath, string[] args)
     {
@@ -51,7 +52,7 @@ internal sealed class MainWindow : Window
         lc.Status += (state, detail) => Post(new { type = "lc-status", state, detail });
         speakers.Samples += pcm => Post(new { type = "sys-pcm", d = Pcm(pcm) });
         speakers.Status += (state, detail) => Post(new { type = "sys-status", state, detail });
-        updater.Status += (state, version, link) => Post(new { type = "upd", state, version, url = link });
+        updater.Status += (state, version, link, detail) => Post(new { type = "upd", state, version, url = link, detail });
         Loaded += async (_, _) => await Init();
         Closed += (_, _) =>
         {
@@ -59,6 +60,7 @@ internal sealed class MainWindow : Window
             devWatch?.Dispose();
             devEnum?.Dispose();
             devTimer?.Dispose();
+            followTimer?.Dispose();
             speakers.Dispose();
             lc.Dispose();
             // Una versión nueva ya descargada se instala al cerrar, si no se instaló antes.
@@ -71,7 +73,13 @@ internal sealed class MainWindow : Window
     {
         try
         {
-            env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Portable.DataDir, "WebView2"));
+            // Los subtítulos trabajan con la ventana minimizada o tapada por la llamada: sin estas opciones, el motor
+            // de Edge baja la prioridad de la página en segundo plano y el reconocimiento (y la corrección con la
+            // tarjeta gráfica) se retrasa, hasta parecer que la tarjeta gráfica «no es lo bastante rápida».
+            var options = new CoreWebView2EnvironmentOptions(
+                "--disable-renderer-backgrounding --disable-background-timer-throttling "
+                + "--disable-backgrounding-occluded-windows --disable-features=CalculateNativeWinOcclusion");
+            env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Portable.DataDir, "WebView2"), options);
             await web.EnsureCoreWebView2Async(env);
         }
         catch (Exception ex)
@@ -136,11 +144,13 @@ internal sealed class MainWindow : Window
         if (!Uri.TryCreate(e.Source, UriKind.Absolute, out var src) || src.Host != home.Host) return;
         string type;
         string? device = null;
+        int mode = 0;
         try
         {
             using var doc = JsonDocument.Parse(e.WebMessageAsJson);
             type = doc.RootElement.GetProperty("type").GetString() ?? "";
             if (doc.RootElement.TryGetProperty("device", out var dv) && dv.ValueKind == JsonValueKind.String) device = dv.GetString();
+            if (doc.RootElement.TryGetProperty("mode", out var md) && md.ValueKind == JsonValueKind.Number) mode = md.GetInt32();
         }
         catch { return; }
         switch (type)
@@ -156,8 +166,11 @@ internal sealed class MainWindow : Window
             case "sys-list": PostOutputs(); break;
             case "sys-stop": Task.Run(speakers.Stop); break;
             case "upd-apply": ApplyUpdate(); break;
+            case "upd-check": _ = updater.CheckNow(); break;
             case "float-drag": floatWin?.BeginDrag(); break;
-            case "lc-start": lc.Start(); break;
+            case "lc-start": lc.Start(mode); break;
+            case "lc-fix": lc.Fix(); break;
+            case "lc-restart": lc.Restart(); break;
             case "lc-stop": lc.Stop(); break;
         }
     }
@@ -186,6 +199,7 @@ internal sealed class MainWindow : Window
         try
         {
             devTimer = new System.Threading.Timer(_ => PostOutputs());
+            followTimer = new System.Threading.Timer(_ => { if (speakers.FollowsDefault) speakers.Reconnect(); });
             devEnum = new NAudio.CoreAudioApi.MMDeviceEnumerator();
             devWatch = devEnum.CreateNotificationClient(false);
             // Los avisos llegan en un hilo de audio de Windows: solo se programa el envío (medio segundo después,
@@ -194,7 +208,14 @@ internal sealed class MainWindow : Window
             devWatch.DeviceAdded += (_, _) => Changed();
             devWatch.DeviceRemoved += (_, _) => Changed();
             devWatch.DeviceStateChanged += (_, _) => Changed();
-            devWatch.DefaultDeviceChanged += (_, _) => Changed();
+            devWatch.DefaultDeviceChanged += (_, e) =>
+            {
+                Changed();
+                // Se escucha «la salida predeterminada de Windows» y ha cambiado: se pasa a la nueva (un segundo
+                // después, cuando Windows ya terminó de cambiarla).
+                if (e.Flow == NAudio.CoreAudioApi.DataFlow.Render && e.Role == NAudio.CoreAudioApi.Role.Multimedia && speakers.FollowsDefault)
+                    followTimer?.Change(1000, System.Threading.Timeout.Infinite);
+            };
         }
         catch { /* sin avisos: la lista se actualiza al abrir Ajustes */ }
     }

@@ -65,6 +65,91 @@ internal static class Lc
         k.SetValue("CaptionLanguage", code, RegistryValueKind.String);
     }
 
+    // Qué oye Live Captions (Windows 11 25H2/26H2, compilación 26200.10075 / 26300.10075 o posterior): valor DWORD
+    // AudioCaptureMode, 0 nada · 1 sonido del equipo · 2 micrófono · 3 los dos. Se lee al abrirse Live Captions.
+    // En compilaciones anteriores el ajuste es la casilla «Incluir audio del micrófono» (ver EnsureMic).
+    public static int? ReadCaptureMode()
+    {
+        try { using var k = Registry.CurrentUser.OpenSubKey(UiKey); return k?.GetValue("AudioCaptureMode") is int v ? v : null; }
+        catch { return null; }
+    }
+
+    // null: se borra el valor (Live Captions vuelve a su comportamiento predeterminado).
+    public static void WriteCaptureMode(int? mode)
+    {
+        using var k = Registry.CurrentUser.CreateSubKey(UiKey, true);
+        if (mode is int m) k.SetValue("AudioCaptureMode", m, RegistryValueKind.DWord);
+        else k.DeleteValue("AudioCaptureMode", false);
+    }
+
+    public enum MicResult { Activated, AlreadyOn, NotFound }
+
+    // Compilaciones anteriores de Live Captions: activa la casilla «Incluir audio del micrófono» (Configuración ›
+    // Preferencias) por automatización de la interfaz, como haría la persona. Live Captions la guarda en sus propios
+    // ajustes. El menú queda abierto en la ventana oculta: después hay que cerrar y volver a abrir Live Captions.
+    public static MicResult EnsureMic(LcWindow w, out string detail)
+    {
+        detail = "";
+        try
+        {
+            var btn = w.El.FindFirst(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.AutomationIdProperty, "SettingsButton"));
+            if (btn == null) { detail = "sin botón de configuración"; return MicResult.NotFound; }
+            Press(btn, false);
+            var prefs = WaitFor(w, e => NameHas(e, "preferenc"), 2500);
+            if (prefs != null) Press(prefs, true);
+            var mic = WaitFor(w, e => NameHas(e, "micr") && !NameHas(e, "solo") && !NameHas(e, "only")
+                                      && e.TryGetCurrentPattern(TogglePattern.Pattern, out _), 2500);
+            if (mic == null) { detail = "no tiene la casilla «Incluir audio del micrófono»"; return MicResult.NotFound; }
+            var toggle = (TogglePattern)mic.GetCurrentPattern(TogglePattern.Pattern);
+            if (toggle.Current.ToggleState == ToggleState.On) return MicResult.AlreadyOn;
+            toggle.Toggle();
+            Thread.Sleep(400);
+            return MicResult.Activated;
+        }
+        catch (Exception ex) { detail = ex.Message; return MicResult.NotFound; }
+    }
+
+    static bool NameHas(AutomationElement e, string part)
+    {
+        try { return e.Current.Name.Contains(part, StringComparison.OrdinalIgnoreCase); } catch { return false; }
+    }
+
+    static void Press(AutomationElement e, bool expand)
+    {
+        if (expand && e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out var ec)) { ((ExpandCollapsePattern)ec).Expand(); return; }
+        if (e.TryGetCurrentPattern(InvokePattern.Pattern, out var inv)) { ((InvokePattern)inv).Invoke(); return; }
+        if (e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out ec)) ((ExpandCollapsePattern)ec).Expand();
+    }
+
+    // Los menús de Live Captions pueden abrirse dentro de su ventana o como ventanas emergentes de su proceso.
+    static AutomationElement? WaitFor(LcWindow w, Func<AutomationElement, bool> pred, int timeoutMs)
+    {
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < timeoutMs)
+        {
+            var roots = new List<AutomationElement> { w.El };
+            try
+            {
+                foreach (AutomationElement r in AutomationElement.RootElement.FindAll(TreeScope.Children,
+                             new PropertyCondition(AutomationElement.ProcessIdProperty, w.Pid)))
+                    if (!roots.Contains(r)) roots.Add(r);
+            }
+            catch { /* árbol no disponible */ }
+            foreach (var r in roots)
+            {
+                try
+                {
+                    foreach (AutomationElement e in r.FindAll(TreeScope.Descendants, Condition.TrueCondition))
+                        if (pred(e)) return e;
+                }
+                catch { /* el menú cambió mientras se recorría */ }
+            }
+            Thread.Sleep(150);
+        }
+        return null;
+    }
+
     public static void KillAll()
     {
         foreach (var p in Process.GetProcessesByName("LiveCaptions"))

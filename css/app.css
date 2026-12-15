@@ -579,3 +579,7 @@ a.dl-btn:hover { filter: brightness(1.08); }
 .upd-bar > span { flex: 1 1 260px; }
 .upd-bar[hidden] { display: none; }
 .hist-main > .ws-captions { border-radius: 0; }
+
+/* Soluciones de un aviso: botones que lo resuelven en el acto y el enlace a la ayuda. */
+.note .note-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; }
+.note .note-actions a { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }

@@ -2,6 +2,11 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.3.1] - 2026-12-15
+
+### Corregido: los nombres de los micrófonos
+- **La lista «Micrófono» de Ajustes muestra ahora los nombres de Windows**, como ya lo hacía «Sonido del equipo». El navegador solo da los nombres de los micrófonos después de usar el micrófono una vez; las salidas de audio, en cambio, las nombra el programa para Windows, por eso una lista salía con nombres y la otra con «Entrada de audio 1». Ahora, dentro del programa para Windows (que ya tiene el permiso) y en el navegador cuando el permiso ya se concedió antes, la aplicación pide los nombres sola al abrirse, sin ninguna ventana. Si el navegador aún no tiene el permiso, el botón «Mostrar los nombres de los dispositivos» aparece también con «Micrófono y sonido del equipo» (antes solo con «Micrófono»).
+
 ## [1.3.0] - 2026-12-15
 
 ### Avisos que se solucionan solos

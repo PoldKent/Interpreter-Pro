@@ -7,7 +7,7 @@
 // ventana de subtítulos (js/captions-view.js), que reparte cada bloque de texto en el tiempo.
 import { Segmenter } from './audio.js';
 import { DualStream } from './kroko.js';
-import { SEGMENTATION, wer, spellNumbers } from './bench-core.js';
+import { SEGMENTATION, wer, spellNumbers, turnVariants } from './bench-core.js';
 import { krokoThreads } from './kroko-models.js';
 import { SilenceGate } from './silence-gate.js';
 
@@ -97,6 +97,7 @@ export async function runLive({ audio, segments, onLoad, onProgress, collectAudi
   // 2. Reproducción al ritmo real.
   const seg = new Segmenter(SEGMENTATION);
   let dual = new DualStream(['en', 'es']);
+  const pieces = []; dual.log = pieces; // piezas de cada frase definitiva, para el corte de idioma experimental
   const synced = { en: true, es: true }; // falso desde que se pide un reinicio hasta que el modelo lo confirma
   const lines = [];
   const engineLat = [], screenLat = [], finalLat = [];
@@ -177,7 +178,7 @@ export async function runLive({ audio, segments, onLoad, onProgress, collectAudi
     if (r.reset) {
       const prev = dual.prev;
       base += fed + r.skipped; fed = 0;
-      dual = new DualStream(['en', 'es']); dual.prev = prev;
+      dual = new DualStream(['en', 'es']); dual.prev = prev; dual.log = pieces;
       synced.en = synced.es = false;
       lastUntil.en = lastUntil.es = 0; // el tiempo de los modelos vuelve a empezar
       for (const w of Object.values(workers)) w.postMessage({ type: 'reset' });
@@ -269,5 +270,7 @@ export async function runLive({ audio, segments, onLoad, onProgress, collectAudi
     // Pausa en silencios largos: si estaba activa, veces que se pausó y fracción del audio que no se envió.
     idlePause: { on: idlePause, pauses: gate.stats.pauses, saved: gate.stats.seen ? +(gate.stats.skipped / gate.stats.seen).toFixed(3) : 0 },
     corr: collectAudio ? corr : undefined,
+    pieces,
+    turn: turnVariants(pieces, segments),
   };
 }

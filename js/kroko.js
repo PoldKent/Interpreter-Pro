@@ -265,7 +265,44 @@ function silenceCuts(quiet, talk, silence, minWords) {
   }
   return cuts;
 }
-export function splitLang(en, es, prev, { gap = SPLIT_GAP, minWords = 3, silence = SPLIT_SILENCE } = {}) {
+// Cambio de idioma sin pausa y sin que ningún modelo se calle: el modelo de español de Kroko escribe bastante bien
+// el inglés corriente («your weight was good when the nurse checked it»), así que no se calla mientras se habla
+// inglés y no hay silencio que marque el corte; la frase entera salía con la versión de un solo modelo. Aquí, dentro
+// de cada tramo, se busca el momento en que los dos lados eligen idiomas distintos con un margen claro (la misma
+// puntuación que chooseLang: palabras frecuentes de cada idioma y seguridad media de cada modelo), con al menos
+// `minWords` palabras a cada lado. Se aplica hasta dos veces (inglés-español-inglés en el mismo tramo).
+// `turn` = margen mínimo; 0 lo desactiva. En pruebas (v1.2.3): la página de prueba lo mide con varios márgenes.
+export const SPLIT_TURN = 0;
+function langScore(en, es) {
+  const we = wordsIn(textOf(en)), ws = wordsIn(textOf(es));
+  if (!we.length && !ws.length) return 0;
+  if (!ws.length) return 1;
+  if (!we.length) return -1;
+  const fe = we.filter((w) => EN_WORDS.has(w)).length / we.length;
+  const fs = ws.filter((w) => ES_WORDS.has(w)).length / ws.length;
+  return (fe - fs) * 2 + (meanLp(en) - meanLp(es));
+}
+const wordCount = (toks) => wordsIn(textOf(toks)).length;
+function turnCuts(en, es, margin, minWords, depth = 2) {
+  if (depth <= 0) return [];
+  // Puntos candidatos: entre dos comienzos de palabra seguidos (de cualquiera de los dos modelos).
+  const times = [...new Set([...en, ...es].filter(isWord).map((x) => x.t))].sort((a, b) => a - b);
+  let best = null;
+  for (let i = 1; i < times.length; i++) {
+    const c = (times[i - 1] + times[i]) / 2;
+    const le = en.filter((x) => x.t < c), re = en.filter((x) => x.t >= c);
+    const ls = es.filter((x) => x.t < c), rs = es.filter((x) => x.t >= c);
+    const sl = langScore(le, ls), sr = langScore(re, rs);
+    if (!sl || !sr || Math.sign(sl) === Math.sign(sr) || Math.min(Math.abs(sl), Math.abs(sr)) < margin) continue;
+    // Cada lado necesita palabras suficientes en el modelo de su idioma.
+    if (wordCount(sl > 0 ? le : ls) < minWords || wordCount(sr > 0 ? re : rs) < minWords) continue;
+    const v = Math.min(Math.abs(sl), Math.abs(sr));
+    if (!best || v > best.v) best = { c, v, le, re, ls, rs };
+  }
+  if (!best) return [];
+  return [...turnCuts(best.le, best.ls, margin, minWords, depth - 1), best.c, ...turnCuts(best.re, best.rs, margin, minWords, depth - 1)];
+}
+export function splitLang(en, es, prev, { gap = SPLIT_GAP, minWords = 3, silence = SPLIT_SILENCE, turn = SPLIT_TURN } = {}) {
   const all = [...en, ...es].map((x) => x.t).sort((a, b) => a - b);
   let cuts = [];
   for (let i = 1; i < all.length; i++) if (all[i] - all[i - 1] >= gap) cuts.push((all[i] + all[i - 1]) / 2);
@@ -273,6 +310,14 @@ export function splitLang(en, es, prev, { gap = SPLIT_GAP, minWords = 3, silence
     cuts.push(...silenceCuts(en, es, silence, minWords), ...silenceCuts(es, en, silence, minWords));
     // Ordenados y sin cortes casi repetidos (menos de 0,3 s entre sí).
     cuts = cuts.sort((a, b) => a - b).filter((c, i, arr) => i === 0 || c - arr[i - 1] >= 0.3);
+  }
+  if (turn) {
+    const bounds = [-Infinity, ...cuts, Infinity]; const more = [];
+    for (let i = 1; i < bounds.length; i++) {
+      const inside = (x) => x.t >= bounds[i - 1] && x.t < bounds[i];
+      more.push(...turnCuts(en.filter(inside), es.filter(inside), turn, minWords));
+    }
+    if (more.length) cuts = [...cuts, ...more].sort((a, b) => a - b);
   }
   if (!cuts.length) {
     const lang = chooseLang(en, es, prev, minWords); const text = textOf(lang === 'en' ? en : es);
@@ -318,11 +363,13 @@ export class DualStream {
     this.langs = langs; this.toks = { en: [], es: [] }; this.until = { en: Infinity, es: Infinity };
     for (const l of langs) this.until[l] = 0;
     this.pending = []; this.prev = null; this.lastEnd = 0;
+    this.turn = SPLIT_TURN; // margen del corte por cambio de idioma (0: sin él)
+    this.log = null; // si es una lista, la prueba de precisión guarda aquí las piezas de cada frase definitiva
   }
   pick(en, es) { return this.langs.length === 1 ? this.langs[0] : chooseLang(en, es, this.prev); }
   // Texto de una frase con el idioma elegido por tramos (con un solo modelo, todo en su idioma).
   split(en, es) {
-    if (this.langs.length === 2) return splitLang(en, es, this.prev);
+    if (this.langs.length === 2) return splitLang(en, es, this.prev, this.turn ? { turn: this.turn } : undefined);
     const lang = this.langs[0]; const text = textOf(lang === 'en' ? en : es);
     return { text, lang, parts: text ? [{ text, lang }] : [] };
   }
@@ -342,6 +389,7 @@ export class DualStream {
     while (this.pending.length && Math.min(this.until.en, this.until.es) >= this.pending[0].end + margin) {
       const p = this.pending.shift();
       const en = this.take('en', p.end), es = this.take('es', p.end);
+      if (this.log) this.log.push({ end: p.end, en, es });
       const { text, lang, parts } = this.split(en, es);
       if (text) this.prev = lang;
       // lang: idioma del primer tramo (el de la línea que sustituye al texto en vivo); parts: una línea por idioma.

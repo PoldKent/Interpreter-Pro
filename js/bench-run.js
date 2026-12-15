@@ -318,6 +318,20 @@ ${prec}  Retraso del texto: ${secs(c.latency.p50)} (p90 ${secs(c.latency.p90)}) 
 `;
 }
 
+// Corte de idioma experimental (SPLIT_TURN en js/kroko.js): las mismas frases de Kroko repartidas por idioma con el
+// corte por cambio de idioma, con varios márgenes. No cambia lo que hace la aplicación.
+function turnBlock() {
+  const t = state.result.turn;
+  if (!t || !t.base) return '';
+  const row = (name, w) => `  ${name.padEnd(36)} global ${pct(w.global.rate)} · inglés ${pct(w.en.rate)} · español ${pct(w.es.rate)}`;
+  return `
+CORTE DE IDIOMA EXPERIMENTAL (mismas frases de Kroko; solo cambia dónde se corta entre inglés y español)
+${row('Corte actual (recalculado):', t.base)}
+${t.variants.map((v) => row(`Corte por cambio de idioma, margen ${num(v.margin)}:`, v.wer)).join('\n')}
+  (Pulse «Descargar datos del corte de idioma» y adjunte ese archivo en el chat para afinarlo con su audio.)
+`;
+}
+
 // Resumen comparativo al principio del informe.
 function summaryBlock() {
   const r = state.result, c = state.lc, g = state.corrected;
@@ -363,7 +377,7 @@ Fecha: ${new Date().toISOString().slice(0, 16).replace('T', ' ')}
 Equipo: ${m.so}, ${m.navegador}, ${m.nucleos} procesadores lógicos, memoria ${m.memoria}
 Tarjeta gráfica útil (WebGPU): ${m.webgpu}${m.adaptador ? ' — ' + m.adaptador : ''}
 Prueba: ${own ? `audio propio (${state.audioName}, ${num(r.seconds)} s)${r.wer ? `, puntuado con el texto correcto pegado (${state.segments.length} tramos: ${state.segments.filter((x) => x.lang === 'en').length} en inglés, ${state.segments.filter((x) => x.lang === 'es').length} en español)` : ', sin texto correcto'}` : PRUEBAS[state.prueba].nombre}
-Motor web medido: Kroko inglés + español (texto en vivo), en la CPU\nVersión de la prueba: 5 (audio leído sin remuestrear; corte de idioma por silencio de un modelo: ${SPLIT_SILENCE ? String(SPLIT_SILENCE).replace('.', ',') + ' s' : 'no'}; Live Captions a la vez dentro del programa)
+Motor web medido: Kroko inglés + español (texto en vivo), en la CPU\nVersión de la prueba: 6 (audio leído sin remuestrear; corte de idioma por silencio de un modelo: ${SPLIT_SILENCE ? String(SPLIT_SILENCE).replace('.', ',') + ' s' : 'no'}; Live Captions a la vez dentro del programa)
 
 ${summaryBlock()}
 ${prec}
@@ -374,7 +388,7 @@ VELOCIDAD DEL TEXTO EN VIVO (Kroko en la CPU, igual que la aplicación: dos mode
   Carga de la CPU (factor de tiempo real de cada modelo; por debajo de 1 sigue el habla): inglés ${num(r.rtf.en)}, español ${num(r.rtf.es)}  (${cpuNote})
   Hilos: inglés ${(r.threads || {}).en || 1}, español ${(r.threads || {}).es || 1}
   Pausa en silencios largos: ${r.idlePause && r.idlePause.on ? `activada (${r.idlePause.pauses} pausas, ${pct(r.idlePause.saved)} del audio sin procesar)` : 'desactivada'}
-${state.shared ? '  AVISO: durante la medición había otra pestaña de Interpreter Pro trabajando. El retraso y la carga de la CPU\n  no son fiables; repita la prueba con esa pestaña detenida o cerrada.\n' : ''}${r.maxLag > 4 ? `  AVISO: en algún momento el motor llegó a ir ${secs(r.maxLag)} por detrás del audio.\n` : ''}${r.incomplete ? '  AVISO: el motor no llegó a terminar el audio; falta texto del final y la precisión sale peor de lo real.\n' : ''}${r.wer ? correctionBlock() : ''}${lcBlock()}
+${state.shared ? '  AVISO: durante la medición había otra pestaña de Interpreter Pro trabajando. El retraso y la carga de la CPU\n  no son fiables; repita la prueba con esa pestaña detenida o cerrada.\n' : ''}${r.maxLag > 4 ? `  AVISO: en algún momento el motor llegó a ir ${secs(r.maxLag)} por detrás del audio.\n` : ''}${r.incomplete ? '  AVISO: el motor no llegó a terminar el audio; falta texto del final y la precisión sale peor de lo real.\n' : ''}${r.wer ? correctionBlock() : ''}${turnBlock()}${lcBlock()}
 TEXTO RECONOCIDO POR INTERPRETER PRO (frases definitivas, con el idioma asignado)
 ${texto}
 ${lcText}=================================================`;
@@ -424,6 +438,17 @@ ${lcText}=================================================`;
     catch (err) { setStatus('No se pudo leer el audio: ' + err.message); }
   };
   $('copiar').onclick = async () => { try { await navigator.clipboard.writeText($('informe').value); $('copiar').textContent = 'Copiado'; setTimeout(() => $('copiar').textContent = 'Copiar el informe', 1500); } catch (e) { $('informe').select(); } };
+  // Piezas de Kroko de cada frase (texto, momento y seguridad de cada trozo de palabra de los dos modelos), sin audio:
+  // con ellas se prueba el reparto por idioma fuera del navegador (bench/streaming/relang.mjs) sin volver a pasar el audio.
+  $('descargar-piezas').onclick = () => {
+    const r = state.result;
+    if (!r || !r.pieces) return;
+    const data = { name: state.audioName, seconds: r.seconds, phrases: r.pieces.map((p) => ({ end: p.end, en: p.en, es: p.es })) };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+    a.download = `InterpreterPro-corte-idioma-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+  };
   $('descargar').onclick = () => {
     const blob = new Blob([$('informe').value], { type: 'text/plain' });
     const a = document.createElement('a');

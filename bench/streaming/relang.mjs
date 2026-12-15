@@ -2,7 +2,8 @@
 // guardó kroko-phrases.mjs con TOKENS=1 y escribe el texto final de cada llamada para puntuarlo con score.py.
 // Variantes (VAR): phrase = como la aplicación (un idioma por frase); split = la frase se parte en las pausas
 // (ningún modelo escribe nada durante GAP segundos) y cada tramo elige su idioma.
-// Uso: VAR=split GAP=0.5 node relang.mjs carpeta-json carpeta-salida
+// Uso: VAR=split GAP=0.5 node relang.mjs carpeta-json carpeta-salida (TURN=1: corte por cambio de idioma con margen 1;
+// también sirve el archivo «Descargar datos del corte de idioma» de la página de prueba, renombrado en minúsculas)
 import fs from 'fs';
 import path from 'path';
 import { chooseLang, textOf, splitLang } from '../../js/kroko.js';
@@ -21,7 +22,7 @@ for (const f of fs.readdirSync(dir).filter((x) => /^[a-z0-9]+\.json$/.test(x))) 
       const lang = chooseLang(p.en, p.es, prev); const t = textOf(lang === 'en' ? p.en : p.es);
       if (t) prev = lang; lines.push(t); parts.push(t ? [{ text: t, lang }] : []);
     } else {
-      const r = splitLang(p.en, p.es, prev, { gap: GAP, minWords: Number(process.env.MINW || 3) });
+      const r = splitLang(p.en, p.es, prev, { gap: GAP, minWords: Number(process.env.MINW || 3), turn: Number(process.env.TURN || 0) });
       if (r.text) prev = r.lang; lines.push(r.text); parts.push(r.parts);
     }
   }

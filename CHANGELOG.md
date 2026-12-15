@@ -2,6 +2,13 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.2.3] - 2026-12-15
+
+### Prueba de precisión: corte de idioma experimental
+- **La prueba mide un corte nuevo entre inglés y español**, sin cambiar todavía lo que hace la aplicación. El modelo de español escribe bastante bien el inglés corriente, así que no se calla mientras se habla inglés y la frase entera salía con un solo idioma (por ejemplo, «your weight was good when the nurse checked it. La enfermera checó su peso» como español). El corte nuevo busca, dentro de cada tramo, el punto en que un lado es claramente inglés y el otro claramente español.
+- El informe añade «CORTE DE IDIOMA EXPERIMENTAL»: el error con el corte actual y con el nuevo, con tres márgenes, sobre las mismas frases de Kroko.
+- Botón nuevo **«Descargar datos del corte de idioma»**: guarda lo que escribieron los dos modelos en cada frase (sin audio), para afinar el corte sin volver a pasar el audio.
+
 ## [1.2.2] - 2026-12-15
 
 ### Nuevo: «Copiar texto»

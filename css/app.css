@@ -114,6 +114,8 @@ button.foot-link { background: none; border: 0; min-height: 0; font: inherit; fo
 .cover-foot a.support-link { color: #f5a3b8; }
 body:not([data-win="true"]) .win-only { display: none !important; }
 body:not([data-lc="true"]) .lc-only { display: none !important; }
+body:not([data-nf="true"]) .nf-only { display: none !important; }
+.range-row:not([hidden]) { display: block; margin-top: 10px; font-size: 14px; }
 
 /* Modo acoplado: barra superior, subtítulos y, a un lado, los ajustes. */
 .workspace { height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: var(--bg); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
@@ -140,7 +142,8 @@ button.tool[aria-expanded="true"] { border-color: var(--accent); color: var(--ac
 .ws-progress::-moz-progress-bar { background: var(--accent); }
 .ws-note { margin: 10px 12px 0; }
 .ws-main { flex: 1 1 auto; min-height: 0; display: flex; gap: 12px; padding: 12px; }
-.ws-captions { flex: 1 1 auto; min-width: 0; min-height: 0; border-radius: 12px; border: 1px solid var(--line); }
+.ws-captions { flex: 1 1 auto; min-width: 0; min-height: 0; border-radius: 0; border: 0; }
+.ws-captions[hidden] { display: none; }
 .ws-captions .cap-scroll { padding: 16px 22px 22px; }
 .ws-side { flex: none; width: 400px; display: flex; flex-direction: column; min-height: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .workspace[data-side="closed"] .ws-side { display: none; }
@@ -272,21 +275,23 @@ dialog.screen, dialog.drawer { height: 100vh; max-height: 100vh; height: 100dvh;
 .themes .t-yellow[aria-pressed="true"] { background: #000; color: #ffd84d; }
 .themes .t-light[aria-pressed="true"] { background: #f6f6f1; color: #111418; }
 
-/* Pestañas del modo acoplado: Subtítulos | Historial. */
-.ws-tabs { display: inline-flex; flex: none; padding: 3px; gap: 3px; border-radius: 10px; background: rgba(127, 127, 127, .12); }
-.ws-tabs button { min-height: 36px; padding: 6px 14px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-weight: 600; font-size: 14px; white-space: nowrap; }
-.ws-tabs button:hover { color: var(--ink); }
-.ws-tabs button[aria-selected="true"] { background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
+/* Botón «Grabaciones»: muestra u oculta la lista plegable. */
+#ws-recs[aria-expanded="true"] { background: rgba(47, 124, 246, .14); border-color: rgba(47, 124, 246, .4); }
 .tab-count { display: inline-block; min-width: 20px; margin-left: 4px; padding: 1px 6px; border-radius: 999px; font-size: 11.5px; line-height: 17px; text-align: center; background: rgba(47, 124, 246, .16); color: var(--accent); }
 .tab-count:empty { display: none; }
-.workspace[data-tab="history"] .ws-captions, .workspace[data-tab="live"] .hist { display: none; }
 /* Botón de la portada con un pequeño reloj dibujado. */
 .hist-ico { display: inline-block; position: relative; width: 16px; height: 16px; margin: 0 8px -2px 0; border: 1.8px solid currentColor; border-radius: 50%; opacity: .9; }
 .hist-ico::before { content: ""; position: absolute; left: 5.5px; top: 2px; width: 1.8px; height: 5px; background: currentColor; }
 .hist-ico::after { content: ""; position: absolute; left: 5.5px; top: 6.2px; width: 4px; height: 1.8px; background: currentColor; }
 
-/* Historial: lista a la izquierda (todo el texto y cada grabación) y el texto a la derecha. */
+/* Subtítulos e historial: lista plegable a la izquierda («Todo el texto» y cada grabación) y el texto a la derecha. */
 .hist { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; gap: 12px; }
+.hist[data-nav="closed"] .hist-nav { display: none; }
+.hist-lines[hidden] { display: none; }
+/* Con los subtítulos a la vista, la cabecera es una sola fila discreta. */
+.hist-head:has(#hist-name[hidden]) { padding-top: 8px; padding-bottom: 8px; }
+.hist-head:has(#hist-name[hidden]) .hist-title h2 { font-size: 15px; display: inline; }
+.hist-head:has(#hist-name[hidden]) .hist-meta { display: inline; margin-left: 8px; }
 .hist-nav { flex: none; width: 250px; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
 .hist-list { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1 1 auto; min-height: 0; display: grid; align-content: start; gap: 2px; }
 button.hist-item { width: 100%; display: grid; gap: 2px; text-align: left; padding: 8px 10px; min-height: 0; border: 0; border-radius: 8px; background: transparent; font-weight: 600; font-size: 14px; }
@@ -361,7 +366,6 @@ button.hist-listen { position: absolute; z-index: 5; min-height: 34px; padding: 
   .hp-title { display: none; }
 }
 @media (max-width: 640px) {
-  .ws-tabs button { padding: 6px 10px; }
   .hist { gap: 0; }
   .hist-nav, .hist-main { border-radius: 0; border-width: 0 0 1px; }
   .hist-head { padding: 10px 12px; }
@@ -555,3 +559,4 @@ a.dl-btn:hover { filter: brightness(1.08); }
 .upd-bar { position: fixed; z-index: 50; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; flex-wrap: wrap; gap: 10px; max-width: min(720px, calc(100vw - 32px)); padding: 10px 12px 10px 16px; border-radius: 12px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 6px 24px rgba(0, 0, 0, .18); font-size: 14px; }
 .upd-bar > span { flex: 1 1 260px; }
 .upd-bar[hidden] { display: none; }
+.hist-main > .ws-captions { border-radius: 0; }

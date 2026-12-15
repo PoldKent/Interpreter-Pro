@@ -9,6 +9,8 @@
 //     loopback: true|false }                                      posterior) puede escuchar los altavoces de Windows
 //   { type: 'sys-pcm', d } · { type: 'sys-status', state, detail } audio de los altavoces (js/native-audio.js)
 //   { type: 'upd', state: 'ready'|'manual', version, url }        hay una versión nueva del programa (js/program-update.js)
+//   { type: 'float-closed' }                                       se cerró la ventana flotante propia del programa
+// lc-hello también indica floating: true (0.4 o posterior) si la ventana flotante es del programa (transparente).
 //   { type: 'lc-status', state: 'starting'|'ready'|'error'|'stopped', detail }
 //   { type: 'lc', lang: 'en'|'es', text, baseline }               texto completo de una ventana, cuando cambia;
 //                                                                 baseline: el que ya tenía al empezar la sesión
@@ -26,6 +28,7 @@ export class LcBridge {
     this.onSys = null;     // (state, detail) estado de la captura de los altavoces
     this.onUpdate = null;  // ({ state, version, url }) versión nueva del programa
     this.update = null;    // último aviso de versión nueva
+    this.onFloatClosed = null; // se cerró la ventana flotante del programa (por ejemplo, con Alt+F4)
     this.waiters = [];
     if (this.view) this.view.addEventListener('message', (e) => this.receive(e.data));
   }
@@ -36,6 +39,8 @@ export class LcBridge {
       if (this.onPcm) this.onPcm(m.d);
     } else if (m.type === 'sys-status') {
       if (this.onSys) this.onSys(m.state, m.detail || '');
+    } else if (m.type === 'float-closed') {
+      if (this.onFloatClosed) this.onFloatClosed();
     } else if (m.type === 'upd') {
       this.update = { state: m.state, version: m.version || '', url: m.url || '' };
       if (this.onUpdate) this.onUpdate(this.update);
@@ -45,7 +50,7 @@ export class LcBridge {
       this.state = m.state; this.detail = m.detail || '';
       if (this.onStatus) this.onStatus(this.state, this.detail);
     } else if (m.type === 'lc-hello') {
-      this.info = { version: m.version || '', liveCaptions: !!m.liveCaptions, loopback: !!m.loopback };
+      this.info = { version: m.version || '', liveCaptions: !!m.liveCaptions, loopback: !!m.loopback, floating: !!m.floating };
       this.waiters.splice(0).forEach((fn) => fn(this.info));
     }
   }

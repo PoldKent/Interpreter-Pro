@@ -2,6 +2,18 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.1.10] - 2026-12-15
+
+### Subtítulos e historial en una sola vista
+- **Ya no hay pestañas separadas.** El texto en vivo sigue debajo de todo lo anterior, separado por días («Hoy», «Ayer», …): basta con subir para leer lo dicho antes. La búsqueda, «Descargar texto» y «Borrar historial» están encima de los subtítulos.
+- Las frases con audio grabado llevan ▶: al pulsarlo, o al seleccionar la frase, se escucha desde ese punto y la frase que suena queda resaltada.
+- Las grabaciones del modo Manual están en una lista plegable a la izquierda (botón «Grabaciones»). Al elegir una, su texto ocupa el lugar de los subtítulos hasta volver a «Todo el texto». «Historial» en la portada abre la vista con la lista desplegada.
+
+### Programa portable para Windows 0.4
+- **Ventana flotante con transparencia real y siempre encima** de las demás aplicaciones, algo que el navegador no permite: el fondo de los subtítulos deja ver lo que hay detrás. La transparencia se regula en Ajustes › Subtítulos (el control solo aparece dentro del programa). La ventana se mueve arrastrando su barra y cambia de tamaño desde los bordes; si se cierra con Alt+F4, los subtítulos vuelven a la ventana principal.
+- **Icono propio** del ejecutable y de sus ventanas.
+- Las versiones 0.3 se actualizan solas a esta.
+
 ## [1.1.9] - 2026-12-15
 
 ### Nuevo: programa portable para Windows 0.3 (Windows 10 y 11)

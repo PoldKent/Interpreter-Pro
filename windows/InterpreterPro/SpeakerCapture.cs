@@ -21,7 +21,8 @@ internal sealed class SpeakerCapture : IDisposable
 
     // Trozo de audio listo para la página.
     public event Action<short[]>? Samples;
-    // (estado: running | stopped | error, nombre del dispositivo o detalle)
+    // (estado: running | stopped | error | recovered, nombre del dispositivo o detalle)
+    // recovered (0.7): la salida dejó de funcionar o cambió la predeterminada, y el programa volvió a conectarse solo.
     public event Action<string, string>? Status;
 
     readonly object gate = new();
@@ -32,6 +33,13 @@ internal sealed class SpeakerCapture : IDisposable
     readonly float[] read = new float[Chunk * 8];
     readonly List<short> pending = new(Chunk * 4);
     bool disposed;
+    // Salida pedida por la página ('' = la predeterminada de Windows) y número de petición: Stop lo cambia y así
+    // se abandonan los reintentos pendientes.
+    string? wanted;
+    int ask;
+
+    // Sigue la salida predeterminada de Windows: si cambia (por ejemplo, se conectan unos auriculares), se pasa a ella.
+    public bool FollowsDefault { get { lock (gate) return capture != null && string.IsNullOrEmpty(wanted); } }
 
     public bool Running { get { lock (gate) return capture != null; } }
     public string DeviceName { get; private set; } = "";
@@ -62,9 +70,49 @@ internal sealed class SpeakerCapture : IDisposable
     // (por ejemplo, se desconectaron los auriculares), se usa la predeterminada.
     public void Start(string? deviceId = null)
     {
+        lock (gate) { wanted = deviceId; ask++; }
+        if (Open(deviceId, out var error)) Status?.Invoke("running", DeviceName);
+        else if (error != null) Status?.Invoke("error", error);
+    }
+
+    // Vuelve a abrir la captura sin que la página lo pida: otra salida predeterminada, o la anterior dejó de funcionar.
+    public void Reconnect()
+    {
+        int me;
+        string? id;
         lock (gate)
         {
-            if (disposed || capture != null) return;
+            if (disposed || capture == null) return;
+            me = ask; id = wanted;
+            StopLocked();
+        }
+        if (Open(id, out _, me)) Status?.Invoke("recovered", DeviceName);
+        else Retry(me, id, "no se pudo volver a abrir la salida de audio");
+    }
+
+    // Tres intentos más (1, 2 y 4 s después) con la salida pedida o, si ya no existe, la predeterminada.
+    void Retry(int me, string? id, string why)
+    {
+        _ = Task.Run(async () =>
+        {
+            foreach (var wait in new[] { 1000, 2000, 4000 })
+            {
+                await Task.Delay(wait);
+                lock (gate) { if (disposed || me != ask || capture != null) return; }
+                if (Open(id, out _, me)) { Status?.Invoke("recovered", DeviceName); return; }
+            }
+            lock (gate) { if (me != ask) return; }
+            Status?.Invoke("error", why);
+        });
+    }
+
+    // Devuelve false (con error) si no se pudo; error null si se abandonó porque la página ya pidió otra cosa.
+    bool Open(string? deviceId, out string? error, int? onlyIf = null)
+    {
+        error = null;
+        lock (gate)
+        {
+            if (disposed || capture != null || (onlyIf is int a && a != ask)) return false;
             try
             {
                 using var enumerator = new MMDeviceEnumerator();
@@ -112,17 +160,17 @@ internal sealed class SpeakerCapture : IDisposable
             catch (Exception ex)
             {
                 StopLocked();
-                Status?.Invoke("error", ex.Message);
-                return;
+                error = ex.Message;
+                return false;
             }
         }
-        Status?.Invoke("running", DeviceName);
+        return true;
     }
 
     public void Stop()
     {
         bool was;
-        lock (gate) { was = capture != null; StopLocked(); }
+        lock (gate) { was = capture != null; ask++; StopLocked(); }
         if (was) Status?.Invoke("stopped", "");
     }
 
@@ -172,13 +220,17 @@ internal sealed class SpeakerCapture : IDisposable
 
     void OnStopped(object? sender, StoppedEventArgs e)
     {
+        int me;
+        string? id;
         lock (gate)
         {
             if (sender != capture) return;
             StopLocked();
+            me = ask; id = wanted;
         }
-        // Por ejemplo, se desconectaron los auriculares que eran la salida predeterminada.
-        Status?.Invoke("error", e.Exception?.Message ?? "la salida de audio dejó de estar disponible");
+        // Por ejemplo, se desconectaron los auriculares que eran la salida predeterminada: se vuelve a intentar sola
+        // (con la predeterminada si la elegida ya no existe) antes de avisar a la página.
+        Retry(me, id, e.Exception?.Message ?? "la salida de audio dejó de estar disponible");
     }
 
     public void Dispose()

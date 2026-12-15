@@ -14,6 +14,7 @@ import { initPrivacyUI } from './privacy-ui.js';
 import { LcBridge } from './lc-bridge.js';
 import { NativeAudio, NATIVE, isNative } from './native-audio.js';
 import { setupProgramUpdate, PROGRAM_PAGE } from './program-update.js';
+import { setupUpdateCheck } from './update-check.js';
 import { LcHybrid, LC_SILENT_MS } from './lc-hybrid.js';
 
 const $ = (id) => document.getElementById(id);
@@ -267,7 +268,7 @@ function loadMessage(kind, m) {
     return true;
   }
   if (m.type === 'status') { setStatus(m.message, 'busy'); return true; }
-  if (m.type === 'warn') { showNote(m.message); return true; }
+  if (m.type === 'warn') { showNote(m.message, { help: 'tarjeta-grafica' }); return true; }
   return false;
 }
 
@@ -296,7 +297,21 @@ class Engine {
       : `moonshine|${settings.mModel}`;
   }
   stale() { return this.loadedKey && this.loadedKey !== this.key(); }
-  stop() { if (this.worker) this.worker.terminate(); this.worker = null; this.ready = false; this.loading = null; this.loadedKey = ''; }
+  stop() {
+    if (this.worker) this.worker.terminate();
+    this.worker = null; this.ready = false; this.loading = null; this.loadedKey = '';
+    if (this.benchWaiter) { this.benchWaiter(null); this.benchWaiter = null; }
+  }
+  // Repite la prueba de velocidad de la carga (una frase de 3 s) con el modelo ya listo. Devuelve los ms, o null.
+  bench() {
+    if (!this.ready || !this.worker || this.busy || this.benchWaiter) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const t = setTimeout(() => { if (this.benchWaiter === done) this.benchWaiter = null; resolve(null); }, 30000);
+      const done = (ms) => { clearTimeout(t); resolve(ms); };
+      this.benchWaiter = done;
+      this.worker.postMessage({ type: 'bench' });
+    });
+  }
   load() {
     const key = this.key();
     if (this.ready && this.loadedKey === key) return Promise.resolve();
@@ -310,6 +325,7 @@ class Engine {
       this.worker.onmessage = (e) => {
         const m = e.data;
         if (loadMessage(this.kind, m)) return;
+        if (m.type === 'bench') { const w = this.benchWaiter; this.benchWaiter = null; if (w) w(m.ms); return; }
         if (m.type === 'ready') {
           this.ready = true; this.loadedKey = key; this.loading = null; this.device = m.device; this.warmMs = m.warmMs; this.threads = m.threads;
           engineInfo[this.kind] = `${labelOf(m.model)} en ${m.device === 'webgpu' ? 'GPU' : 'CPU'}${m.threads > 1 ? ` (${m.threads} hilos)` : ''}`;
@@ -324,7 +340,9 @@ class Engine {
           if (m.type === 'error') {
             console.error(m.message);
             diag.error(m.message);
-            if (!(this.kind === 'whisper' && pairs.has(m.segment))) showNote('Error de transcripción: ' + m.message);
+            // Un error de la corrección con la tarjeta gráfica no detiene nada: esa frase se queda con Kroko.
+            if (this.kind === 'whisper') { if (!pairs.has(m.segment)) showNote('Error en la corrección con la tarjeta gráfica: ' + m.message + '. La frase se queda con el texto de Kroko.', { help: 'tarjeta-grafica' }); }
+            else transcriptionError(m.message);
             if (m.kind === 'final') onResult({ ...m, type: 'result', text: '', lang: '', failed: true }, this.kind);
           } else onResult(m, this.kind);
           this.pump();
@@ -393,7 +411,7 @@ class StreamEngine {
         if (loadMessage(this.kind, m)) return;
         if (m.type === 'ready') { resolve(); return; }
         if (m.type === 'error' && !this.ready) { reject(loadError(m)); return; }
-        if (m.type === 'error') { console.error(m.message); diag.error(m.message); showNote('Error de transcripción: ' + m.message); return; }
+        if (m.type === 'error') { console.error(m.message); diag.error(m.message); transcriptionError(m.message); return; }
         if (m.type === 'tokens') this.onTokens(m);
       };
       w.onerror = (e) => { if (!this.ready) reject(new Error(e.message || 'No se pudo iniciar el motor de reconocimiento.')); };
@@ -517,10 +535,14 @@ const asr = {
       // Moonshine, más ligero, en esta sesión. La próxima vez se vuelve a intentar.
       console.warn(settings.engine, 'no disponible:', e);
       diag.note('modelo ligero en lugar de ' + settings.engine, e.download ? `descarga: ${e.download.reason}` : (e.message || String(e)));
+      const wanted = settings.engine;
       settings.engine = 'moonshine';
+      // «Reintentar»: vuelve al modelo de máxima precisión y empieza de nuevo (lo ya descargado sigue en la caché).
+      const retry = { label: 'Reintentar con el modelo de máxima precisión', run: async () => { hideNote(); if (running) stop(); settings.engine = wanted; await start(); } };
       showNote(e.download
-        ? `No se pudo completar la descarga del modelo de reconocimiento: ${e.download.reason}${fileNote(e.download)}. Se utiliza el modelo ligero en esta sesión.`
-        : 'No se pudo cargar el modelo de máxima precisión en este equipo; se utiliza el modelo ligero. Detalle: ' + (e.message || e));
+        ? `No se pudo completar la descarga del modelo de reconocimiento: ${e.download.reason}${fileNote(e.download)}. Se utiliza el modelo ligero en esta sesión; la descarga se reintentará sola la próxima vez que pulse Empezar y continuará donde quedó.`
+        : 'No se pudo cargar el modelo de máxima precisión en este equipo; se utiliza el modelo ligero en esta sesión. Detalle: ' + (e.message || e),
+      { help: e.download ? 'descarga' : 'error-transcripcion', actions: [retry] });
       await this.loadNeeded();
     }
   },
@@ -555,6 +577,8 @@ function showEngineInfo() {
   if (gpuProfile()) {
     const c = corrector.state === 'ready' ? `corrección con ${engineInfo.whisper}`
       : corrector.state === 'loading' ? `corrección con la tarjeta gráfica: ${corrector.note || 'preparando el modelo…'}`
+      : corrector.state === 'testing' ? 'corrección con la tarjeta gráfica: repitiendo la prueba de velocidad…'
+      : corrector.state === 'paused' ? 'corrección con la tarjeta gráfica en pausa (se reanuda sola en un minuto)'
       : `sin corrección de la tarjeta gráfica${corrector.why ? ` (${corrector.why})` : ''}`;
     el.textContent = `Modelo ${engineInfo.kroko || 'Kroko'} · ${c}`;
   } else if (settings.engine === 'hybrid') {
@@ -568,48 +592,78 @@ function showEngineInfo() {
 // la GPU. Si su versión coincide razonablemente con la de Kroko (ver chooseFinal), la sustituye.
 // Antes, Parakeet escribía el texto en vivo en la CPU y cada frase esperaba a Parakeet y a Whisper: en un equipo
 // con buena CPU y gráfica integrada, o con CPU modesta y tarjeta gráfica, uno de los dos frenaba todo.
-// Velocidad mínima: la prueba de una frase de 3 s al cargar (warmMs) debe tardar menos de SLOW_GPU_MS. Si tarda
-// más, la tarjeta gráfica no se usa y se recuerda para ese adaptador (no se vuelve a cargar): 30 días, o 180 si
-// tardó más de cinco veces el límite.
+// Velocidad mínima: la prueba de una frase de 3 s al cargar (warmMs) debe tardar menos de SLOW_GPU_MS.
+// Una sola prueba lenta no basta para descartar la tarjeta gráfica (v1.3.0): justo al cargar, el equipo aún está
+// abriendo Kroko, Live Captions o la llamada, y una tarjeta gráfica potente (como una Radeon RX 9070) llegaba a dar
+// una prueba lenta y quedaba descartada 30 días. Ahora, si la primera prueba es lenta, se repite sola dos veces más
+// (RECHECK_WAITS) con el modelo ya cargado; basta con que una salga rápida. Solo si las tres son lentas y la ventana
+// estaba a la vista se recuerda para ese adaptador: 7 días, o 30 si tardó más de cinco veces el límite.
 const SLOW_GPU_MS = 1500;
+const RECHECK_WAITS = [8000, 30000];
 // Tiempo que se espera la corrección después de la frase definitiva de Kroko antes de mostrar esta como definitiva.
 // Si Whisper llega más tarde, corrige la frase en su sitio.
 const CORRECTION_WAIT_MS = 800;
 // Si Kroko no escribió nada, se espera algo más: Whisper puede haber oído una frase que Kroko omitió.
 const EMPTY_WAIT_MS = 4000;
 // Si las correcciones llegan, de mediana, más de LATE_MS después del final de la frase, la tarjeta gráfica no da
-// abasto en este equipo: se deja de usar en esta sesión (Kroko sigue escribiendo y corrigiendo el texto en vivo).
+// abasto en ese momento (por ejemplo, otro programa la ocupa): la corrección se pausa PAUSE_MS y se reanuda sola.
+// Antes se desactivaba y se recordaba un mes, aunque fuera un atasco pasajero. Tras MAX_PAUSES pausas en la misma
+// sesión, se deja de usar hasta la próxima vez que se pulse Empezar (sin recordarlo).
 const LATE_MS = 5000;
+const PAUSE_MS = 60000;
+const MAX_PAUSES = 3;
 // Frases esperando a la tarjeta gráfica: con más, la más antigua se queda con la versión de Kroko.
 const MAX_WAITING = 2;
 const GPU_KEY = 'ip.gpu.v1';
+const gpuNoteOpts = () => ({ help: 'tarjeta-grafica', actions: [{ label: 'Volver a probar la tarjeta gráfica', run: retestGpu }] });
 const corrector = {
-  state: 'idle', // idle · loading · ready · off
-  why: '', note: '', reason: '', files: {}, lat: [],
+  state: 'idle', // idle · loading · testing · ready · paused · off
+  why: '', note: '', reason: '', files: {}, lat: [], pauses: 0, timer: 0, retried: false,
   active() { return this.state === 'ready' && whisperTrusted && engines.whisper.ready; },
   start() {
-    if (this.state === 'loading' || (this.state === 'ready' && engines.whisper.ready)) return;
-    // Desactivada por lentitud (o por un error que no es de descarga): no se reintenta en esta sesión.
-    if (this.state === 'off' && this.reason !== 'download') return;
-    if (this.state === 'off' && gpuRetry.state !== 'ready') return;
+    if (['loading', 'testing', 'paused'].includes(this.state) || (this.state === 'ready' && engines.whisper.ready)) return;
+    // Desactivada por lentitud: no se reintenta en esta sesión (salvo con «Volver a probar»). Un error al iniciar
+    // se reintenta solo una vez (ver off).
+    if (this.state === 'off' && !['download', 'error', 'retest'].includes(this.reason)) return;
+    if (this.state === 'off' && this.reason === 'download' && gpuRetry.state !== 'ready') return;
     if (gpuRetry.state === 'ready') gpuRetry.state = 'idle';
     const slow = rememberedSlowGpu();
     if (slow && !TEST_MODE) { this.off('slow', `tarjeta gráfica lenta: ${secs(slow.ms)} s por frase`); return; }
-    this.state = 'loading'; this.note = ''; this.files = {}; this.lat = [];
+    this.state = 'loading'; this.note = ''; this.files = {}; this.lat = []; this.pauses = 0;
     showEngineInfo();
-    engines.whisper.load().then(() => {
+    engines.whisper.load().then(async () => {
       // Whisper large-v3-turbo sin GPU sería mucho más lento que el habla.
       if (!TEST_MODE && engines.whisper.device !== 'webgpu') throw Object.assign(new Error('WebGPU no disponible en el proceso del modelo'), { nogpu: true });
-      const ms = engines.whisper.warmMs || 0;
+      let ms = engines.whisper.warmMs || 0;
       console.info('Prueba de velocidad de la tarjeta gráfica:', ms, 'ms por frase');
       if (!TEST_MODE && ms > SLOW_GPU_MS) {
-        rememberSlowGpu(ms);
-        this.off('slow', `tarjeta gráfica lenta: ${secs(ms)} s por frase`);
-        showNote(`La tarjeta gráfica de este equipo tardó ${secs(ms)} s en revisar una frase de prueba: no es lo bastante rápida para corregir en tiempo real.`
-          + ' Se utiliza Kroko en la CPU, que escribe el texto mientras se habla y corrige cada frase al terminarla, como en los equipos sin tarjeta gráfica.');
-        return;
+        // Se repite la prueba sola antes de descartar la tarjeta gráfica; mientras tanto, Kroko corrige.
+        this.state = 'testing'; this.note = 'repitiendo la prueba de velocidad';
+        showEngineInfo();
+        const tries = [ms];
+        let seen = document.visibilityState === 'visible';
+        for (const wait of RECHECK_WAITS) {
+          await new Promise((r) => setTimeout(r, wait));
+          if (this.state !== 'testing' || !engines.whisper.ready) return; // se detuvo entretanto
+          seen = seen && document.visibilityState === 'visible';
+          const again = await engines.whisper.bench();
+          if (this.state !== 'testing') return;
+          if (again != null) tries.push(again);
+          console.info('Prueba de velocidad repetida:', again, 'ms por frase');
+          if (again != null && again <= SLOW_GPU_MS) break;
+        }
+        ms = Math.min(...tries);
+        diag.note('prueba de la tarjeta gráfica', tries.map((t) => `${secs(t)} s`).join(' · '));
+        if (ms > SLOW_GPU_MS) {
+          // Solo se recuerda si la página estaba a la vista: oculta, el navegador le da menos prioridad.
+          if (seen) rememberSlowGpu(ms);
+          this.off('slow', `tarjeta gráfica lenta: ${secs(ms)} s por frase`);
+          showNote(`La tarjeta gráfica tardó ${tries.map((t) => `${secs(t)} s`).join(', ')} en revisar una frase de prueba (tres intentos; el límite es ${secs(SLOW_GPU_MS)} s), así que en esta sesión Kroko escribe y corrige el texto en la CPU, como en los equipos sin tarjeta gráfica.`
+            + (seen ? ' Se volverá a probar sola dentro de 7 días; si la tarjeta gráfica es potente, pulse «Volver a probar» con los demás programas cerrados.' : ' La ventana estaba oculta durante la prueba; se volverá a probar la próxima vez que pulse Empezar.'), gpuNoteOpts());
+          return;
+        }
       }
-      this.state = 'ready'; this.why = '';
+      this.state = 'ready'; this.why = ''; this.note = '';
       diag.gpuReady({ prueba_ms: Math.round(ms) });
       showEngineInfo();
     }).catch((e) => {
@@ -620,22 +674,64 @@ const corrector = {
         this.off('download', 'descarga pendiente');
         showNote(`No se pudo completar la descarga del modelo de alta precisión para la tarjeta gráfica: ${d.reason}`
           + `${fileNote(d)}. El problema está en la descarga, no en la tarjeta gráfica.`
-          + ' Mientras tanto, Kroko escribe y corrige el texto en la CPU. La descarga continúa en segundo plano;'
-          + ' cuando termine, la corrección con la tarjeta gráfica se activará sola.');
+          + ' Mientras tanto, Kroko escribe y corrige el texto en la CPU. La descarga continúa sola en segundo plano;'
+          + ' cuando termine, la corrección con la tarjeta gráfica se activará sola.', { help: 'descarga' });
         retryGpuDownload();
+      } else if (!this.retried && !e.nogpu) {
+        // Un error al iniciar (por ejemplo, la tarjeta gráfica ocupada por otro programa): se reintenta solo una vez.
+        this.retried = true;
+        this.off('error', 'no se pudo iniciar; se reintenta en 30 s');
+        showNote('No se pudo iniciar la corrección con la tarjeta gráfica; Kroko escribe y corrige el texto en la CPU. La aplicación lo volverá a intentar sola dentro de 30 segundos. Detalle: ' + (e.message || e), { help: 'tarjeta-grafica' });
+        this.timer = setTimeout(() => { if (running && gpuProfile() && this.state === 'off') this.start(); }, 30000);
       } else {
-        this.off('error', 'no se pudo iniciar');
-        showNote('No se pudo iniciar la corrección con la tarjeta gráfica; Kroko escribe y corrige el texto en la CPU. Detalle: ' + (e.message || e));
+        this.off('final', 'no se pudo iniciar');
+        showNote(e.nogpu
+          ? 'El navegador no deja usar la tarjeta gráfica al modelo de corrección (WebGPU no está disponible en su proceso), así que Kroko escribe y corrige el texto en la CPU. Suele resolverse actualizando el navegador o el controlador de la tarjeta gráfica.'
+          : 'No se pudo iniciar la corrección con la tarjeta gráfica (segundo intento); Kroko escribe y corrige el texto en la CPU. Detalle: ' + (e.message || e), gpuNoteOpts());
       }
     });
   },
   off(reason, why) {
+    clearTimeout(this.timer);
     engines.whisper.stop(); delete engineInfo.whisper;
     this.state = 'off'; this.reason = reason; this.why = why;
     diag.note('sin corrección de la tarjeta gráfica', `${reason} (${why})`);
-    // Las frases que esperaban la corrección se quedan con la versión de Kroko.
-    for (const [id, pair] of pairs) if (!pair.whisper) pairResult({ type: 'result', kind: 'final', segment: id, text: '', lang: '', skipped: true }, 'whisper');
+    this.flush();
     showEngineInfo();
+  },
+  // Las frases que esperaban la corrección se quedan con la versión de Kroko.
+  flush() {
+    for (const [id, pair] of pairs) if (!pair.whisper) pairResult({ type: 'result', kind: 'final', segment: id, text: '', lang: '', skipped: true }, 'whisper');
+  },
+  // Atasco pasajero: el modelo sigue cargado, pero las frases no se le envían durante PAUSE_MS.
+  pause() {
+    this.pauses++;
+    this.lat = [];
+    if (this.pauses >= MAX_PAUSES) {
+      this.off('busy', 'la tarjeta gráfica no da abasto');
+      showNote('La tarjeta gráfica no consiguió corregir las frases a tiempo varias veces seguidas (suele ocurrir cuando otro programa, como un juego o un editor de vídeo, la está usando). Durante esta sesión, Kroko escribe y corrige el texto en la CPU; se volverá a intentar al pulsar Empezar.', gpuNoteOpts());
+      return;
+    }
+    this.state = 'paused'; this.why = 'pausa de un minuto';
+    diag.note('corrección de la tarjeta gráfica en pausa', `${this.pauses}`);
+    this.flush();
+    showEngineInfo();
+    showNote('La tarjeta gráfica tardó demasiado en corregir las últimas frases, probablemente porque otro programa la está usando. La corrección se pausa un minuto y se reanudará sola; mientras tanto, Kroko escribe y corrige el texto.', { help: 'tarjeta-grafica' });
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      if (this.state !== 'paused') return;
+      this.state = engines.whisper.ready ? 'ready' : 'off';
+      this.why = '';
+      showEngineInfo();
+    }, PAUSE_MS);
+  },
+  // Al detener: se cancelan las pruebas y pausas en curso (la próxima sesión empieza de cero).
+  reset() {
+    clearTimeout(this.timer);
+    if (this.state === 'testing') { engines.whisper.stop(); delete engineInfo.whisper; this.state = 'idle'; }
+    if (this.state === 'paused') this.state = engines.whisper.ready ? 'ready' : 'idle';
+    if (this.state === 'off' && this.reason !== 'download') { this.state = 'idle'; this.reason = ''; }
+    this.retried = false; this.pauses = 0; this.why = '';
   },
   progress(m) {
     if (m.type === 'status') this.note = m.message.replace(/…$/, '').toLowerCase() + '…';
@@ -661,25 +757,43 @@ const corrector = {
   },
   // Tiempo desde el final de la frase hasta la corrección.
   measure(ms) {
+    // Con la ventana oculta, el navegador le da menos prioridad: esas medidas no cuentan.
+    if (document.visibilityState !== 'visible' && !floating) return;
     this.lat.push(ms);
     if (this.lat.length > 8) this.lat.shift();
-    if (TEST_MODE || this.lat.length < 6) return;
+    if (TEST_MODE || this.lat.length < 6 || this.state !== 'ready') return;
     const median = this.lat.slice().sort((x, y) => x - y)[this.lat.length >> 1];
-    if (median > LATE_MS) {
-      rememberSlowGpu(median);
-      this.off('slow', 'la tarjeta gráfica no da abasto');
-      showNote('La tarjeta gráfica de este equipo no consigue corregir las frases a tiempo; durante esta sesión Kroko escribe y corrige el texto en la CPU.');
-    }
+    if (median > LATE_MS) this.pause();
   },
 };
+
+// «Volver a probar la tarjeta gráfica» (botón de los avisos): olvida el resultado lento y repite la prueba ahora.
+function retestGpu() {
+  try { localStorage.removeItem(GPU_KEY); } catch (e) { /* */ }
+  whisperTrusted = true; agreement.length = 0; mismatchRetry = false;
+  if (corrector.state === 'ready' || corrector.state === 'loading' || corrector.state === 'testing') { showNote('La tarjeta gráfica ya se está usando para corregir las frases.'); return; }
+  corrector.reset();
+  corrector.state = 'off'; corrector.reason = 'retest';
+  if (running && gpuProfile()) {
+    corrector.start();
+    showNote('Se está repitiendo la prueba de la tarjeta gráfica. Mientras tanto, Kroko sigue escribiendo el texto.');
+  } else if (!MOBILE && settings.engine === 'kroko') {
+    // Se había quedado en el perfil sin tarjeta gráfica: se comprueba de nuevo si hay una útil.
+    gpuCheck = null;
+    capableGpu().then((ok) => {
+      if (ok) { settings.engine = 'hybrid'; settings.model = 'turbo'; settings.device = 'auto'; showEngine(); }
+      showNote(ok ? 'Resultado anterior olvidado: la tarjeta gráfica se probará de nuevo al pulsar Empezar.' : 'El navegador no encuentra una tarjeta gráfica útil (WebGPU). Actualice el navegador o el controlador de la tarjeta gráfica.', { help: 'tarjeta-grafica' });
+    });
+  } else showNote('Resultado anterior olvidado: la tarjeta gráfica se probará de nuevo al pulsar Empezar.');
+}
 
 function rememberedSlowGpu() {
   try {
     const g = JSON.parse(localStorage.getItem(GPU_KEY) || 'null');
     // Muy lenta (más de 5 veces el límite, como una gráfica integrada con 16 s por frase): no mejorará con el tiempo,
-    // así que no se vuelve a cargar el modelo en 6 meses. Si no, se prueba otra vez al mes (por ejemplo, tras
+    // así que no se vuelve a cargar el modelo en un mes. Si no, se prueba otra vez a la semana (por ejemplo, tras
     // actualizar el controlador). Cada prueba carga 1,6 GB en la tarjeta gráfica y la deja ocupada varios segundos.
-    const days = g && g.ms > SLOW_GPU_MS * 5 ? 180 : 30;
+    const days = g && g.ms > SLOW_GPU_MS * 5 ? 30 : 7;
     if (g && g.key === gpuAdapterKey && Date.now() - g.at < days * 864e5) return g;
   } catch (e) { /* sin almacenamiento */ }
   return null;
@@ -693,6 +807,7 @@ function rememberSlowGpu(ms) {
 // continúa donde quedó el anterior. Al terminar, la corrección con la tarjeta gráfica se activa sola.
 const GPU_RETRY_WAITS = [20e3, 60e3, 180e3, 300e3, 600e3];
 const gpuRetry = { state: 'idle' }; // idle · downloading · ready · failed
+let GPU_RETRY_NOW = false; // «Reintentar la descarga ahora»: el primer intento sin esperar
 const bgWorkers = new Set(); // descargas en segundo plano (se detienen antes de «Borrar todos los datos»)
 function downloadOnly(file, msg) {
   return new Promise((resolve, reject) => {
@@ -714,7 +829,8 @@ function retryGpuDownload() {
   gpuRetry.state = 'downloading';
   (async () => {
     for (const wait of GPU_RETRY_WAITS) {
-      await new Promise((r) => setTimeout(r, wait));
+      await new Promise((r) => setTimeout(r, GPU_RETRY_NOW ? 0 : wait));
+      GPU_RETRY_NOW = false;
       try {
         await downloadOnly('./asr-worker.js', { modelKey: 'turbo', devicePref: settings.device });
         gpuRetry.state = 'ready';
@@ -726,7 +842,8 @@ function retryGpuDownload() {
       } catch (e) { console.warn('Descarga en segundo plano sin completar:', e); }
     }
     gpuRetry.state = 'failed';
-    showNote('No fue posible descargar el modelo para la tarjeta gráfica. En esta sesión, Kroko sigue escribiendo y corrigiendo el texto en la CPU; se volverá a intentar la próxima vez que abra la aplicación.');
+    showNote('No fue posible descargar el modelo para la tarjeta gráfica tras varios intentos. En esta sesión, Kroko sigue escribiendo y corrigiendo el texto en la CPU; se volverá a intentar solo la próxima vez que abra la aplicación.',
+      { help: 'descarga', actions: [{ label: 'Reintentar la descarga ahora', run: () => { gpuRetry.state = 'idle'; GPU_RETRY_NOW = true; retryGpuDownload(); hideNote(); } }] });
   })();
 }
 
@@ -812,7 +929,16 @@ lcBridge.onText = (lang, text, now, baseline) => {
 };
 lcBridge.onStatus = (state, detail) => {
   diag.note('Live Captions', detail ? `${state}: ${detail}` : state);
-  if (state === 'error' && running) showNote(`No se pudieron abrir los subtítulos en directo de Windows (${detail || 'error desconocido'}). El texto en vivo lo escribe Interpreter Pro.`);
+  if (state === 'ready') lcSince = performance.now();
+  if (state !== 'error' || !running || !lcRunning) return;
+  // Se vuelven a abrir solas una vez (programa 0.7 o posterior); si fallan otra vez, se avisa con la solución.
+  if (lcErrors++ === 0 && lcBridge.canFix) {
+    clearTimeout(lcRetry);
+    lcRetry = setTimeout(() => { if (running && lcRunning) lcBridge.restart(); }, 3000);
+    return;
+  }
+  showNote(`No se pudieron abrir los subtítulos en directo de Windows (${detail || 'error desconocido'})${lcErrors > 1 ? ', ni siquiera al volver a intentarlo' : ''}. El texto en vivo lo escribe Interpreter Pro, con la misma precisión.`,
+    { help: 'live-captions', actions: [lcBridge.canFix && { label: 'Volver a intentarlo', run: () => { lcErrors = 1; lcBridge.restart(); hideNote(); } }] });
 };
 // Programa 0.4 o posterior: la ventana flotante es una ventana propia del programa, siempre encima y con
 // transparencia real (windows/InterpreterPro/FloatWindow.cs).
@@ -832,11 +958,41 @@ lcBridge.hello().then((info) => {
 // Programa 0.5 o posterior: la lista de salidas de Windows llega (y se actualiza sola al conectar o desconectar
 // unos auriculares, o al cambiar la predeterminada).
 nativeAudio.onOutputs = () => listDevices({ outputs: false });
+// La salida de audio desapareció a mitad de la sesión (por ejemplo, se desconectaron los auriculares). El programa 0.7
+// ya lo intenta solo con la salida predeterminada; si aun así falla (o con un programa anterior), la página vuelve a
+// empezar la escucha una vez por su cuenta. Si tampoco funciona, el aviso ofrece volver a intentarlo.
+let sysRestarts = 0;
 nativeAudio.onError = (detail) => {
   diag.note('Altavoces de Windows', detail || 'error');
-  if (running) showNote(`Se dejó de escuchar los altavoces de Windows${detail ? ` (${detail})` : ''}. Pulse Detener y luego Empezar para volver a abrir la salida de audio predeterminada.`);
+  if (!running) return;
+  const what = `Se dejó de escuchar los altavoces de Windows${detail ? ` (${detail})` : ''}.`;
+  if (sysRestarts++ === 0) {
+    stop();
+    start().then(() => {
+      if (running) showNote(`${what} Interpreter Pro volvió a empezar la escucha automáticamente con la salida de audio predeterminada de Windows.`, { help: 'altavoces' });
+    });
+    return;
+  }
+  showNote(`${what} No se pudo volver a abrir la salida de audio automáticamente.`,
+    { help: 'altavoces', actions: [{ label: 'Volver a empezar la escucha', run: async () => { sysRestarts = 0; hideNote(); if (running) stop(); await start(); } }] });
+};
+// Programa 0.7: volvió a conectar solo la salida de audio (otra salida predeterminada, auriculares, etc.).
+nativeAudio.onRecovered = (name) => {
+  diag.note('Altavoces de Windows', 'reconectados');
+  if (running) showNote(`La salida de audio de Windows cambió o dejó de responder; Interpreter Pro volvió a conectarse automáticamente y sigue escuchando ${name || 'los altavoces predeterminados'}.`, { help: 'altavoces' });
 };
 setupProgramUpdate(lcBridge, () => running || starting);
+// «Buscar actualizaciones»: en Ajustes y en el pie de la portada (este abre los Ajustes en esa tarjeta).
+const updateCheck = setupUpdateCheck({
+  $, bridge: lcBridge, busy: () => running || starting,
+  current: (($('app-version') || {}).textContent || '').trim().replace(/^v/, ''),
+});
+$('foot-upd').addEventListener('click', () => {
+  openDialog('settings-dlg');
+  const card = $('update-section');
+  if (card) card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  updateCheck.check();
+});
 // Una grabación del Historial que se escucha también sale por los altavoces: mientras suena, no se transcribe.
 {
   const hp = document.getElementById('hp-audio');
@@ -851,23 +1007,48 @@ setupProgramUpdate(lcBridge, () => running || starting);
 $('open-test').addEventListener('click', () => { if (running) stop(); location.href = 'prueba.html'; });
 
 // Live Captions abierta pero sin escribir nada mientras nuestro motor ya escribió varias frases: no oye el mismo
-// audio. Se avisa una vez por sesión; el texto en vivo sigue siendo el de Kroko.
-let lcFinals = 0, lcWarned = false;
+// audio. Live Captions solo oye la salida predeterminada de Windows y, si se activa «Incluir audio del micrófono», el
+// micrófono predeterminado; muchas veces la conversación llega por el micrófono (o por CABLE Output de VB-Cable, que
+// para Windows es un micrófono). Desde la v1.3.0 (programa 0.7) se corrige solo: la primera vez, el programa activa
+// en Live Captions el sonido del equipo y el micrófono y la vuelve a abrir. Si sigue sin oír, se explica por qué con
+// un enlace a la ayuda. Mientras tanto, el texto en vivo lo escribe Kroko.
+let lcFinals = 0, lcWarned = false, lcFixes = 0, lcSince = 0, lcErrors = 0, lcRetry = 0;
 function lcCheckDeaf(m) {
   if (!lcRunning || lcBridge.state !== 'ready' || lcWarned || !clean(m.text)) return;
-  if (++lcFinals >= 4 && performance.now() - lcHybrid.lastChange > 20000) {
-    lcWarned = true;
-    diag.note('Live Captions', 'no oye el audio');
-    showNote('Los subtítulos en directo de Windows no están oyendo esta conversación, así que el texto en vivo lo escribe Interpreter Pro. Live Captions oye los altavoces predeterminados de Windows y, si se activa «Incluir audio del micrófono» en sus ajustes, el micrófono predeterminado.');
+  if (++lcFinals < 4 || performance.now() - Math.max(lcHybrid.lastChange, lcSince) <= 20000) return;
+  diag.note('Live Captions', 'no oye el audio');
+  if (lcFixes === 0 && lcBridge.fix()) {
+    // Se recuerda: las próximas veces Live Captions se abre ya oyendo el sonido del equipo y el micrófono.
+    try { localStorage.setItem(LC_FIX_KEY, '1'); } catch (e) { /* */ }
+    lcFixes++; lcFinals = 0; lcSince = performance.now();
+    showNote('Los subtítulos en directo de Windows (Live Captions) no estaban oyendo esta conversación. Interpreter Pro activó en Live Captions «Incluir audio del micrófono» y el sonido del equipo, y las está volviendo a abrir (unos segundos). Mientras tanto, el texto en vivo lo escribe Interpreter Pro.', { help: 'live-captions' });
+    return;
   }
+  lcWarned = true;
+  const via = settings.source !== 'mic' && !isNative(resolveSysDevice()) ? systemVia() : '';
+  showNote((lcFixes ? 'Live Captions sigue sin oír esta conversación, aunque ya oye el sonido del equipo y el micrófono predeterminados de Windows.' : 'Los subtítulos en directo de Windows (Live Captions) no están oyendo esta conversación.')
+    + ' El texto en vivo lo escribe Interpreter Pro, con la misma precisión.'
+    + (via ? ` El sonido de la llamada llega por ${via}: para que Live Captions lo oiga, ese dispositivo debe ser el micrófono predeterminado de Windows o sonar por los altavoces predeterminados.` : ' Compruebe que el micrófono elegido en Ajustes es también el micrófono predeterminado de Windows.'),
+  { help: 'live-captions', actions: [lcBridge.canFix && { label: 'Volver a abrir Live Captions', run: () => { lcWarned = false; lcFinals = 0; lcSince = performance.now(); lcBridge.fix(); hideNote(); } }] });
+}
+
+// Qué debe oír Live Captions, como su ajuste «AudioCaptureMode» (1 sonido del equipo, 2 micrófono, 3 los dos):
+// el micrófono, si se transcribe el micrófono, o si el sonido del equipo llega por una entrada (VB-Cable, mezcla
+// estéreo), que Live Captions solo oye como micrófono predeterminado.
+const LC_FIX_KEY = 'ip.lc.oye-todo';
+function lcMode() {
+  try { if (localStorage.getItem(LC_FIX_KEY)) return 3; } catch (e) { /* */ }
+  const sys = settings.source !== 'mic';
+  const mic = settings.source !== 'system' || (sys && !isNative(resolveSysDevice()));
+  return (sys ? 1 : 0) | (mic ? 2 : 0) || 1;
 }
 
 function lcStart() {
-  lcRunning = false; lcFinals = 0; lcWarned = false;
+  lcRunning = false; lcFinals = 0; lcWarned = false; lcFixes = 0; lcErrors = 0; lcSince = performance.now();
   if (!lcBridge.usable || !settings.lcLive || !streaming()) return;
   // Solo cuentan las palabras dichas desde ahora: el texto que Live Captions ya mostraba es de antes.
   lcHybrid.reset(performance.now());
-  lcBridge.start();
+  lcBridge.start(lcMode());
   lcRunning = true;
 }
 
@@ -884,6 +1065,9 @@ const pairs = new Map();
 // Coincidencia de las últimas frases comparables (las dos con 3 palabras o más): true si Whisper y Kroko coinciden.
 const agreement = [];
 let whisperTrusted = true;
+// La primera vez que Whisper deja de coincidir se vuelve a probar sola a los 3 minutos; la segunda, se apaga.
+let mismatchRetry = false;
+const MISMATCH_RETRY_MS = 180000;
 // Si Whisper llega antes que la frase definitiva de Kroko, se decide ya comparándolo con el texto en vivo
 // (medido con las llamadas reales, ver bench/streaming/score-correction.py).
 const EARLY_DECISION = true;
@@ -954,11 +1138,20 @@ function chooseFinal(base, wh, count = true) {
     if (agreement.length > 10) agreement.shift();
     const bad = agreement.filter((x) => !x).length;
     if (whisperTrusted && agreement.length >= 6 && bad / agreement.length >= 0.6) {
-      // Casi nunca coinciden: Whisper no funciona bien en este equipo. Se usa solo Kroko en esta sesión.
+      // Casi nunca coinciden: algo falla en la tarjeta gráfica (controlador, memoria) o en el audio. Las frases ya no
+      // se le envían; el modelo sigue cargado y, la primera vez, se vuelve a probar solo a los MISMATCH_RETRY_MS.
       whisperTrusted = false;
       console.warn('Whisper descartado: no coincide con Kroko en', bad, 'de', agreement.length, 'frases');
-      corrector.off('error', 'no coincide con lo que se oye');
-      showNote('La corrección con la tarjeta gráfica no coincide con lo que se oye en este equipo; durante esta sesión Kroko escribe y corrige el texto en la CPU.');
+      diag.note('corrección de la tarjeta gráfica', 'no coincide con lo que se oye');
+      corrector.flush();
+      if (!mismatchRetry) {
+        mismatchRetry = true;
+        showNote('La corrección con la tarjeta gráfica no coincide con lo que se oye, así que se deja de usar unos minutos: Kroko escribe y corrige el texto en la CPU. Se volverá a probar sola dentro de 3 minutos.', { help: 'tarjeta-grafica' });
+        setTimeout(() => { if (!whisperTrusted && corrector.state === 'ready') { agreement.length = 0; whisperTrusted = true; } }, MISMATCH_RETRY_MS);
+      } else {
+        corrector.off('error', 'no coincide con lo que se oye');
+        showNote('La corrección con la tarjeta gráfica sigue sin coincidir con lo que se oye; durante esta sesión Kroko escribe y corrige el texto en la CPU. Suele deberse al controlador de la tarjeta gráfica: actualícelo y pulse «Volver a probar».', gpuNoteOpts());
+      }
     }
   }
   if (sim < AGREE) console.info('Frase final de Kroko (Whisper no coincide):', { kroko: p, whisper: w, similitud: sim });
@@ -1149,6 +1342,15 @@ function onSegmenterEvents(samples, stream) {
 }
 
 let starting = false;
+// Canal entre pestañas de Interpreter Pro: el botón «Detener la otra pestaña» del aviso de varias pestañas.
+const tabsChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('interpreter-pro') : null;
+if (tabsChannel) {
+  tabsChannel.onmessage = (e) => {
+    if (!e.data || e.data.type !== 'detener' || !running) return;
+    stop();
+    setStatus('Detenido desde otra pestaña de Interpreter Pro, que pidió el procesador para ella.');
+  };
+}
 // Bloqueo compartido con las demás pestañas de Interpreter Pro (ver js/engine-lock.js).
 let engineLock = null;
 function releaseEngineLock() { if (engineLock) { engineLock.release(); engineLock = null; } }
@@ -1162,7 +1364,8 @@ async function start() {
   engineLock = await takeEngineLock(engineLock);
   if (engineLock.busy) {
     // Se avisa sin impedir el uso: la persona decide si detiene la otra pestaña.
-    showNote('Hay otra pestaña de Interpreter Pro escuchando o haciendo la prueba de precisión. Las dos comparten el procesador y el texto puede retrasarse. Para un funcionamiento normal, detenga o cierre la otra pestaña.');
+    showNote('Hay otra pestaña de Interpreter Pro escuchando o haciendo la prueba de precisión. Las dos comparten el procesador y el texto puede retrasarse. Para un funcionamiento normal, detenga o cierre la otra pestaña.',
+      { help: 'otra-pestana', actions: [tabsChannel && { label: 'Detener la otra pestaña', run: () => { tabsChannel.postMessage({ type: 'detener' }); showNote('Se pidió a las demás pestañas de Interpreter Pro que se detengan. Si la otra es la prueba de precisión, deténgala o ciérrela desde esa pestaña.'); } }] });
     diag.note('otra pestaña trabajando', 'sí');
   }
   let stage = 'carga del modelo';
@@ -1218,6 +1421,7 @@ function stop() {
   if (seg && seg.voiced > 6 && lcRunning) { lcHybrid.close(seg.id, performance.now()); lcRender(); }
   if (seg && seg.voiced > 6) asr.submitFinal(seg, Segmenter.audioOf(seg));
   lcStop();
+  corrector.reset();
   if (streaming()) engines.kroko.flush();
   // La grabación se cierra antes de liberar el micrófono para no perder los últimos segundos de audio.
   const rec = recording;
@@ -1609,7 +1813,8 @@ async function undock() {
   let why = '';
   try { opened = await openFloating(); } catch (e) { why = e && e.message; console.warn('Sin ventana flotante:', e); }
   if (!opened) {
-    showNote(`No se pudo abrir la ventana flotante${why ? ` (${why})` : ''}. Los subtítulos siguen en esta ventana.`);
+    showNote(`No se pudo abrir la ventana flotante${why ? ` (${why})` : ''}. Los subtítulos siguen en esta ventana.`,
+      { help: 'ventana-flotante', actions: [{ label: 'Abrir la ventana flotante', run: () => { hideNote(); return undock(); } }] });
     if (settings.view !== 'docked') { settings.view = 'docked'; showSetting('view'); saveSettings(); }
     return false;
   }
@@ -1640,7 +1845,7 @@ async function openFloating() {
     win.document.open();
     win.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Subtítulos</title></head><body></body></html>');
     win.document.close();
-    if (!nativeFloat()) showNote('Este navegador no admite ventanas siempre visibles. Se abrió una ventana convencional que puede moverse y cambiar de tamaño.');
+    if (!nativeFloat()) showNote('Este navegador no admite ventanas siempre visibles. Se abrió una ventana convencional que puede moverse y cambiar de tamaño.', { help: 'ventana-flotante' });
   }
   const doc = win.document;
   doc.title = 'Subtítulos · Interpreter Pro';
@@ -1716,14 +1921,58 @@ const secs = (ms) => (ms / 1000).toFixed(1).replace('.', ',');
 const labelOf = (k) => ({ parakeet: 'Parakeet v3', 'moonshine-tiny': 'Moonshine tiny', 'moonshine-base': 'Moonshine base', tiny: 'Whisper tiny', base: 'Whisper base', small: 'Whisper small', turbo: 'Whisper large-v3-turbo' }[k] || k);
 
 // Avisos (descargas, ventanas bloqueadas, errores): en la portada y en el modo acoplado; se pueden cerrar.
-function showNote(msg) {
+// Error de un motor a mitad de la sesión. Se vuelve a empezar la escucha sola una vez por sesión (los modelos ya están
+// en la caché, tarda un par de segundos); si vuelve a fallar, el aviso ofrece hacerlo con un botón.
+let engineRestarts = 0;
+function transcriptionError(message) {
+  if (running && engineRestarts++ === 0) {
+    stop();
+    start().then(() => { if (running) showNote(`Hubo un error en el reconocimiento de voz (${message}). Interpreter Pro volvió a empezar la escucha automáticamente; el texto anterior se conserva.`, { help: 'error-transcripcion' }); });
+    return;
+  }
+  showNote('Error de transcripción: ' + message,
+    { help: 'error-transcripcion', actions: [{ label: 'Volver a empezar la escucha', run: async () => { hideNote(); if (running) stop(); await start(); } }] });
+}
+
+// Aviso en la portada y en el modo acoplado. Cada aviso de un problema explica qué hizo ya la aplicación para
+// resolverlo solo y lleva, si procede:
+//   help: ancla de ayuda.html con la explicación y la solución paso a paso («Cómo solucionarlo»);
+//   actions: [{ label, run }] botones que aplican la solución en el acto (por ejemplo, «Volver a probar»).
+function showNote(msg, opts = {}) {
   for (const n of document.querySelectorAll('[data-note]')) {
-    n.firstElementChild.textContent = msg;
+    const box = n.firstElementChild;
+    box.textContent = msg;
+    const acts = (opts.actions || []).filter(Boolean);
+    if (acts.length || opts.help) {
+      const bar = document.createElement('span');
+      bar.className = 'note-actions';
+      for (const a of acts) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ghost small-btn';
+        b.textContent = a.label;
+        b.addEventListener('click', async () => {
+          b.disabled = true;
+          try { await a.run(); } catch (e) { console.warn('Solución del aviso:', e); } finally { b.disabled = false; }
+        });
+        bar.append(b);
+      }
+      if (opts.help) {
+        const l = document.createElement('a');
+        l.href = `ayuda.html#${opts.help}`;
+        l.target = '_blank';
+        l.rel = 'noopener';
+        l.textContent = 'Cómo solucionarlo';
+        bar.append(l);
+      }
+      box.append(bar);
+    }
     n.hidden = false;
   }
 }
+function hideNote() { for (const n of document.querySelectorAll('[data-note]')) n.hidden = true; }
 for (const b of document.querySelectorAll('[data-note] .note-close')) {
-  b.addEventListener('click', () => { for (const n of document.querySelectorAll('[data-note]')) n.hidden = true; });
+  b.addEventListener('click', hideNote);
 }
 
 function download(name, data) {
@@ -1787,7 +2036,8 @@ async function launch() {
     if (opened) showCover();
     else {
       showWorkspace();
-      showNote('No se pudo abrir la ventana flotante. Los subtítulos se muestran en esta ventana; pulse «Ventana flotante» para abrirla.');
+      showNote('No se pudo abrir la ventana flotante (el navegador solo la abre justo después de un clic). Los subtítulos se muestran en esta ventana.',
+        { help: 'ventana-flotante', actions: [{ label: 'Abrir la ventana flotante', run: () => { hideNote(); return undock(); } }] });
     }
   }
   if (!running && !starting) start();

@@ -24,8 +24,10 @@ internal sealed class Updater : IDisposable
     const string Suffix = ".anterior";
     static readonly TimeSpan Every = TimeSpan.FromHours(6);
 
-    // (estado: ready | manual, versión, dirección para descargarla a mano)
-    public event Action<string, string, string>? Status;
+    // (estado, versión, dirección para descargarla a mano, detalle)
+    // ready | manual: hay una versión nueva. Solo con «Buscar actualizaciones» (CheckNow), además:
+    // checking · downloading · none (ya es la última) · error.
+    public event Action<string, string, string, string>? Status;
 
     readonly Version current;
     readonly HttpClient http;
@@ -58,9 +60,19 @@ internal sealed class Updater : IDisposable
         });
     }
 
-    async Task Check()
+    // «Buscar actualizaciones» en la página: comprueba ya e informa de cada paso. Si había una comprobación en curso,
+    // espera a que termine y responde con su resultado.
+    public async Task CheckNow()
     {
-        if (!await busy.WaitAsync(0)) return;
+        Status?.Invoke("checking", current.ToString(3), ManualUrl, "");
+        await Check(manual: true);
+    }
+
+    async Task Check(bool manual = false)
+    {
+        if (manual) { try { await busy.WaitAsync(stop.Token); } catch { return; } }
+        else if (!await busy.WaitAsync(0)) return;
+        void Report(string state, string version, string detail = "") { if (manual) Status?.Invoke(state, version, ManualUrl, detail); }
         try
         {
             using var doc = JsonDocument.Parse(await http.GetStringAsync(ManifestUrl, stop.Token));
@@ -69,17 +81,22 @@ internal sealed class Updater : IDisposable
             var url = root.GetProperty("url").GetString() ?? "";
             var sha = (root.GetProperty("sha256").GetString() ?? "").ToLowerInvariant();
             if (root.TryGetProperty("page", out var p) && p.GetString() is { Length: > 0 } page) ManualUrl = page;
-            if (version <= current) return;
+            if (version <= current) { Report("none", current.ToString(3)); return; }
             var v = version.ToString(3);
-            if (ReadyVersion == v) return;
-            if (!url.StartsWith("https://github.com/PoldKent/Interpreter-Pro/", StringComparison.OrdinalIgnoreCase)) return;
+            if (ReadyVersion == v) { Report("ready", v); return; }
+            if (!url.StartsWith("https://github.com/PoldKent/Interpreter-Pro/", StringComparison.OrdinalIgnoreCase))
+            {
+                Report("error", v, "dirección de descarga no válida");
+                return;
+            }
 
             if (!Portable.CanWrite(WorkDir) || !Portable.CanWrite(Portable.AppDir))
             {
                 ManualVersion = v;
-                Status?.Invoke("manual", v, ManualUrl);
+                Status?.Invoke("manual", v, ManualUrl, "");
                 return;
             }
+            Report("downloading", v);
 
             var zip = Path.Combine(WorkDir, $"InterpreterPro-Windows-{v}.zip");
             var dir = Path.Combine(WorkDir, v);
@@ -87,6 +104,7 @@ internal sealed class Updater : IDisposable
             if (!sha.Equals(await Sha256(zip), StringComparison.OrdinalIgnoreCase))
             {
                 File.Delete(zip);
+                Report("error", v, "la descarga llegó incompleta");
                 return; // descarga incompleta o cambiada: se reintenta en la próxima comprobación
             }
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
@@ -95,12 +113,16 @@ internal sealed class Updater : IDisposable
             // El ZIP lleva la carpeta InterpreterPro; se acepta también con los archivos en la raíz.
             var exe = Directory.GetFiles(dir, "InterpreterPro.exe", SearchOption.AllDirectories)
                 .OrderBy(f => f.Length).FirstOrDefault();
-            if (exe == null) return;
+            if (exe == null) { Report("error", v, "el archivo descargado no contiene el programa"); return; }
             stagedDir = Path.GetDirectoryName(exe);
             ReadyVersion = v;
-            Status?.Invoke("ready", v, ManualUrl);
+            Status?.Invoke("ready", v, ManualUrl, "");
         }
-        catch { /* sin conexión, o aún no hay release: se reintenta más tarde */ }
+        catch (Exception ex)
+        {
+            // Sin conexión, o aún no hay release: se reintenta más tarde.
+            Report("error", "", ex is HttpRequestException or TaskCanceledException ? "sin conexión con GitHub" : ex.Message);
+        }
         finally { busy.Release(); }
     }
 

@@ -61,6 +61,7 @@ export class NativeAudio {
     this.label = '';
     this.muted = false;      // mientras suena una grabación del Historial, para no transcribirla
     this.onError = null;     // (detalle) la salida de audio dejó de estar disponible a mitad de la sesión
+    this.onRecovered = null; // (nombre) el programa (0.7 o posterior) volvió a conectarla solo
     this.waiter = null;
     this.outputs = null;     // salidas de audio de Windows, cuando el programa las envía
     this.onOutputs = null;   // la lista cambió (se conectaron o desconectaron auriculares, otra predeterminada…)
@@ -118,6 +119,7 @@ export class NativeAudio {
       return;
     }
     if (state === 'error' && this.node && this.onError) this.onError(detail || '');
+    if (state === 'recovered' && this.node) { this.label = detail || this.label; if (this.onRecovered) this.onRecovered(detail || ''); }
   }
 
   push(b64) {

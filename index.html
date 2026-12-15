@@ -91,10 +91,12 @@
   <footer class="cover-foot">
     <nav aria-label="Información del proyecto">
       <a href="https://github.com/PoldKent/Interpreter-Pro#readme" target="_blank" rel="noopener">Guía de uso</a>
+      <a href="ayuda.html" target="_blank" rel="noopener">Ayuda y soluciones</a>
       <button type="button" class="foot-link win-only" data-open-cable="0">Configurar VB-Cable</button>
       <a href="https://github.com/PoldKent/Interpreter-Pro" target="_blank" rel="noopener">GitHub</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.2.8</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.3.0</a>
+      <button type="button" class="foot-link" id="foot-upd">Buscar actualizaciones</button>
     </nav>
   </footer>
 </main>
@@ -284,6 +286,18 @@
         <p id="storage-usage" class="hint">Calculando el espacio ocupado…</p>
         <button id="wipe-all" type="button" class="ghost danger small-btn">Borrar todos los datos de la aplicación</button>
       </div>
+    </section>
+
+    <!-- Versión y actualizaciones (js/update-check.js): comprobar ahora, sin esperar al aviso automático. -->
+    <section id="update-section" class="card">
+      <h3><span class="num">6</span> Versión y actualizaciones</h3>
+      <p id="upd-versions" class="hint">Interpreter Pro v1.3.0</p>
+      <div class="row">
+        <button id="upd-check" type="button" class="ghost small-btn">Buscar actualizaciones</button>
+        <button id="upd-apply" type="button" class="primary small-btn" hidden>Actualizar ahora</button>
+      </div>
+      <p id="upd-status" class="hint" role="status" hidden></p>
+      <p class="hint">La aplicación también busca versiones nuevas sola: la página, cada vez que se abre, y el programa para Windows, al abrirse y cada 6 horas. <a href="ayuda.html#actualizaciones" target="_blank" rel="noopener">Más información</a></p>
     </section>
 
     <details class="card wide-card advanced">

@@ -31,8 +31,10 @@ internal static class Wer
         : n == 100 ? "cien"
         : n < 1000 ? Es100[n / 100] + (n % 100 != 0 ? " " + EsNum(n % 100) : "")
         : (n / 1000 == 1 ? "mil" : EsNum(n / 1000) + " mil") + (n % 1000 != 0 ? " " + EsNum(n % 1000) : "");
+    // «11:00» o «23:00 h» se leen como la hora sola: el «:00» y la «h» no se pronuncian.
+    static readonly Regex Hours = new(@"(\d{1,2}):00(\s*h\b\.?)?", RegexOptions.IgnoreCase);
     public static string SpellNumbers(string text, string lang) =>
-        Digits.Replace(text ?? "", m => int.TryParse(m.Value, out var n) && n < 1_000_000 ? " " + (lang == "es" ? EsNum(n) : EnNum(n)) + " " : m.Value);
+        Digits.Replace(Hours.Replace(text ?? "", "$1"), m => int.TryParse(m.Value, out var n) && n < 1_000_000 ? " " + (lang == "es" ? EsNum(n) : EnNum(n)) + " " : m.Value);
 
     public static List<string> Words(string text)
     {

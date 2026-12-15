@@ -2,6 +2,13 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.1.6] - 2026-12-15
+
+### Prueba de precisión (prueba.html y programa de Windows 0.6.1)
+- Las horas escritas con cifras («11:00», «23:00 h») cuentan como la hora sola, igual que se pronuncian; antes, Live Captions perdía una o dos palabras de más por cada hora.
+- En un equipo saturado, la prueba web espera a que el motor termine todo el audio mientras siga avanzando (antes cortaba a los 60 s y faltaba texto del final). Si aun así no termina, el informe lo avisa.
+- El informe del programa de Windows lleva el nombre correcto de la prueba («Prueba de precisión») en la cabecera.
+
 ## [1.1.5] - 2026-12-15
 
 ### Prueba de precisión (prueba.html y programa de Windows 0.6.0)

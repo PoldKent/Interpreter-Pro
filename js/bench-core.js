@@ -31,7 +31,8 @@ function esNum(n) {
   return (k === 1 ? 'mil' : esNum(k) + ' mil') + (n % 1000 ? ' ' + esNum(n % 1000) : '');
 }
 export function spellNumbers(text, lang) {
-  return (text || '').replace(/\d+/g, (m) => { const n = Number(m); return n < 1e6 ? ' ' + (lang === 'es' ? esNum(n) : enNum(n)) + ' ' : m; });
+  // «11:00» o «23:00 h» se leen como la hora sola: el «:00» y la «h» no se pronuncian.
+  return (text || '').replace(/(\d{1,2}):00(\s*h\b\.?)?/gi, '$1').replace(/\d+/g, (m) => { const n = Number(m); return n < 1e6 ? ' ' + (lang === 'es' ? esNum(n) : enNum(n)) + ' ' : m; });
 }
 // Abreviaturas que unos escriben y otros no («Dr.» / «Doctor»).
 const ABBR = { dr: 'doctor', mr: 'mister', st: 'saint' };

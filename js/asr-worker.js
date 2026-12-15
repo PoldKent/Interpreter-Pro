@@ -32,6 +32,7 @@ let langIds = null; // { en: id, es: id }
 let sotId = null;
 
 let hasF16 = false;
+let gpuInfo = null; // { name, f16 } del adaptador WebGPU, para Información técnica
 
 async function pickDevice(pref) {
   if (pref === 'wasm') return 'wasm';
@@ -42,7 +43,12 @@ async function pickDevice(pref) {
       const adapter = await Promise.race([navigator.gpu.requestAdapter(), new Promise((r) => setTimeout(() => r(null), 3000))]);
       // Un adaptador «de reserva» es la GPU emulada por la CPU: sería mucho más lento que WebAssembly.
       const fallback = adapter && (adapter.isFallbackAdapter || (adapter.info && adapter.info.isFallbackAdapter));
-      if (adapter && !fallback) { hasF16 = adapter.features.has('shader-f16'); return 'webgpu'; }
+      if (adapter && !fallback) {
+        hasF16 = adapter.features.has('shader-f16');
+        const i = adapter.info || {};
+        gpuInfo = { name: [i.vendor, i.architecture].filter(Boolean).join(' ') || i.description || '', f16: hasF16 };
+        return 'webgpu';
+      }
     } catch (e) { /* sin WebGPU */ }
   }
   if (pref === 'webgpu') self.postMessage({ type: 'warn', message: 'WebGPU no está disponible en este navegador; se utilizará WebAssembly (CPU).' });
@@ -112,20 +118,36 @@ async function load({ modelKey, devicePref }) {
   self.postMessage({ type: 'status', message: 'Preparando el modelo…' });
   await transcribe({ audio: new Float32Array(16000), lang: 'en', kind: 'live' });
   await transcribe({ audio: new Float32Array(16000), lang: 'auto', kind: 'live' });
+  await speedTest();
   // Prueba de velocidad: una frase de 3 s ya con los kernels listos (detección de idioma y transcripción, como
   // una frase real). Su duración, sobre todo la del codificador (que siempre procesa 30 s), es casi la de cada
   // corrección; la aplicación la usa para decidir si la tarjeta gráfica es lo bastante rápida. Se hace dos veces y
   // vale la más rápida: un pico pasajero del equipo no descarta la tarjeta gráfica.
-  const warmMs = Math.min(await speedTest(), await speedTest());
+  const a = await speedTest(), b = await speedTest();
+  const best = a.ms <= b.ms ? a : b;
+  const warmMs = best.ms, warmParts = best.parts;
 
-  self.postMessage({ type: 'ready', device, model: modelKey, warmMs });
+  self.postMessage({ type: 'ready', device, model: modelKey, warmMs, warmParts, gpu: device === 'webgpu' ? gpuInfo : null });
 }
 
-// Una frase de prueba de 3 s, como en una corrección real. Devuelve los milisegundos.
+// Una frase de prueba de 3 s, como en una corrección real (con la pista de idioma de Kroko, como casi todas).
+// Devuelve { ms, parts }: el total y el desglose (preparación del audio, codificador, idioma, texto).
+// El audio es un tono suave con ruido, no silencio: con silencio absoluto Whisper puede repetir tokens hasta el
+// límite y la prueba mide un caso que nunca ocurre.
+const TEST_AUDIO = (() => {
+  const a = new Float32Array(48000);
+  let seed = 7;
+  for (let i = 0; i < a.length; i++) {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    a[i] = 0.02 * Math.sin(2 * Math.PI * 220 * i / 16000) + 0.005 * (seed / 2147483648 - 0.5);
+  }
+  return a;
+})();
 async function speedTest() {
+  const parts = {};
   const t0 = performance.now();
-  await transcribe({ audio: new Float32Array(48000), lang: 'auto', kind: 'live' });
-  return Math.round(performance.now() - t0);
+  await transcribeOnce(TEST_AUDIO.slice(), 'auto', 'live', 'en', parts);
+  return { ms: Math.round(performance.now() - t0), parts };
 }
 
 // Detecta inglés o español mirando solo esos dos tokens de idioma en el primer paso del decodificador.
@@ -195,9 +217,13 @@ async function transcribe({ audio, lang, kind, hint }) {
 // escribir en inglés una frase en español, la traduce con mucha seguridad, y el español nunca ganaba.
 // hint: idioma que el motor en vivo (Kroko) ya mostró para esta frase. Si la detección de Whisper no coincide,
 // se sigue la pista: Kroko reconoce el idioma de forma fiable y Whisper, en algunas tarjetas gráficas, no.
-async function transcribeOnce(audio, lang, kind, hint) {
+// t (opcional): se rellena con los milisegundos de cada paso, para el desglose de la prueba de velocidad.
+async function transcribeOnce(audio, lang, kind, hint, t) {
+  let t0 = performance.now();
+  const lap = (k) => { if (t) { const now = performance.now(); t[k] = Math.round(now - t0); t0 = now; } };
   const inputs = await processor(audio);
   const input_features = inputs.input_features;
+  lap('audio');
   // El codificador se ejecuta una sola vez y se reutiliza para detectar el idioma y transcribir.
   const prepared = await model._prepare_encoder_decoder_kwargs_for_generation({
     inputs_tensor: input_features,
@@ -206,14 +232,19 @@ async function transcribeOnce(audio, lang, kind, hint) {
     generation_config: model.generation_config,
   });
   const encoder_outputs = prepared.encoder_outputs;
-  let language = await detectLang(encoder_outputs, input_features);
-  if ((hint === 'en' || hint === 'es') && hint !== language) {
-    console.info(`Whisper detectó «${language}» y el texto en vivo «${hint}»: se transcribe en «${hint}».`);
-    language = hint;
-  }
+  // Los datos del codificador se leen para que su tiempo no se cuente en el paso siguiente (en la GPU, las
+  // operaciones se encolan y terminan al leer un resultado).
+  if (t) { try { await encoder_outputs.ort_tensor?.getData?.(); } catch (e) { /* ya en la CPU */ } }
+  lap('codificador');
+  // Con la pista de Kroko (que reconoce el idioma de forma fiable) no se detecta el idioma: el resultado se
+  // descartaba igualmente y costaba una pasada más del decodificador.
+  let language = hint === 'en' || hint === 'es' ? hint : await detectLang(encoder_outputs, input_features);
+  lap('idioma');
   // Con un solo idioma elegido, lo que esté en el otro no se transcribe.
   if ((lang === 'en' || lang === 'es') && language !== lang) return { text: '', lang: language, score: 0 };
-  return decode(input_features, encoder_outputs, language, audio.length / 16000, false);
+  const r = await decode(input_features, encoder_outputs, language, audio.length / 16000, false);
+  lap('texto');
+  return r;
 }
 
 self.onmessage = async (e) => {
@@ -224,7 +255,8 @@ self.onmessage = async (e) => {
     } else if (msg.type === 'bench') {
       // La aplicación repite la prueba de velocidad antes de descartar la tarjeta gráfica (ver main.js).
       if (!model) { self.postMessage({ type: 'bench', ms: null }); return; }
-      self.postMessage({ type: 'bench', ms: await speedTest() });
+      const r = await speedTest();
+      self.postMessage({ type: 'bench', ms: r.ms, parts: r.parts });
     } else if (msg.type === 'download') {
       await download(msg);
       self.postMessage({ type: 'downloaded' });

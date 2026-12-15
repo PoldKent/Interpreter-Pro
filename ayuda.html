@@ -62,11 +62,18 @@
 
 <section id="tarjeta-grafica">
   <h2>La tarjeta gráfica aparece como lenta o no se usa</h2>
-  <p>En un ordenador con tarjeta gráfica, el modelo Whisper large-v3-turbo revisa cada frase en ella para mejorar la precisión. Antes de usarla, la aplicación mide cuánto tarda en revisar una frase de prueba; el límite es 1,5 segundos. Una tarjeta gráfica potente puede dar una prueba lenta si en ese momento la ocupa otro programa (un juego, un editor de vídeo, otra pestaña con la aplicación) o si la ventana de la aplicación estaba minimizada.</p>
+  <p>En un ordenador con tarjeta gráfica, el modelo Whisper large-v3-turbo revisa cada frase en ella para mejorar la precisión. Antes de usarla, la aplicación mide cuánto tarda en revisar una frase de prueba de 3 segundos:</p>
+  <ul>
+    <li><strong>Hasta 1,5 s:</strong> corrección normal; la frase suele salir ya corregida.</li>
+    <li><strong>De 1,5 a 8 s:</strong> corrección diferida. Kroko muestra la frase al momento y la tarjeta gráfica la corrige en su sitio unos segundos después; las frases muy cortas («Sí», «Okay») se quedan con Kroko.</li>
+    <li><strong>Más de 8 s</strong> (por ejemplo, una gráfica integrada antigua): la corrección no llegaría a tiempo y la aplicación usa solo Kroko.</li>
+  </ul>
+  <p>Una tarjeta gráfica potente puede dar una prueba lenta si en ese momento la ocupa otro programa (un juego, un editor de vídeo, otra pestaña con la aplicación). En Ajustes › Opciones avanzadas › Información técnica se ve el resultado de la prueba con su desglose (audio, codificador y texto), útil para saber dónde se pierde el tiempo.</p>
   <h3>Qué hace la aplicación sola</h3>
   <ul class="auto">
-    <li>Si la primera prueba es lenta, la repite sola dos veces más (a los 8 y a los 30 segundos). Basta con que una salga rápida para usar la tarjeta gráfica.</li>
-    <li>Solo si las tres son lentas, y la ventana estaba a la vista, recuerda el resultado durante 7 días; después vuelve a probar sola.</li>
+    <li>Si la prueba pasa de 8 s, la repite sola dos veces más (a los 8 y a los 30 segundos). Basta con que una salga por debajo para usar la tarjeta gráfica.</li>
+    <li>Solo si las tres pasan de 8 s, y la ventana estaba a la vista, recuerda el resultado durante 7 días; después vuelve a probar sola.</li>
+    <li>En corrección diferida, si las correcciones reales llegan pronto, pasa sola a la corrección normal.</li>
     <li>Si en plena sesión la tarjeta gráfica se retrasa, pausa la corrección un minuto y la reanuda sola, en lugar de desactivarla.</li>
     <li>Si la corrección deja de coincidir con lo que se oye, la aparta 3 minutos y vuelve a probarla.</li>
     <li>El programa para Windows mantiene la prioridad de la aplicación aunque su ventana esté minimizada o tapada por la llamada.</li>

@@ -8,6 +8,7 @@
 import { Segmenter } from './audio.js';
 import { DualStream } from './kroko.js';
 import { SEGMENTATION, wer } from './bench-core.js';
+import { krokoThreads } from './kroko-models.js';
 
 const SR = 16000;
 const BLOCK = 1600; // 0,1 s, como la captura
@@ -61,7 +62,7 @@ function wordTimes(toks) {
 // audio: Float32Array a 16 kHz; segments: referencia; onLoad(msg) recibe el progreso de la descarga;
 // onProgress(fraction, textoDefinitivo); collectAudio: guarda el audio de cada frase para la corrección con GPU.
 export async function runLive({ audio, segments, onLoad, onProgress, collectAudio = false }) {
-  const workers = {};
+  const workers = {}, threads = { en: 1, es: 1 };
   const ms = { en: 0, es: 0 }, maxLag = { en: 0, es: 0 };
   let onTokens = null;
   const fail = (m) => new Error(m.message + (m.download && m.download.message ? ' — ' + m.download.message : ''));
@@ -73,13 +74,13 @@ export async function runLive({ audio, segments, onLoad, onProgress, collectAudi
       workers[lang] = w;
       w.onmessage = (e) => {
         const m = e.data;
-        if (m.type === 'ready') resolve();
+        if (m.type === 'ready') { threads[lang] = m.threads || 1; resolve(); }
         else if (m.type === 'error') { if (onTokens) onTokens(null, fail(m)); else reject(fail(m)); }
         else if (m.type === 'tokens') { if (onTokens) onTokens(m); }
         else if (onLoad) onLoad(m);
       };
       w.onerror = (ev) => reject(new Error(ev.message || 'no se pudo iniciar el motor de reconocimiento'));
-      w.postMessage({ type: 'load', lang });
+      w.postMessage({ type: 'load', lang, threads: krokoThreads(lang) });
     })));
   } catch (err) {
     for (const w of Object.values(workers)) w.terminate();
@@ -194,6 +195,7 @@ export async function runLive({ audio, segments, onLoad, onProgress, collectAudi
     screenLat: { p50: pctl(screenLat, 0.5), p90: pctl(screenLat, 0.9), n: screenLat.length },
     finalLat: { p50: pctl(finalLat, 0.5), p90: pctl(finalLat, 0.9) },
     maxLag: +Math.max(maxLag.en, maxLag.es).toFixed(2),
+    threads,
     corr: collectAudio ? corr : undefined,
   };
 }

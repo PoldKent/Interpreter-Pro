@@ -6,6 +6,7 @@ import { CaptionsView } from './captions-view.js';
 import { Recording, purgeOlderThan } from './sessions.js';
 import { initHistoryUI } from './history-ui.js';
 import { DualStream } from './kroko.js';
+import { krokoThreads } from './kroko-models.js';
 import { diag } from './diagnostics.js';
 import { initPrivacyUI } from './privacy-ui.js';
 
@@ -381,7 +382,7 @@ class StreamEngine {
         if (m.type === 'tokens') this.onTokens(m);
       };
       w.onerror = (e) => { if (!this.ready) reject(new Error(e.message || 'No se pudo iniciar el motor de reconocimiento.')); };
-      w.postMessage({ type: 'load', lang });
+      w.postMessage({ type: 'load', lang, threads: krokoThreads(lang) });
     }))).then(() => {
       this.ready = true; this.loadedKey = 'kroko'; this.loading = null; this.device = 'wasm';
       engineInfo.kroko = 'Kroko (inglés y español en vivo) en CPU';

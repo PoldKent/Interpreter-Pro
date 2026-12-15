@@ -2,6 +2,22 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.2.1] - 2026-12-15
+
+### Portada: un solo botón para empezar
+- **«Empezar» es el único botón principal**, más grande y con su icono. Ya no cambia a «Grabar» en el modo con grabación: la grabación es ahora una opción a la vista, **«Grabar el audio»**, junto a «En esta ventana / En una ventana flotante». Al activarla, el botón muestra un punto rojo y se recuerda pedir el consentimiento de los participantes. Es el mismo ajuste que Historial y grabaciones › «Manual con grabación».
+- **Historial** queda arriba a la derecha, con su icono y el número de frases, en lugar de un segundo botón grande junto a «Empezar».
+
+### Dispositivos con los nombres de Windows
+- Los micrófonos y las entradas se muestran como en la configuración de sonido de Windows (y en Vibe): «Micrófono (Logi USB Headset)», «CABLE Output (VB-Audio Virtual Cable)», sin el código USB que añade el navegador. El predeterminado aparece como «Comunicaciones - Micrófono (…)» o «Predeterminado - …».
+- La portada dice exactamente qué se escucha, por ejemplo «Escucha **Altavoces (Realtek(R) Audio)** y **Micrófono (Logi USB Headset)**».
+- En el navegador, «Automático» indica la entrada que se usará (por ejemplo, «Automático - CABLE Output (VB-Audio Virtual Cable)»).
+
+### Programa portable para Windows 0.5
+- **«Sonido del equipo» lista las salidas de audio de Windows por su nombre** (altavoces, auriculares, monitores HDMI…). La primera opción, «Predeterminado - Altavoces (…)», sigue a la salida predeterminada aunque cambie; también puede elegirse una salida concreta. Si esa salida se desconecta, se usa la predeterminada.
+- La lista se actualiza sola al conectar o desconectar unos auriculares.
+- Las versiones 0.3 y 0.4 se actualizan solas a esta.
+
 ## [1.2.0] - 2026-12-15
 
 ### Mejorado

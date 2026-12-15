@@ -31,6 +31,10 @@ internal sealed class MainWindow : Window
     CoreWebView2Environment? env;
     FloatWindow? floatWin;
     bool restarting;
+    // Avisos de Windows cuando se conecta, desconecta o cambia la salida de audio: la lista de Ajustes se actualiza sola.
+    NAudio.CoreAudioApi.MMDeviceEnumerator? devEnum;
+    NAudio.CoreAudioApi.MMDeviceNotificationClient? devWatch;
+    System.Threading.Timer? devTimer;
 
     public MainWindow(string url, string? logPath, string[] args)
     {
@@ -52,6 +56,9 @@ internal sealed class MainWindow : Window
         Closed += (_, _) =>
         {
             floatWin?.Close();
+            devWatch?.Dispose();
+            devEnum?.Dispose();
+            devTimer?.Dispose();
             speakers.Dispose();
             lc.Dispose();
             // Una versión nueva ya descargada se instala al cerrar, si no se instaló antes.
@@ -121,24 +128,32 @@ internal sealed class MainWindow : Window
         core.WebMessageReceived += (_, e) => OnMessage(e);
         core.Navigate(home.ToString());
         updater.Begin();
+        WatchOutputs();
     }
 
     void OnMessage(CoreWebView2WebMessageReceivedEventArgs e)
     {
         if (!Uri.TryCreate(e.Source, UriKind.Absolute, out var src) || src.Host != home.Host) return;
         string type;
-        try { using var doc = JsonDocument.Parse(e.WebMessageAsJson); type = doc.RootElement.GetProperty("type").GetString() ?? ""; }
+        string? device = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(e.WebMessageAsJson);
+            type = doc.RootElement.GetProperty("type").GetString() ?? "";
+            if (doc.RootElement.TryGetProperty("device", out var dv) && dv.ValueKind == JsonValueKind.String) device = dv.GetString();
+        }
         catch { return; }
         switch (type)
         {
             case "lc-hello":
-                Post(new { type = "lc-hello", version = Version, liveCaptions = Lc.Exists, loopback = true, floating = true });
+                Post(new { type = "lc-hello", version = Version, liveCaptions = Lc.Exists, loopback = true, floating = true, outputs = true });
                 if (lc.State != "stopped") Post(new { type = "lc-status", state = lc.State, detail = lc.Detail });
                 // La página se recargó (o se abrió otra vez): se le repite el aviso de versión nueva.
                 if (updater.ReadyVersion != null) Post(new { type = "upd", state = "ready", version = updater.ReadyVersion, url = updater.ManualUrl });
                 else if (updater.ManualVersion != null) Post(new { type = "upd", state = "manual", version = updater.ManualVersion, url = updater.ManualUrl });
                 break;
-            case "sys-start": Task.Run(speakers.Start); break;
+            case "sys-start": Task.Run(() => speakers.Start(device)); break;
+            case "sys-list": PostOutputs(); break;
             case "sys-stop": Task.Run(speakers.Stop); break;
             case "upd-apply": ApplyUpdate(); break;
             case "float-drag": floatWin?.BeginDrag(); break;
@@ -166,6 +181,27 @@ internal sealed class MainWindow : Window
     static string Pcm(short[] pcm) => Convert.ToBase64String(System.Runtime.InteropServices.MemoryMarshal.AsBytes(pcm.AsSpan()));
 
     // Los mensajes salen del hilo de Live Captions: WebView2 solo acepta llamadas desde el hilo de la ventana.
+    void WatchOutputs()
+    {
+        try
+        {
+            devTimer = new System.Threading.Timer(_ => PostOutputs());
+            devEnum = new NAudio.CoreAudioApi.MMDeviceEnumerator();
+            devWatch = devEnum.CreateNotificationClient(false);
+            // Los avisos llegan en un hilo de audio de Windows: solo se programa el envío (medio segundo después,
+            // porque un cambio de auriculares produce varios avisos seguidos).
+            void Changed() => devTimer?.Change(500, System.Threading.Timeout.Infinite);
+            devWatch.DeviceAdded += (_, _) => Changed();
+            devWatch.DeviceRemoved += (_, _) => Changed();
+            devWatch.DeviceStateChanged += (_, _) => Changed();
+            devWatch.DefaultDeviceChanged += (_, _) => Changed();
+        }
+        catch { /* sin avisos: la lista se actualiza al abrir Ajustes */ }
+    }
+
+    // Lista de salidas de audio para Ajustes → Sonido del equipo, con los nombres de Windows.
+    void PostOutputs() => Task.Run(() => Post(new { type = "sys-devices", devices = SpeakerCapture.Outputs() }));
+
     void Post(object message)
     {
         var json = JsonSerializer.Serialize(message);

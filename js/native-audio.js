@@ -4,10 +4,16 @@
 // convierte en una pista de audio normal, así que para el resto de la aplicación es igual que compartir la
 // pantalla: medidores, motor, historial y grabación funcionan sin cambios.
 //
-// Mensajes: página → programa { type: 'sys-start' } · { type: 'sys-stop' }
+// Mensajes: página → programa { type: 'sys-start', device } · { type: 'sys-stop' } · { type: 'sys-list' }
 //           programa → página { type: 'sys-pcm', d: base64 de PCM de 16 bits } · { type: 'sys-status', state, detail }
+//                             { type: 'sys-devices', devices: [{ id, name, def }] } (programa 0.5 o posterior)
+//
+// Valores del ajuste sysDeviceId: NATIVE = la salida predeterminada de Windows (sigue a Windows si cambia);
+// NATIVE + ':' + id = una salida concreta, con su nombre de Windows (por ejemplo, «Altavoces (Realtek(R) Audio)»).
 
 export const NATIVE = 'native';
+export const isNative = (id) => typeof id === 'string' && (id === NATIVE || id.startsWith(NATIVE + ':'));
+export const nativeId = (endpoint) => `${NATIVE}:${endpoint}`;
 
 const RATE = 16000;
 // Reproductor interno: cola de trozos con 60 ms de margen al empezar y como mucho 300 ms de retraso. Si un trozo
@@ -56,13 +62,27 @@ export class NativeAudio {
     this.muted = false;      // mientras suena una grabación del Historial, para no transcribirla
     this.onError = null;     // (detalle) la salida de audio dejó de estar disponible a mitad de la sesión
     this.waiter = null;
+    this.outputs = null;     // salidas de audio de Windows, cuando el programa las envía
+    this.onOutputs = null;   // la lista cambió (se conectaron o desconectaron auriculares, otra predeterminada…)
     bridge.onPcm = (d) => this.push(d);
     bridge.onSys = (state, detail) => this.status(state, detail);
+    bridge.onOutputs = (list) => {
+      this.outputs = (Array.isArray(list) ? list : [])
+        .filter((d) => d && typeof d.id === 'string' && d.id)
+        .map((d) => ({ id: nativeId(d.id), name: String(d.name || 'Salida de audio'), def: !!d.def }));
+      if (this.onOutputs) this.onOutputs(this.outputs);
+    };
   }
 
   get available() { return !!(this.bridge.info && this.bridge.info.loopback); }
+  // Programa 0.5 o posterior: sabe enumerar las salidas de audio.
+  get canList() { return !!(this.bridge.info && this.bridge.info.outputs); }
+  list() { if (this.canList) this.bridge.send({ type: 'sys-list' }); }
+  // La salida predeterminada de Windows, si se conoce.
+  get defaultOutput() { return (this.outputs || []).find((d) => d.def) || null; }
 
-  async open() {
+  // id: NATIVE (la predeterminada) o NATIVE + ':' + id de una salida concreta.
+  async open(id = NATIVE) {
     this.close();
     const ctx = new AudioContext({ sampleRate: RATE });
     this.ctx = ctx;
@@ -78,7 +98,8 @@ export class NativeAudio {
       const timer = setTimeout(() => { this.waiter = null; reject(new Error('El programa no respondió al abrir los altavoces de Windows.')); }, 8000);
       this.waiter = { resolve, reject, timer };
     });
-    this.bridge.send({ type: 'sys-start' });
+    const device = typeof id === 'string' && id.startsWith(NATIVE + ':') ? id.slice(NATIVE.length + 1) : '';
+    this.bridge.send({ type: 'sys-start', device });
     try {
       this.label = await ready;
     } catch (e) {

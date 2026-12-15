@@ -8,9 +8,11 @@
 //   { type: 'lc-hello', version, liveCaptions: true|false,        respuesta al saludo; loopback: el programa (0.3 o
 //     loopback: true|false }                                      posterior) puede escuchar los altavoces de Windows
 //   { type: 'sys-pcm', d } · { type: 'sys-status', state, detail } audio de los altavoces (js/native-audio.js)
+//   { type: 'sys-devices', devices } salidas de audio de Windows (programa 0.5 o posterior)
 //   { type: 'upd', state: 'ready'|'manual', version, url }        hay una versión nueva del programa (js/program-update.js)
 //   { type: 'float-closed' }                                       se cerró la ventana flotante propia del programa
 // lc-hello también indica floating: true (0.4 o posterior) si la ventana flotante es del programa (transparente).
+// y outputs: true (0.5 o posterior) si puede enumerar las salidas de audio de Windows (mensaje sys-list).
 //   { type: 'lc-status', state: 'starting'|'ready'|'error'|'stopped', detail }
 //   { type: 'lc', lang: 'en'|'es', text, baseline }               texto completo de una ventana, cuando cambia;
 //                                                                 baseline: el que ya tenía al empezar la sesión
@@ -26,6 +28,7 @@ export class LcBridge {
     this.onStatus = null;  // (state, detail)
     this.onPcm = null;     // (base64) audio de los altavoces
     this.onSys = null;     // (state, detail) estado de la captura de los altavoces
+    this.onOutputs = null; // (devices) salidas de audio de Windows con sus nombres
     this.onUpdate = null;  // ({ state, version, url }) versión nueva del programa
     this.update = null;    // último aviso de versión nueva
     this.onFloatClosed = null; // se cerró la ventana flotante del programa (por ejemplo, con Alt+F4)
@@ -39,6 +42,8 @@ export class LcBridge {
       if (this.onPcm) this.onPcm(m.d);
     } else if (m.type === 'sys-status') {
       if (this.onSys) this.onSys(m.state, m.detail || '');
+    } else if (m.type === 'sys-devices') {
+      if (this.onOutputs) this.onOutputs(m.devices);
     } else if (m.type === 'float-closed') {
       if (this.onFloatClosed) this.onFloatClosed();
     } else if (m.type === 'upd') {
@@ -50,7 +55,7 @@ export class LcBridge {
       this.state = m.state; this.detail = m.detail || '';
       if (this.onStatus) this.onStatus(this.state, this.detail);
     } else if (m.type === 'lc-hello') {
-      this.info = { version: m.version || '', liveCaptions: !!m.liveCaptions, loopback: !!m.loopback, floating: !!m.floating };
+      this.info = { version: m.version || '', liveCaptions: !!m.liveCaptions, loopback: !!m.loopback, floating: !!m.floating, outputs: !!m.outputs };
       this.waiters.splice(0).forEach((fn) => fn(this.info));
     }
   }

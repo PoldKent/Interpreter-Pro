@@ -1,6 +1,6 @@
 // Prueba de la aplicación real (index.html en Chromium) con el sonido del equipo llegando de los altavoces de Windows
 // a través del programa para Windows (js/native-audio.js), sin compartir la pantalla. Un sustituto del programa
-// (window.chrome.webview) responde como la versión 0.3 en Windows 10 (sin Live Captions) y, al pedírselo la página,
+// (window.chrome.webview) responde como la versión 0.5 en Windows 10 (sin Live Captions, con dos salidas de audio) y, al pedírselo la página,
 // envía el audio de la prueba en trozos de 20 ms de PCM de 16 bits, al ritmo real, como SpeakerCapture.cs.
 // Se compara con la misma prueba por un micrófono falso (navegador normal):
 //   - el error de las frases definitivas (debe ser el mismo),
@@ -59,13 +59,19 @@ function hostMock({ wav }) {
       if (sent + CH > total) clearInterval(timer);
     }, 20);
   }
+  // Salidas de audio de Windows, como las envía el programa 0.5 (nombres de Windows).
+  const OUTPUTS = [
+    { id: '{0.0.0.00000000}.{a1}', name: 'Altavoces (Realtek(R) Audio)', def: true },
+    { id: '{0.0.0.00000000}.{b2}', name: 'Auriculares (Logi USB Headset)', def: false },
+  ];
   window.chrome = window.chrome || {};
   window.chrome.webview = {
     addEventListener: (type, fn) => { if (type === 'message') listeners.push(fn); },
     postMessage: (m) => {
       window.__sent.push(m.type);
-      if (m.type === 'lc-hello') setTimeout(() => send({ type: 'lc-hello', version: '0.3.0', liveCaptions: false, loopback: true }), 10);
-      if (m.type === 'sys-start') setTimeout(start, 30);
+      if (m.type === 'lc-hello') setTimeout(() => send({ type: 'lc-hello', version: '0.5.0', liveCaptions: false, loopback: true, floating: true, outputs: true }), 10);
+      if (m.type === 'sys-list') setTimeout(() => send({ type: 'sys-devices', devices: OUTPUTS }), 10);
+      if (m.type === 'sys-start') { window.__sysDevice = m.device; setTimeout(start, 30); }
       if (m.type === 'sys-stop') clearInterval(timer);
     },
   };
@@ -96,11 +102,15 @@ async function run(native) {
   let ui = null;
   if (native) {
     // Ajustes: la fuente automática es «Altavoces de Windows».
-    await page.waitForFunction(() => [...document.querySelectorAll('#sys-device option')].some((o) => o.value === 'native'), null, { timeout: 10000 });
+    await page.waitForFunction(() => [...document.querySelectorAll('#sys-device option')].some((o) => o.value.startsWith('native:')), null, { timeout: 10000 });
     ui = await page.evaluate(() => ({
       summary: (document.getElementById('source-sum') || {}).textContent || '',
       box: ((document.getElementById('sys-box') || {}).textContent || '').slice(0, 140),
+      options: [...document.querySelectorAll('#sys-device option')].map((o) => o.textContent),
     }));
+    // Se elige una salida concreta (la segunda): el programa debe recibir su id al empezar.
+    await page.evaluate(() => { const s = document.getElementById('sys-device'); s.value = 'native:{0.0.0.00000000}.{b2}'; s.dispatchEvent(new Event('input')); s.dispatchEvent(new Event('change')); });
+    ui.chosen = await page.evaluate(() => document.getElementById('source-sum').textContent);
   }
   await page.locator('#workspace [data-action="start"], [data-action="start"]').first().click();
   await page.evaluate(() => {
@@ -137,6 +147,7 @@ async function run(native) {
     // Aviso de versión nueva del programa.
     await page.evaluate(() => window.__fakeHost.send({ type: 'upd', state: 'ready', version: '0.4.0', url: 'https://github.com/PoldKent/Interpreter-Pro/releases/latest' }));
     await page.waitForTimeout(300);
+    extra.sysDevice = await page.evaluate(() => window.__sysDevice);
     extra.updBar = await page.evaluate(() => { const b = document.querySelector('.upd-bar'); return b && !b.hidden ? b.textContent : null; });
     await page.screenshot({ path: path.join('/tmp', `altavoces-${which}.png`) });
   }

@@ -39,7 +39,7 @@
 <!-- Portada: lo imprescindible para empezar. -->
 <main id="cover" class="cover">
   <nav class="cover-menu" aria-label="Menú">
-    <button id="open-history" type="button" class="link">Historial <span id="count" class="muted"></span></button>
+    <button id="open-history" type="button" class="link menu-history"><span class="hist-ico" aria-hidden="true"></span>Historial <span id="count" class="muted"></span></button>
     <button id="open-settings" type="button" class="link">Ajustes</button>
   </nav>
 
@@ -49,14 +49,17 @@
     <p class="tagline">Subtítulos en vivo en inglés y español, directamente en el navegador.</p>
 
     <div class="cover-actions">
-      <button type="button" class="primary big start-btn" data-action="start"><span class="when-off">Empezar</span><span class="when-on">Detener</span></button>
+      <button type="button" class="primary big start-btn" data-action="start"><span class="start-ico" aria-hidden="true"></span><span class="when-off">Empezar</span><span class="when-on">Detener</span></button>
       <button id="cover-show" type="button" class="ghost-light big-ghost" hidden>Ver los subtítulos</button>
-      <button id="cover-history" type="button" class="ghost-light big-ghost cover-history"><span class="hist-ico" aria-hidden="true"></span>Historial</button>
     </div>
 
-    <div class="view-pick desktop-only" data-choice="view" aria-label="Dónde mostrar los subtítulos">
-      <button type="button" data-value="docked"><span class="vp-ico vp-docked" aria-hidden="true"></span>En esta ventana</button>
-      <button type="button" data-value="floating"><span class="vp-ico vp-floating" aria-hidden="true"></span>En una ventana flotante</button>
+    <!-- Opciones del inicio, a un clic: dónde ver los subtítulos y si se guarda también el audio. -->
+    <div class="cover-options">
+      <div class="view-pick desktop-only" data-choice="view" aria-label="Dónde mostrar los subtítulos">
+        <button type="button" data-value="docked"><span class="vp-ico vp-docked" aria-hidden="true"></span>En esta ventana</button>
+        <button type="button" data-value="floating"><span class="vp-ico vp-floating" aria-hidden="true"></span>En una ventana flotante</button>
+      </div>
+      <button id="cover-rec" type="button" class="rec-toggle" aria-pressed="false" title="Guardar también el audio de cada sesión, enlazado con su texto, en el Historial"><span class="rec-dot" aria-hidden="true"></span>Grabar el audio</button>
     </div>
 
     <p class="source-line"><span id="source-sum"></span> <button id="source-change" type="button" class="inline-link desktop-only">Cambiar</button></p>
@@ -91,7 +94,7 @@
       <button type="button" class="foot-link win-only" data-open-cable="0">Configurar VB-Cable</button>
       <a href="https://github.com/PoldKent/Interpreter-Pro" target="_blank" rel="noopener">GitHub</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.2.0</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.2.1</a>
     </nav>
   </footer>
 </main>
@@ -102,7 +105,7 @@
     <button id="ws-home" type="button" class="ws-brand" title="Volver a la portada" aria-label="Volver a la portada">
       <span class="logo sm" aria-hidden="true"><span></span><span></span></span><span class="ws-name">Interpreter Pro</span>
     </button>
-    <button type="button" class="primary start-btn ws-start" data-action="start"><span class="when-off">Empezar</span><span class="when-on">Detener</span></button>
+    <button type="button" class="primary start-btn ws-start" data-action="start"><span class="start-ico" aria-hidden="true"></span><span class="when-off">Empezar</span><span class="when-on">Detener</span></button>
     <div class="meters" aria-label="Fuentes de audio">
       <span class="meter" data-meter="mic" data-on="false"><span class="dot"></span>Micrófono<span class="bar"><i></i></span></span>
       <span class="meter desktop-only" data-meter="system" data-on="false"><span class="dot"></span>Sonido del equipo<span class="bar"><i></i></span></span>
@@ -245,7 +248,7 @@
         <button type="button" data-value="manual">Manual con grabación</button>
       </div>
       <p class="hint" data-when-history="auto">Todo el texto se agrega a un único historial continuo.</p>
-      <p class="hint" data-when-history="manual">El botón principal pasa a ser «Grabar». Cada grabación, por ejemplo cada llamada, se guarda por separado con su texto y una copia del audio en este equipo (unos 14 MB por hora). Antes de grabar una llamada, informe a los participantes y obtenga su consentimiento cuando la ley lo exija.</p>
+      <p class="hint" data-when-history="manual">Al pulsar Empezar se guarda también el audio (en la portada, «Grabar el audio» queda marcado). Cada grabación, por ejemplo cada llamada, se guarda por separado con su texto y una copia del audio en este equipo (unos 14 MB por hora). Antes de grabar una llamada, informe a los participantes y obtenga su consentimiento cuando la ley lo exija.</p>
       <label data-when-history="manual">Borrar automáticamente las grabaciones con más de
         <select data-setting="recDays">
           <option value="0">Nunca</option>

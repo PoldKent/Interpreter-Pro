@@ -1,4 +1,4 @@
-import { AudioCapture, Segmenter, DISPLAY, loopbackRank, isCable, requestDisplayAudio } from './audio.js';
+import { AudioCapture, Segmenter, DISPLAY, loopbackRank, isCable, requestDisplayAudio, deviceName } from './audio.js';
 import { shareKind, renderShareGuide, shareErrorText, shareErrorStep } from './share-guide.js';
 import { renderCablePage, levelMeter, CABLE_PAGES } from './cable-guide.js';
 import { Transcript } from './transcript.js';
@@ -12,7 +12,7 @@ import { takeEngineLock } from './engine-lock.js';
 import { SilenceGate } from './silence-gate.js';
 import { initPrivacyUI } from './privacy-ui.js';
 import { LcBridge } from './lc-bridge.js';
-import { NativeAudio, NATIVE } from './native-audio.js';
+import { NativeAudio, NATIVE, isNative } from './native-audio.js';
 import { setupProgramUpdate, PROGRAM_PAGE } from './program-update.js';
 import { LcHybrid, LC_SILENT_MS } from './lc-hybrid.js';
 
@@ -821,6 +821,9 @@ lcBridge.hello().then((info) => {
   if (nativeFloat()) $('float-hint').hidden = true;
   if (info && info.loopback) listDevices();
 });
+// Programa 0.5 o posterior: la lista de salidas de Windows llega (y se actualiza sola al conectar o desconectar
+// unos auriculares, o al cambiar la predeterminada).
+nativeAudio.onOutputs = () => listDevices({ outputs: false });
 nativeAudio.onError = (detail) => {
   diag.note('Altavoces de Windows', detail || 'error');
   if (running) showNote(`Se dejó de escuchar los altavoces de Windows${detail ? ` (${detail})` : ''}. Pulse Detener y luego Empezar para volver a abrir la salida de audio predeterminada.`);
@@ -1250,12 +1253,18 @@ transcript.subscribe((ev) => {
 });
 const startButtons = () => document.querySelectorAll('[data-action="start"]');
 function setStartDisabled(on) { for (const b of startButtons()) b.disabled = on; }
+// Un único botón de inicio, siempre «Empezar»; con la grabación activada lleva un punto rojo y la portada marca
+// «Grabar el audio».
 function showStartLabels() {
-  for (const off of document.querySelectorAll('[data-action="start"] .when-off')) off.textContent = settings.historyMode === 'manual' ? 'Grabar' : 'Empezar';
+  const rec = settings.historyMode === 'manual';
+  document.body.dataset.rec = String(rec);
+  const t = $('cover-rec');
+  if (t) t.setAttribute('aria-pressed', String(rec));
+  for (const b of document.querySelectorAll('[data-action="start"]')) b.title = rec ? 'Empezar los subtítulos y grabar el audio' : '';
 }
 // Indicación tenue en los subtítulos vacíos: qué hacer, o que ya se está escuchando.
 function showCaptionsHint() {
-  const verb = settings.historyMode === 'manual' ? 'Grabar' : 'Empezar';
+  const verb = 'Empezar';
   const live = running ? 'Escuchando. El texto aparecerá aquí en cuanto alguien hable.'
     : starting ? 'Preparando el reconocimiento de voz…'
     : `Pulse ${verb}. Los subtítulos aparecerán aquí.`;
@@ -1269,7 +1278,7 @@ const needsShare = () => !MOBILE && settings.source !== 'mic' && resolveSysDevic
 function syncToggle() {
   if (!floating) return;
   const waiting = !running && needsShare();
-  floating.doc.getElementById('float-toggle').textContent = running ? 'Detener' : waiting ? 'Compartir el sonido del equipo' : settings.historyMode === 'manual' ? 'Grabar' : 'Empezar';
+  floating.doc.getElementById('float-toggle').textContent = running ? 'Detener' : waiting ? 'Compartir el sonido del equipo' : settings.historyMode === 'manual' ? '● Empezar' : 'Empezar';
   // Mientras espera ese clic, o con la captura detenida, la barra queda siempre visible aunque la ventana sea discreta.
   const host = floating.doc.body;
   host.classList.toggle('needs-share', waiting);
@@ -1312,13 +1321,32 @@ function micPhysical() {
   const name = bareLabel(d.label);
   return inputs.find((x) => x.label === name) || null;
 }
+// Los nombres se muestran como en Windows (y en Vibe): «Micrófono (Logi USB Headset)», «Altavoces (Realtek(R) Audio)»,
+// y los predeterminados como «Comunicaciones - …» y «Predeterminado - …», igual que en la configuración de sonido.
 function micDefaultText() {
   const d = commsDev || defaultDev;
-  const name = d ? bareLabel(d.label) : '';
-  const base = commsDev ? 'Predeterminado para comunicaciones' : 'Predeterminado del sistema';
-  return name ? `${base} (${name})` : base;
+  const name = d ? deviceName(d.label) : '';
+  if (!name) return commsDev ? 'Dispositivo de comunicación predeterminado' : 'Dispositivo predeterminado';
+  return `${commsDev ? 'Comunicaciones' : 'Predeterminado'} - ${name}`;
 }
-async function listDevices() {
+// Nombre del micrófono que se usará, o '' si el navegador aún no da los nombres.
+function micName() {
+  const d = micPhysical() || commsDev || defaultDev;
+  return d ? deviceName(d.label) : '';
+}
+// Nombre de la fuente del sonido del equipo que se usará, o '' si se comparte la pantalla o no se conoce.
+function sysName() {
+  const id = resolveSysDevice();
+  if (isNative(id)) {
+    const outs = nativeAudio.outputs || [];
+    const d = id === NATIVE ? nativeAudio.defaultOutput : outs.find((x) => x.id === id);
+    return d ? d.name : '';
+  }
+  const dev = inputs.find((d) => d.deviceId === id);
+  return dev ? deviceName(dev.label) : '';
+}
+async function listDevices({ outputs = true } = {}) {
+  if (outputs && nativeOk()) nativeAudio.list();
   if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
   const all = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
   commsDev = all.find((d) => d.deviceId === 'communications') || null;
@@ -1329,31 +1357,46 @@ async function listDevices() {
 
   for (const mic of document.querySelectorAll('select[data-mic-list]')) {
     mic.replaceChildren(new Option(micDefaultText(), ''));
-    inputs.forEach((d, i) => mic.append(new Option(d.label || `Entrada de audio ${i + 1}`, d.deviceId)));
+    inputs.forEach((d, i) => mic.append(new Option(deviceName(d.label) || `Entrada de audio ${i + 1}`, d.deviceId)));
     mic.value = inputs.some((d) => d.deviceId === settings.micDeviceId) ? settings.micDeviceId : '';
   }
 
   const sys = $('sys-device');
   const loops = loopbacks();
-  sys.replaceChildren(new Option('Automático (recomendado)', ''));
-  if (nativeOk()) sys.append(new Option('Altavoces de Windows (directo, sin compartir la pantalla)', NATIVE));
-  if (loops.length) {
+  const keep = settings.sysDeviceId;
+  const group = (label, items) => {
     const g = document.createElement('optgroup');
-    g.label = 'Entradas que capturan el audio del sistema';
-    loops.forEach((d) => g.append(new Option(d.label, d.deviceId)));
+    g.label = label;
+    items.forEach(([text, value]) => g.append(new Option(text, value)));
     sys.append(g);
+  };
+  if (nativeOk()) {
+    // En el programa para Windows: las salidas de audio de Windows, con sus nombres. La primera opción sigue a la
+    // salida predeterminada aunque cambie (por ejemplo, al conectar unos auriculares).
+    const outs = nativeAudio.outputs;
+    const def = nativeAudio.defaultOutput;
+    sys.replaceChildren(new Option(def ? `Predeterminado - ${def.name}` : 'Predeterminado - salida de audio de Windows', ''));
+    const items = (outs || []).map((d) => [d.name, d.id]);
+    // La salida elegida antes de que llegue la lista, o desconectada ahora: se conserva el ajuste.
+    if (keep && keep !== NATIVE && isNative(keep) && !items.some(([, v]) => v === keep)) items.push([outs ? 'Salida elegida (no conectada ahora)' : 'Salida elegida', keep]);
+    if (items.length) group('Altavoces y auriculares', items);
+  } else {
+    const best = loops[0];
+    sys.replaceChildren(new Option(best && best.label ? `Automático - ${deviceName(best.label)}` : 'Automático (recomendado)', ''));
   }
+  if (loops.length) group('Entradas que traen el sonido del equipo', loops.map((d) => [deviceName(d.label), d.deviceId]));
   // Solo se ofrecen entradas que traen el sonido del equipo: elegir aquí un micrófono mezclaría dos veces
   // la misma voz (con retraso y ruido distintos) y empeoraría la precisión.
   const share = new Option('Compartir la pantalla con sonido (sin instalar nada)', DISPLAY);
   if (!navigator.mediaDevices.getDisplayMedia) share.disabled = true;
   sys.append(share);
-  const keep = settings.sysDeviceId;
-  // NATIVE sigue siendo válido fuera del programa (o antes de que responda): se resuelve en resolveSysDevice().
-  const valid = keep === DISPLAY || keep === NATIVE || loops.some((d) => d.deviceId === keep);
+  // Las salidas de Windows siguen siendo válidas fuera del programa (o antes de que responda): se resuelven en
+  // resolveSysDevice().
+  const valid = keep === DISPLAY || isNative(keep) || loops.some((d) => d.deviceId === keep);
   // Un ajuste guardado que apunta a un micrófono (de versiones anteriores) vuelve a Automático.
   if (keep && !valid && named) { settings.sysDeviceId = ''; saveSettings(); }
-  sys.value = valid && (keep !== NATIVE || nativeOk()) ? keep : '';
+  // NATIVE (versiones 0.3 y 0.4 del programa) es la misma salida predeterminada que la primera opción.
+  sys.value = valid && (!isNative(keep) || (nativeOk() && keep !== NATIVE)) ? keep : '';
   showSysChoice();
 }
 
@@ -1369,7 +1412,11 @@ function loopbacks() {
 
 function resolveSysDevice() {
   const chosen = settings.sysDeviceId;
-  if (chosen === NATIVE && nativeOk()) return NATIVE;
+  if (isNative(chosen) && nativeOk()) {
+    // Una salida concreta que ya no está conectada: la predeterminada de Windows.
+    const outs = nativeAudio.outputs;
+    return chosen !== NATIVE && outs && !outs.some((d) => d.id === chosen) ? NATIVE : chosen;
+  }
   if (chosen === DISPLAY || loopbacks().some((d) => d.deviceId === chosen)) return chosen;
   // En el programa para Windows, lo automático es escuchar los altavoces directamente.
   if (nativeOk()) return NATIVE;
@@ -1388,14 +1435,15 @@ function showSysChoice() {
   const canShare = shareKind() !== 'none';
   const cableName = (d) => (isCable(d.label) ? 'VB-Cable' : 'una entrada que capta el sonido del equipo');
   let state; let icon; let title; let text; let actions = [];
-  if (id === NATIVE) {
+  if (isNative(id)) {
     state = 'cable'; icon = '✓';
-    title = 'Se usan los altavoces de Windows';
-    text = 'El programa escucha directamente lo que suena por la salida de audio predeterminada de Windows, sin compartir la pantalla. Mientras escucha una grabación del Historial, ese sonido no se transcribe.';
+    const name = sysName();
+    title = name ? `Se escucha «${name}»` : 'Se usan los altavoces de Windows';
+    text = `${id === NATIVE ? 'El programa escucha directamente lo que suena por la salida de audio predeterminada de Windows' : 'El programa escucha directamente lo que suena por esa salida de audio'}, sin compartir la pantalla. Mientras escucha una grabación del Historial, ese sonido no se transcribe.`;
   } else if (dev) {
     state = 'cable'; icon = '✓';
     title = `Se usa ${cableName(dev)}`;
-    text = `El sonido del equipo llega por «${dev.label}», sin compartir la pantalla.`;
+    text = `El sonido del equipo llega por «${deviceName(dev.label)}», sin compartir la pantalla.`;
     if (isCable(dev.label) && WIN) actions = [['Comprobar VB-Cable', 'cable:3']];
   } else if (settings.sysDeviceId === DISPLAY && canShare) {
     state = 'share'; icon = '🖥';
@@ -1460,10 +1508,14 @@ function showSourceSummary() {
     return;
   }
   change.hidden = MOBILE;
-  const dev = settings.source !== 'mic' ? inputs.find((d) => d.deviceId === resolveSysDevice()) : null;
-  const how = settings.source === 'mic' ? '' : resolveSysDevice() === NATIVE ? ' (altavoces de Windows)' : dev && isCable(dev.label) ? ' con VB-Cable' : dev ? '' : ' (compartiendo la pantalla)';
-  const what = { mic: 'el micrófono', system: 'el sonido del equipo', both: 'el sonido del equipo y el micrófono' }[MOBILE ? 'mic' : settings.source];
-  el.replaceChildren('Escucha ', Object.assign(document.createElement('strong'), { textContent: what + how }), '.');
+  // Con los nombres de Windows cuando se conocen: «Escucha Altavoces (Realtek(R) Audio) y Micrófono (Logi USB Headset).»
+  const strong = (t) => Object.assign(document.createElement('strong'), { textContent: t });
+  const src = MOBILE ? 'mic' : settings.source;
+  const mic = micName() || 'el micrófono';
+  const sys = src === 'mic' ? '' : sysName() || (resolveSysDevice() === DISPLAY ? 'el sonido del equipo (compartiendo la pantalla)' : 'el sonido del equipo');
+  if (src === 'mic') el.replaceChildren('Escucha ', strong(mic), '.');
+  else if (src === 'system') el.replaceChildren('Escucha ', strong(sys), '.');
+  else el.replaceChildren('Escucha ', strong(sys), ' y ', strong(mic), '.');
 }
 
 async function askDeviceNames() {
@@ -1884,9 +1936,9 @@ async function runCableCheck() {
   const items = [];
   if (!named) items.push(item(false, 'No se pudo consultar la lista de dispositivos.', 'Permita el acceso al micrófono cuando el navegador lo solicite y pulse «Comprobar de nuevo».'));
   else if (!cable) items.push(item(false, 'No se encontró VB-Cable.', 'Complete el paso 1 y reinicie el equipo. Después pulse «Comprobar de nuevo».'));
-  else items.push(item(true, `VB-Cable está instalado: «${cable.label}».`));
+  else items.push(item(true, `VB-Cable está instalado: «${deviceName(cable.label)}».`));
   if (named && micIsCable) items.push(item(false, 'Windows usa «CABLE Output» como micrófono.', 'Elija su micrófono real en la lista siguiente; de lo contrario, su voz no se escuchará.'));
-  else if (named && micDev) items.push(item(true, `Micrófono: «${bareLabel(micDev.label)}».`));
+  else if (named && micDev) items.push(item(true, `Micrófono: «${deviceName(micDev.label)}».`));
   list.replaceChildren(...items);
   $('cable-mic-row').hidden = !micIsCable;
   $('cable-use').hidden = !(cable && settings.source === 'mic');
@@ -1943,7 +1995,13 @@ $('cover-show').addEventListener('click', () => {
 });
 $('ws-undock').addEventListener('click', () => undock());
 $('ws-recs').addEventListener('click', () => setNav($('hist').dataset.nav !== 'open'));
-$('cover-history').addEventListener('click', openHistory);
+// «Grabar el audio» en la portada: el mismo ajuste que Historial y grabaciones → Manual con grabación.
+$('cover-rec').addEventListener('click', () => {
+  const on = settings.historyMode !== 'manual';
+  setSetting('historyMode', on ? 'manual' : 'auto');
+  if (running) showNote(on ? 'La grabación del audio empezará la próxima vez que pulse Empezar.' : 'La grabación en curso continúa hasta que pulse Detener.');
+  else if (on) showNote('Se guardará también el audio de cada sesión en este equipo, enlazado con su texto en el Historial. Antes de grabar una llamada, informe a los participantes y obtenga su consentimiento cuando la ley lo exija.');
+});
 $('ws-side-toggle').addEventListener('click', () => setSide(workspace.dataset.side !== 'open', true));
 $('ws-side-close').addEventListener('click', () => setSide(false, true));
 // Fuera del panel de ajustes (cuando se abre por encima de los subtítulos), un clic lo cierra.
@@ -2020,7 +2078,7 @@ if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
 function systemVia() {
   const id = resolveSysDevice();
   if (id === DISPLAY) return 'compartir pantalla';
-  if (id === NATIVE) return 'altavoces de Windows (programa)';
+  if (isNative(id)) return 'altavoces de Windows (programa)';
   const d = inputs.find((x) => x.deviceId === id);
   return ['cable virtual', 'VoiceMeeter', 'mezcla estéreo'][d ? loopbackRank(d.label) : -1] || 'otra entrada';
 }

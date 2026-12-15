@@ -1,4 +1,4 @@
-// «Buscar actualizaciones» (Ajustes › 6 Versión y actualizaciones, y el enlace del pie de la portada): comprueba en el
+// «Buscar actualizaciones» (Ajustes › Versión y actualizaciones): comprueba en el
 // momento, sin esperar al aviso automático,
 // - la página: lee el número de versión de index.html publicado (sin caché) y lo compara con el de esta página;
 //   si hay una nueva, «Actualizar ahora» recarga la página (nunca en medio de una transcripción);

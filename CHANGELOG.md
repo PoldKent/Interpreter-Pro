@@ -2,6 +2,16 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.4.0] - 2026-12-15
+
+### Pantallas más limpias y ordenadas
+- **Un solo estilo en toda la aplicación**: la portada, los subtítulos, los Ajustes y las guías comparten ahora los mismos colores oscuros, los mismos iconos y tres tipos de botón (principal, secundario y de herramienta). Antes la portada era oscura y el resto, claro u oscuro según Windows.
+- **Ajustes en una sola columna, por secciones**: Audio, Idioma, Subtítulos e Historial, con interruptores y opciones de un clic. Las explicaciones largas ya no se muestran siempre: aparecen al pulsar el botón «i» de cada sección. Privacidad y datos, Versión y actualizaciones y Opciones avanzadas quedan plegados al final. Es igual en la ventana completa y en el panel lateral.
+- **Historial más claro**: «Automático» y «Manual con grabación» pasan a llamarse «Solo el texto» y «El texto y el audio», igual que «Grabar el audio» de la portada.
+- **Portada más despejada**: solo el botón Empezar, dónde ver los subtítulos, «Grabar el audio» y lo que se va a escuchar. «Cómo funciona» queda plegado y el pie tiene solo cuatro enlaces («Buscar actualizaciones» está en Ajustes › Versión y actualizaciones).
+- **Barra del texto más sencilla**: buscar, «Copiar texto» y descargar a la vista; «Descargar el audio» y «Borrar» pasan al menú «⋯». Se quita el botón «Traducción · próximamente», que no hacía nada.
+- La guía «¿Qué desea subtitular?» usa iconos dibujados en lugar de emojis.
+
 ## [1.3.3] - 2026-12-15
 
 ### Los silencios no son un fallo

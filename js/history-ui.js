@@ -130,13 +130,13 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
       // Debajo de los subtítulos, solo lo útil: cómo escuchar lo grabado.
       tip.textContent = anyAudio ? 'Las frases con ▶ tienen audio grabado: pulse ▶, o seleccione la frase, para escucharlas.' : '';
     } else if (settings.historyMode !== 'manual') {
-      tip.append('Para poder escuchar el audio de cada frase, active la grabación en ');
+      tip.append('Para poder escuchar el audio de cada frase, active «Grabar el audio» en la portada o en ');
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'inline-link';
-      b.textContent = 'Ajustes → Historial y grabaciones';
+      b.textContent = 'Ajustes › Historial';
       b.addEventListener('click', () => openSettings && openSettings());
-      tip.append(b, ' («Manual con grabación»).');
+      tip.append(b, ' («El texto y el audio»).');
     } else if (selected === ALL) {
       tip.textContent = 'Pulse Empezar para crear una grabación: cada frase quedará enlazada con su audio.';
     } else tip.textContent = 'Esta grabación no contiene audio.';
@@ -535,11 +535,12 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
   // Copiar todo el texto de lo que se ve («Todo el texto» o la grabación elegida): solo las frases, una por línea,
   // sin etiquetas de idioma ni horas, como «Descargar texto» en «Todo el texto».
   const copyBtn = $('hist-copy');
+  const copyLbl = copyBtn.querySelector('.lbl') || copyBtn;
   let copyTimer = 0;
   const copyMsg = (msg, ms = 2500) => {
-    copyBtn.textContent = msg;
+    copyLbl.textContent = msg;
     clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => { copyBtn.textContent = 'Copiar texto'; }, ms);
+    copyTimer = setTimeout(() => { copyLbl.textContent = 'Copiar texto'; }, ms);
   };
   copyBtn.addEventListener('click', async () => {
     const lines = linesOf().map((l) => (l.text || '').trim()).filter(Boolean);

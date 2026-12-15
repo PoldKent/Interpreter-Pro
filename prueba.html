@@ -20,19 +20,21 @@
 }());
 </script>
 <style>
-  :root { color-scheme: light dark; }
-  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.5; max-width: 760px; margin: 0 auto; padding: 24px; }
+  /* Mismos colores que la aplicación (css/app.css). */
+  :root { color-scheme: dark; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.5; max-width: 760px; margin: 0 auto; padding: 24px; background: #0a0f19; color: #e7ecf3; }
+  a { color: #8ab4ff; }
   h1 { font-size: 1.5rem; }
   h2 { font-size: 1.1rem; margin-top: 1.6em; }
-  .caja { border: 1px solid rgba(128,128,128,.4); border-radius: 10px; padding: 16px; margin: 16px 0; }
+  .caja { border: 1px solid #243048; background: #111827; border-radius: 14px; padding: 16px; margin: 16px 0; }
   .equipo { font-size: .9rem; opacity: .8; }
-  button { font: inherit; padding: 10px 18px; border-radius: 8px; border: 1px solid rgba(128,128,128,.5); background: Canvas; cursor: pointer; margin: 4px 6px 4px 0; }
-  button.primario { background: #2563eb; color: #fff; border-color: #2563eb; }
+  button { font: inherit; font-weight: 500; padding: 10px 18px; border-radius: 10px; border: 1px solid #243048; background: #182132; color: #e7ecf3; cursor: pointer; margin: 4px 6px 4px 0; }
+  button.primario { background: #3b82f6; color: #fff; border-color: #3b82f6; font-weight: 600; }
   button:disabled { opacity: .5; cursor: default; }
   #barra-fondo { height: 10px; background: rgba(128,128,128,.25); border-radius: 6px; overflow: hidden; margin: 10px 0; }
-  #barra { height: 100%; width: 0; background: #2563eb; transition: width .3s; }
+  #barra { height: 100%; width: 0; background: #3b82f6; transition: width .3s; }
   #parcial { font-size: .85rem; opacity: .7; min-height: 2.4em; white-space: pre-wrap; }
-  textarea { width: 100%; min-height: 320px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem; border-radius: 8px; padding: 10px; box-sizing: border-box; }
+  textarea { background: #182132; color: #e7ecf3; border: 1px solid #243048; width: 100%; min-height: 320px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem; border-radius: 8px; padding: 10px; box-sizing: border-box; }
   ol { padding-left: 1.2em; }
   .nota { font-size: .9rem; opacity: .85; }
   fieldset.pruebas { border: 0; padding: 0; margin: 8px 0 4px; }

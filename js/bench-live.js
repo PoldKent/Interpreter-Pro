@@ -1,0 +1,198 @@
+// Prueba del texto en vivo tal como funciona la aplicación (página prueba.html): dos Web Workers con Kroko (inglés y
+// español, js/kroko-worker.js, cada uno en su núcleo), el detector de frases y la elección de idioma en la página,
+// y el audio entregado al ritmo real, en bloques de 0,1 s, como lo entrega la captura de sonido.
+// A diferencia de bench-core (que mide el retraso propio del modelo, igual en todos los equipos), aquí el retraso se
+// mide con el reloj: desde que se pronuncia cada palabra hasta que el motor la entrega a la pantalla, incluido el
+// tiempo de cálculo de ESTE equipo. Se estima además cuándo la ve el usuario con el efecto palabra a palabra de la
+// ventana de subtítulos (js/captions-view.js), que reparte cada bloque de texto en el tiempo.
+import { Segmenter } from './audio.js';
+import { DualStream } from './kroko.js';
+import { SEGMENTATION, wer } from './bench-core.js';
+
+const SR = 16000;
+const BLOCK = 1600; // 0,1 s, como la captura
+const MIN_VOICED = 15; // igual que main.js
+const TAIL_BLOCKS = 25; // 2,5 s de silencio al final para que se cierre la última frase
+
+const pctl = (a, p) => { const s = a.slice().sort((x, y) => x - y); return s.length ? +s[Math.min(s.length - 1, Math.floor(s.length * p))].toFixed(2) : null; };
+
+// Temporizador que no se frena: los temporizadores de la página se ralentizan si la pestaña queda en segundo plano;
+// los mensajes de un Worker, no.
+function ticker(ms) {
+  const src = `setInterval(() => postMessage(0), ${ms});`;
+  const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+  const w = new Worker(url);
+  URL.revokeObjectURL(url);
+  return w;
+}
+
+// Reproduce el revelado palabra a palabra de CaptionsView (mismos intervalos) para saber cuándo se ve cada palabra.
+class TyperModel {
+  constructor() { this.words = 0; this.shown = 0; this.last = 0; this.onReveal = null; }
+  set(count, now) {
+    if (!count) { this.words = 0; this.shown = 0; return; }
+    if (this.shown > count) this.shown = count;
+    this.words = count;
+    this.tick(now);
+  }
+  // Fin de frase: el texto provisional completo pasa a la lista (se ve entero al momento).
+  flushAll(now) { for (let i = this.shown; i < this.words; i++) this.onReveal(i, now); this.words = 0; this.shown = 0; }
+  tick(now) {
+    const backlog = this.words - this.shown;
+    if (backlog <= 0) return;
+    const interval = backlog >= 10 ? 55 : backlog >= 5 ? 90 : 150;
+    if (now - this.last < interval) return;
+    const n = Math.min(this.words, this.shown + (backlog > 20 ? 3 : backlog > 12 ? 2 : 1));
+    for (let i = this.shown; i < n; i++) this.onReveal(i, now);
+    this.shown = n; this.last = now;
+  }
+}
+
+// Momento (segundos de audio) en que empieza cada palabra del texto provisional, a partir de las piezas del modelo.
+function wordTimes(toks) {
+  const out = [];
+  for (const x of toks) {
+    if (/^\s*[.,;:!?]+\s*$/.test(x.tok) && !out.length) continue; // puntuación inicial (dropLeadingPunct)
+    if (!out.length || /^\s/.test(x.tok)) out.push(x.t);
+  }
+  return out;
+}
+
+// audio: Float32Array a 16 kHz; segments: referencia; onLoad(msg) recibe el progreso de la descarga;
+// onProgress(fraction, textoDefinitivo); collectAudio: guarda el audio de cada frase para la corrección con GPU.
+export async function runLive({ audio, segments, onLoad, onProgress, collectAudio = false }) {
+  const workers = {};
+  const ms = { en: 0, es: 0 }, maxLag = { en: 0, es: 0 };
+  let onTokens = null;
+  const fail = (m) => new Error(m.message + (m.download && m.download.message ? ' — ' + m.download.message : ''));
+
+  // 1. Carga de los dos modelos, cada uno en su Worker (igual que StreamEngine.load en main.js).
+  try {
+    await Promise.all(['en', 'es'].map((lang) => new Promise((resolve, reject) => {
+      const w = new Worker(new URL('./kroko-worker.js', import.meta.url), { type: 'module' });
+      workers[lang] = w;
+      w.onmessage = (e) => {
+        const m = e.data;
+        if (m.type === 'ready') resolve();
+        else if (m.type === 'error') { if (onTokens) onTokens(null, fail(m)); else reject(fail(m)); }
+        else if (m.type === 'tokens') { if (onTokens) onTokens(m); }
+        else if (onLoad) onLoad(m);
+      };
+      w.onerror = (ev) => reject(new Error(ev.message || 'no se pudo iniciar el motor de reconocimiento'));
+      w.postMessage({ type: 'load', lang });
+    })));
+  } catch (err) {
+    for (const w of Object.values(workers)) w.terminate();
+    throw err;
+  }
+
+  // 2. Reproducción al ritmo real.
+  const seg = new Segmenter(SEGMENTATION);
+  const dual = new DualStream(['en', 'es']);
+  const lines = [];
+  const engineLat = [], screenLat = [], finalLat = [];
+  const segAudio = new Map(), segHint = new Map(), corr = [];
+  const total = Math.ceil(audio.length / BLOCK) * BLOCK + TAIL_BLOCKS * BLOCK;
+  const typer = new TyperModel();
+  let liveKey = null, liveTimes = [], liveSeen = 0; // frase en curso: tiempos de sus palabras y cuántas llegaron
+  let fed = 0, start = 0, finished = false;
+
+  const now = () => performance.now();
+  const wall = () => (now() - start) / 1000; // segundos desde que empezó a «sonar» el audio
+  typer.onReveal = (i, at) => { if (i < liveTimes.length) screenLat.push((at - start) / 1000 - liveTimes[i]); };
+
+  const deliver = () => {
+    for (const p of dual.ready()) {
+      if (p.text) {
+        for (const part of (p.parts.length ? p.parts : [{ text: p.text, lang: p.lang }])) lines.push(part);
+        finalLat.push(wall() - p.end);
+        if (collectAudio && segAudio.has(p.id)) corr.push({ id: p.id, kroko: { text: p.text, lang: p.lang, parts: p.parts }, audio: segAudio.get(p.id), hint: segHint.get(p.id) });
+      }
+      segAudio.delete(p.id); segHint.delete(p.id);
+    }
+  };
+
+  const updateLive = () => {
+    const live = dual.live();
+    const after = dual.pending.length ? dual.pending[dual.pending.length - 1].end : -1;
+    if (after !== liveKey) { liveKey = after; liveSeen = 0; liveTimes = []; typer.set(0); }
+    if (!live.text) { typer.set(0); return; }
+    const count = live.text.split(/\s+/).filter(Boolean).length;
+    const times = wordTimes(dual.toks[live.lang].filter((x) => x.t > after));
+    liveTimes = times;
+    // Retraso del motor: cada palabra nueva desde que se pronunció hasta que llega a la pantalla.
+    const n = Math.min(count, times.length);
+    for (let i = liveSeen; i < n; i++) engineLat.push(wall() - times[i]);
+    if (n > liveSeen) liveSeen = n;
+    typer.set(count, now());
+  };
+
+  const checkDone = () => { if (finished && !dual.pending.length && Math.min(dual.until.en, dual.until.es) >= audio.length / SR) resolveDone(); };
+  let resolveDone, rejectDone;
+  const done = new Promise((res, rej) => { resolveDone = res; rejectDone = rej; });
+  onTokens = (m, err) => {
+    if (err) { rejectDone(err); return; }
+    if (m.reset) return;
+    dual.add(m.lang, m.toks, m.until);
+    ms[m.lang] += m.ms || 0;
+    maxLag[m.lang] = Math.max(maxLag[m.lang], fed / SR - m.until);
+    deliver();
+    if (seg.seg) updateLive();
+    checkDone();
+  };
+
+  const push = (block) => {
+    fed += block.length;
+    for (const w of Object.values(workers)) w.postMessage({ type: 'audio', samples: block });
+    for (const ev of seg.push(block)) {
+      if (ev.type === 'end' && ev.seg.voiced >= MIN_VOICED) {
+        if (collectAudio) { segAudio.set(ev.seg.id, Segmenter.audioOf(ev.seg)); const lv = dual.live(); segHint.set(ev.seg.id, { lang: lv.lang, text: lv.text }); }
+        typer.flushAll(now());
+        dual.endPhrase(ev.seg.id, ev.seg.end / SR);
+        deliver();
+      }
+    }
+  };
+
+  const tick = ticker(20);
+  start = now();
+  tick.onmessage = () => {
+    const due = Math.min(total, Math.floor((now() - start) / 1000 * SR / BLOCK) * BLOCK);
+    while (fed + BLOCK <= due) {
+      const block = fed < audio.length ? audio.slice(fed, Math.min(fed + BLOCK, audio.length)) : new Float32Array(BLOCK);
+      const pad = block.length < BLOCK ? (() => { const b = new Float32Array(BLOCK); b.set(block); return b; })() : block;
+      push(pad);
+      if (!finished && fed >= total) {
+        finished = true;
+        const last = seg.flush(); if (last && last.voiced > 6) dual.endPhrase(last.id, last.end / SR);
+        deliver();
+      }
+    }
+    typer.tick(now());
+    if (onProgress) onProgress(Math.min(1, fed / audio.length), lines.map((l) => l.text).join(' '));
+    // Si un modelo no alcanza el final en 60 s tras terminar el audio, se da por terminado con lo que haya.
+    checkDone();
+    if (finished && wall() > total / SR + 60) resolveDone();
+  };
+
+  try { await done; } finally { tick.terminate(); for (const w of Object.values(workers)) w.terminate(); }
+
+  const seconds = audio.length / SR;
+  const hypAll = lines.map((l) => l.text).join(' ');
+  const hypBy = { en: lines.filter((l) => l.lang === 'en').map((l) => l.text).join(' '), es: lines.filter((l) => l.lang === 'es').map((l) => l.text).join(' ') };
+  const refAll = segments.map((s) => s.text).join(' ');
+  const refBy = { en: segments.filter((s) => s.lang === 'en').map((s) => s.text).join(' '), es: segments.filter((s) => s.lang === 'es').map((s) => s.text).join(' ') };
+  return {
+    text: hypAll,
+    phrases: lines.length,
+    wer: { global: wer(refAll, hypAll), en: wer(refBy.en, hypBy.en), es: wer(refBy.es, hypBy.es) },
+    // Factor de tiempo real de cada modelo en su propio núcleo (por encima de 1, el equipo no da abasto).
+    rtf: { en: +(ms.en / 1000 / seconds).toFixed(3), es: +(ms.es / 1000 / seconds).toFixed(3), max: +(Math.max(ms.en, ms.es) / 1000 / seconds).toFixed(3) },
+    seconds: +seconds.toFixed(1),
+    engineLat: { p50: pctl(engineLat, 0.5), p90: pctl(engineLat, 0.9), n: engineLat.length },
+    screenLat: { p50: pctl(screenLat, 0.5), p90: pctl(screenLat, 0.9), n: screenLat.length },
+    finalLat: { p50: pctl(finalLat, 0.5), p90: pctl(finalLat, 0.9) },
+    maxLag: +Math.max(maxLag.en, maxLag.es).toFixed(2),
+    corr: collectAudio ? corr : undefined,
+  };
+}

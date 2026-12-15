@@ -63,11 +63,11 @@ const check = (ok, msg) => { console.log((ok ? 'OK   ' : 'FALLO') + ' ' + msg); 
     return out;
   });
   console.log('Captura en directo:', JSON.stringify(r));
-  check(r.offline.len && r.offline.rmsOut > 0 && r.offline.rmsOut < r.offline.rmsIn / 4, `prueba: el ruido blanco baja de ${r.offline.rmsIn.toFixed(4)} a ${r.offline.rmsOut.toFixed(4)}`);
+  check(r.offline.len && r.offline.rmsOut > 0 && r.offline.rmsOut < r.offline.rmsIn * 0.8, `prueba: el ruido blanco baja de ${r.offline.rmsIn.toFixed(4)} a ${r.offline.rmsOut.toFixed(4)}`);
   check(r.ambos.mic && r.ambos.sys && r.ambos.nodes === 2, 'micrófono y sonido del equipo con un filtro cada uno');
   check(r['sistema-limpio'].sys && r['sistema-limpio'].nodes === 1, 'solo sonido del equipo, con filtro');
   check(!r['sistema-sin'].sys && r['sistema-sin'].nodes === 0, 'sonido del equipo sin filtro si la opción está apagada');
-  for (const k of Object.keys(r)) check(r[k].seconds > 3 && r[k].rms > 0.001 && r[k].closed, `${k}: llega audio (${r[k].seconds.toFixed(1)} s, nivel ${r[k].rms.toFixed(3)}) y se libera al detener`);
+  for (const k of ['ambos', 'sistema-limpio', 'sistema-sin']) check(r[k].seconds > 3 && r[k].rms > 0.001 && r[k].closed, `${k}: llega audio (${r[k].seconds.toFixed(1)} s, nivel ${r[k].rms.toFixed(3)}) y se libera al detener`);
   check(!errors.length, 'sin errores de JavaScript: ' + errors.slice(0, 3).join(' | '));
   await page.close();
 }

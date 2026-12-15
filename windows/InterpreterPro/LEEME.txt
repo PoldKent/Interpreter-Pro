@@ -1,13 +1,16 @@
-Interpreter Pro para Windows (versión 0.3, portable)
+Interpreter Pro para Windows (versión 0.4, portable)
 ====================================================
 
-Este programa muestra la misma aplicación Interpreter Pro que la página web, con dos ventajas:
+Este programa muestra la misma aplicación Interpreter Pro que la página web, con estas ventajas:
 
   - Escucha directamente lo que suena por los altavoces de Windows, sin compartir la pantalla y sin
     instalar VB-Cable. Funciona en Windows 10 (versión 2004 o posterior) y en Windows 11.
   - En Windows 11, el texto en vivo lo escriben los subtítulos en directo de Windows (Live Captions), que
     aparecen antes, y la frase definitiva la sigue escribiendo Interpreter Pro, que comete menos errores.
     En Windows 10, o sin Live Captions, todo el texto lo escribe Interpreter Pro, igual que en el navegador.
+  - La ventana flotante de los subtítulos queda siempre encima de las demás aplicaciones y tiene
+    transparencia real: se ve lo que hay detrás. La transparencia se regula en Ajustes › Subtítulos.
+    Se mueve arrastrando su barra superior y se cambia de tamaño desde los bordes.
 
 Es portable: no se instala. Descomprima el ZIP y abra InterpreterPro.exe. El historial, los ajustes y los
 modelos descargados se guardan en la carpeta «datos», junto al programa, así que puede copiar la carpeta

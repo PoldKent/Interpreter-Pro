@@ -13,6 +13,13 @@ internal sealed class MainWindow : Window
 {
     static readonly Version AppVersion = Normalize(Assembly.GetExecutingAssembly().GetName().Version);
     static string Version => AppVersion.ToString(3);
+    // Icono del programa (el mismo del ejecutable), para la barra de tareas y las ventanas.
+    public static readonly System.Windows.Media.ImageSource? AppIcon = LoadIcon();
+    static System.Windows.Media.ImageSource? LoadIcon()
+    {
+        try { return System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/InterpreterPro.ico")); }
+        catch { return null; }
+    }
     static Version Normalize(Version? v) => v == null ? new Version(0, 0, 0) : new Version(v.Major, v.Minor, Math.Max(0, v.Build));
 
     readonly WebView2 web = new();
@@ -21,6 +28,8 @@ internal sealed class MainWindow : Window
     readonly Updater updater = new(AppVersion);
     readonly string[] args;
     readonly Uri home;
+    CoreWebView2Environment? env;
+    FloatWindow? floatWin;
     bool restarting;
 
     public MainWindow(string url, string? logPath, string[] args)
@@ -29,6 +38,7 @@ internal sealed class MainWindow : Window
         this.args = args;
         lc = new LcPair(logPath);
         Title = "Interpreter Pro";
+        if (AppIcon != null) Icon = AppIcon;
         Width = 1200; Height = 800;
         MinWidth = 480; MinHeight = 360;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -41,6 +51,7 @@ internal sealed class MainWindow : Window
         Loaded += async (_, _) => await Init();
         Closed += (_, _) =>
         {
+            floatWin?.Close();
             speakers.Dispose();
             lc.Dispose();
             // Una versión nueva ya descargada se instala al cerrar, si no se instaló antes.
@@ -53,7 +64,7 @@ internal sealed class MainWindow : Window
     {
         try
         {
-            var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Portable.DataDir, "WebView2"));
+            env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Portable.DataDir, "WebView2"));
             await web.EnsureCoreWebView2Async(env);
         }
         catch (Exception ex)
@@ -75,9 +86,33 @@ internal sealed class MainWindow : Window
                 e.State = CoreWebView2PermissionState.Allow;
         };
         // Los enlaces a otros sitios (guías, donaciones) se abren en el navegador de la persona.
-        core.NewWindowRequested += (_, e) =>
+        core.NewWindowRequested += async (_, e) =>
         {
-            if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var u) && u.Host != home.Host)
+            // La ventana flotante de los subtítulos: una ventana propia, siempre encima y transparente.
+            if (e.Name == "ip-subtitulos" && e.Uri == "about:blank" && env != null)
+            {
+                var deferral = e.GetDeferral();
+                try
+                {
+                    floatWin?.Close();
+                    var f = e.WindowFeatures;
+                    var fw = new FloatWindow(f.HasSize ? f.Width : 640, f.HasSize ? f.Height : 220) { Owner = null };
+                    fw.Show();
+                    await fw.Init(env);
+                    e.NewWindow = fw.Core;
+                    e.Handled = true;
+                    floatWin = fw;
+                    fw.Closed += (_, _) =>
+                    {
+                        if (floatWin == fw) floatWin = null;
+                        Post(new { type = "float-closed" });
+                    };
+                }
+                catch { /* se abre como ventana normal */ }
+                finally { deferral.Complete(); }
+                return;
+            }
+            if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var u) && u.Host != home.Host && u.Scheme != "about")
             {
                 e.Handled = true;
                 try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri) { UseShellExecute = true }); } catch { /* sin navegador */ }
@@ -97,7 +132,7 @@ internal sealed class MainWindow : Window
         switch (type)
         {
             case "lc-hello":
-                Post(new { type = "lc-hello", version = Version, liveCaptions = Lc.Exists, loopback = true });
+                Post(new { type = "lc-hello", version = Version, liveCaptions = Lc.Exists, loopback = true, floating = true });
                 if (lc.State != "stopped") Post(new { type = "lc-status", state = lc.State, detail = lc.Detail });
                 // La página se recargó (o se abrió otra vez): se le repite el aviso de versión nueva.
                 if (updater.ReadyVersion != null) Post(new { type = "upd", state = "ready", version = updater.ReadyVersion, url = updater.ManualUrl });
@@ -106,6 +141,7 @@ internal sealed class MainWindow : Window
             case "sys-start": Task.Run(speakers.Start); break;
             case "sys-stop": Task.Run(speakers.Stop); break;
             case "upd-apply": ApplyUpdate(); break;
+            case "float-drag": floatWin?.BeginDrag(); break;
             case "lc-start": lc.Start(); break;
             case "lc-stop": lc.Stop(); break;
         }

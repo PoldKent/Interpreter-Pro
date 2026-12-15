@@ -97,3 +97,21 @@ body[data-mobile="true"] .mobile-only { display: block; }
 @keyframes ip-pulse-btn { 50% { box-shadow: 0 0 0 5px rgba(245, 158, 11, .35); } }
 @media (prefers-reduced-motion: reduce) { .needs-share #float-toggle { animation: none; } }
 .needs-share .float-status { white-space: normal; flex-basis: 100%; order: 5; opacity: .9; }
+
+/* Vista principal: también es el historial (días, ▶ para escuchar lo grabado, frase que suena). */
+.cap-day { margin: .9em 0 .35em; font: 700 12.5px/1.3 system-ui, "Segoe UI", sans-serif; letter-spacing: .02em; opacity: .6; user-select: none; -webkit-user-select: none; }
+.cap-day:first-child { margin-top: 0; }
+.cap-day[hidden], .cap-line[hidden], .cap-live[hidden] { display: none; }
+.cap-history .cap-line { position: relative; }
+button.cap-play { float: left; min-height: 0; min-width: 0; margin: .15em .45em 0 0; padding: .1em .45em; border: 0; border-radius: 6px; font: 600 .55em/1.6 system-ui, sans-serif; color: #9cc3ff; background: rgba(80, 160, 255, .18); cursor: pointer; user-select: none; -webkit-user-select: none; }
+button.cap-play:hover { background: rgba(80, 160, 255, .32); }
+button.cap-play[hidden] { display: none; }
+.cap-line.h-playing { background: rgba(80, 160, 255, .16); box-shadow: inset 3px 0 0 #50a0ff; border-radius: 6px; }
+
+/* Ventana flotante propia del programa para Windows: transparencia real, siempre encima de las demás. */
+.native-float { background: transparent !important; }
+.native-float .float-bar { background: rgba(21, 26, 32, .82); border-bottom-color: rgba(255, 255, 255, .08); border-radius: 10px 10px 0 0; cursor: move; }
+.native-float .float-bar button, .native-float .float-bar .meter { cursor: default; }
+.native-float .float-captions.cap { --cap-bg: var(--nf-bg) !important; border-radius: 0 0 10px 10px; }
+.native-float.compact .float-captions.cap { border-radius: 10px; }
+.native-float .cap-text, .native-float .cap-live { text-shadow: 0 1px 2px rgba(0, 0, 0, .65); }

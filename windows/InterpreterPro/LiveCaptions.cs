@@ -121,6 +121,9 @@ internal static class Lc
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hWnd, int index);
     [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr hWnd, int index, int value);
 
+    // Oculta por este programa (fuera de la barra de tareas).
+    public static bool IsHidden(IntPtr hWnd) => (GetWindowLong(hWnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) != 0;
+
     // Minimizada y fuera de la barra de tareas.
     public static void Hide(IntPtr hWnd)
     {

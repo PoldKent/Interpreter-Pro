@@ -1116,8 +1116,9 @@ async function start() {
 
 function stop() {
   const seg = segmenter.flush();
-  if (seg && seg.voiced > 6 && lcRunning) { lcHybrid.close(seg.id, performance.now()); lcRender(); }
-  if (seg && seg.voiced > 6) asr.submitFinal(seg, Segmenter.audioOf(seg));
+  // Mismo umbral que durante el dictado: un golpe o el clic de Detener no se transcriben.
+  if (seg && seg.voiced >= MIN_VOICED && lcRunning) { lcHybrid.close(seg.id, performance.now()); lcRender(); }
+  if (seg && seg.voiced >= MIN_VOICED) asr.submitFinal(seg, Segmenter.audioOf(seg));
   lcStop();
   if (streaming()) engines.kroko.flush();
   // La grabación se cierra antes de liberar el micrófono para no perder los últimos segundos de audio.

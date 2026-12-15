@@ -7,6 +7,7 @@ definitiva la sigue escribiendo Interpreter Pro, que comete menos errores.
 
 Para ello abre dos Live Captions ocultas, una en inglés y otra en español, y las cierra al salir. No las
 verá en pantalla ni en la barra de tareas. El idioma que tenía configurado en Live Captions se conserva.
+Si tenía Live Captions abierto, el programa lo cierra al pulsar Empezar y lo vuelve a abrir al salir.
 
 Antes de empezar
   - Debe ser Windows 11 con Live Captions configurado y con el inglés y el español descargados

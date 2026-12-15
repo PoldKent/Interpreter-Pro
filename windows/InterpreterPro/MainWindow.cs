@@ -57,10 +57,16 @@ internal sealed class MainWindow : Window
             if (ours && e.PermissionKind == CoreWebView2PermissionKind.Microphone)
                 e.State = CoreWebView2PermissionState.Allow;
         };
-        // Los enlaces a otros sitios (guías, donaciones) se abren en el navegador de la persona.
+        // Los enlaces a otros sitios (guías, donaciones) se abren en el navegador de la persona. Solo direcciones web:
+        // nunca se pasa a Windows un archivo local ni otro tipo de enlace.
         core.NewWindowRequested += (_, e) =>
         {
-            if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var u) && u.Host != home.Host)
+            if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var u) || (u.Scheme != Uri.UriSchemeHttps && u.Scheme != Uri.UriSchemeHttp))
+            {
+                e.Handled = true;
+                return;
+            }
+            if (u.Host != home.Host)
             {
                 e.Handled = true;
                 try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri) { UseShellExecute = true }); } catch { /* sin navegador */ }

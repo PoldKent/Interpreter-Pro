@@ -152,7 +152,8 @@ export class LcHybrid {
     if (!text || this.closed.length) return;
     const tail = split(text).map(norm).filter(Boolean).slice(-3);
     const l = lang || p.lang;
-    const head = this.streams[l].between(this.liveFrom, Infinity, this.lat).slice(0, 3);
+    // Los signos sueltos (un guion, puntos suspensivos) no cuentan, igual que en `tail`.
+    const head = this.streams[l].between(this.liveFrom, Infinity, this.lat).filter((x) => x.n).slice(0, 3);
     for (let k = Math.min(tail.length, head.length); k >= 1; k--) {
       const same = head.slice(0, k).every((x, j) => x.n === tail[tail.length - k + j]);
       if (same) { this.trim = { lang: l, n: k }; return; }

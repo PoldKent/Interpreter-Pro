@@ -7,7 +7,7 @@
 // ventana de subtítulos (js/captions-view.js), que reparte cada bloque de texto en el tiempo.
 import { Segmenter } from './audio.js';
 import { DualStream } from './kroko.js';
-import { SEGMENTATION, wer } from './bench-core.js';
+import { SEGMENTATION, wer, spellNumbers } from './bench-core.js';
 import { krokoThreads } from './kroko-models.js';
 
 const SR = 16000;
@@ -179,8 +179,10 @@ export async function runLive({ audio, segments, onLoad, onProgress, collectAudi
   try { await done; } finally { tick.terminate(); for (const w of Object.values(workers)) w.terminate(); }
 
   const seconds = audio.length / SR;
-  const hypAll = lines.map((l) => l.text).join(' ');
-  const hypBy = { en: lines.filter((l) => l.lang === 'en').map((l) => l.text).join(' '), es: lines.filter((l) => l.lang === 'es').map((l) => l.text).join(' ') };
+  // Las cifras se puntúan escritas con letras en el idioma de su línea (ver spellNumbers).
+  const sp = lines.map((l) => ({ text: spellNumbers(l.text, l.lang), lang: l.lang }));
+  const hypAll = sp.map((l) => l.text).join(' ');
+  const hypBy = { en: sp.filter((l) => l.lang === 'en').map((l) => l.text).join(' '), es: sp.filter((l) => l.lang === 'es').map((l) => l.text).join(' ') };
   const refAll = segments.map((s) => s.text).join(' ');
   const refBy = { en: segments.filter((s) => s.lang === 'en').map((s) => s.text).join(' '), es: segments.filter((s) => s.lang === 'es').map((s) => s.text).join(' ') };
   return {

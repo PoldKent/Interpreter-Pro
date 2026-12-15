@@ -17,7 +17,8 @@ internal static class Program
         Console.Title = fase0 ? "Interpreter Pro · Prueba de Live Captions (fase 0)" : "Interpreter Pro · Prueba de precisión";
         var report = new Report();
         Probe? probe = fase0 ? new Probe(report, ask: !noAsk) : null;
-        var precision = fase0 ? null : new Precision(report, ask: !noAsk);
+        // «--exigente»: la prueba exigente sin preguntar (si no, el programa pregunta cuál hacer).
+        var precision = fase0 ? null : new Precision(report, ask: !noAsk, exigente: args.Contains("--exigente"));
         var saved = false;
         void Save()
         {

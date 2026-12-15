@@ -13,7 +13,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>PruebaLiveCaptions</AssemblyName>
     <RootNamespace>PruebaLiveCaptions</RootNamespace>
-    <Version>0.5.1</Version>
+    <Version>0.6.0</Version>
     <Product>Interpreter Pro · Prueba de precisión y de Live Captions</Product>
     <Copyright>Interpreter Pro</Copyright>
     <InvariantGlobalization>false</InvariantGlobalization>
@@ -28,6 +28,8 @@
   <ItemGroup>
     <!-- Audio de referencia de la prueba de precisión, el mismo que mide la página web. -->
     <EmbeddedResource Include="referencia-prueba.wav" />
+    <!-- Audio de la prueba exigente (3 min), el mismo que la opción «Exigente» de la página web. -->
+    <EmbeddedResource Include="prueba-exigente.wav" />
   </ItemGroup>
 
 </Project>

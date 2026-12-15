@@ -15,16 +15,33 @@ internal sealed class Precision
     string? origLang;
     readonly Dictionary<string, string> code = new() { ["en"] = "en-US", ["es"] = "es-MX" };
 
-    public Precision(Report r, bool ask) { this.r = r; this.ask = ask; }
+    // Prueba elegida: la estándar (90 s, voces limpias) o la exigente (3 min, acentos, turnos sin pausa, ruido,
+    // llamada por altavoz). Son las mismas dos que ofrece la página web.
+    bool exigente;
+    (string Lang, string Text)[] Segmentos => exigente ? ReferenciaExigente.Segmentos : Referencia.Segmentos;
+    double Segundos => exigente ? ReferenciaExigente.Segundos : Referencia.Segundos;
+    string Recurso => exigente ? "prueba-exigente.wav" : "referencia-prueba.wav";
+    string Nombre => exigente ? "exigente (3 min: seis voces y acentos, turnos sin pausa, ruido de sala de espera, llamada por altavoz)" : "estándar (90 s, voces limpias)";
+
+    public Precision(Report r, bool ask, bool exigente = false) { this.r = r; this.ask = ask; this.exigente = exigente; }
 
     public int Run()
     {
         Console.WriteLine($"Interpreter Pro · Prueba de precisión de Live Captions (versión {Report.Version})");
         Console.WriteLine();
         Console.WriteLine("Abre dos Live Captions a la vez (una en inglés y otra en español), reproduce un audio de prueba");
-        Console.WriteLine("bilingüe de unos 90 segundos y mide su precisión combinada. Hágalo en el mismo equipo donde ejecutó");
-        Console.WriteLine("la página web de la prueba, con el volumen audible y sin otros sonidos. Dura unos 2 minutos.");
+        Console.WriteLine("bilingüe y mide su precisión combinada. Hágalo en el mismo equipo donde ejecutó la página web de la");
+        Console.WriteLine("prueba, con el volumen audible y sin otros sonidos.");
         Console.WriteLine();
+        if (ask && !exigente)
+        {
+            Console.WriteLine("¿Qué prueba quiere hacer? (la misma que eligió en la página web)");
+            Console.WriteLine("  1. Estándar: 90 s, voces limpias (unos 2 minutos).");
+            Console.WriteLine("  2. Exigente: 3 min, seis voces y acentos, turnos sin pausa, ruido y una llamada por altavoz (unos 4 minutos).");
+            Console.Write("Escriba 1 o 2 y pulse Enter [1]: ");
+            exigente = (Console.ReadLine() ?? "").Trim() == "2";
+            Console.WriteLine();
+        }
         if (!File.Exists(Lc.ExePath)) { r.Result("Live Captions", "no existe en este equipo; esta prueba necesita Windows 11"); return 3; }
         if (ask)
         {
@@ -47,7 +64,7 @@ internal sealed class Precision
         byte[] wav;
         try { wav = LoadAudio(); }
         catch (Exception ex) { r.Result("Audio de prueba", "no se pudo cargar: " + ex.Message); return 4; }
-        r.Line($"Audio de referencia: {Referencia.Segundos:0} s, {Referencia.Segmentos.Length} intervenciones.");
+        r.Line($"Prueba: {Nombre}. Audio de {Segundos:0} s, {Segmentos.Length} intervenciones.");
 
         // La idea de la etapa 2: DOS Live Captions a la vez, una en inglés y otra en español (se comprobó en la
         // sonda 0.3 que es posible, cerrando los objetos de instancia única de la primera). Cada una reconoce su
@@ -78,8 +95,8 @@ internal sealed class Precision
         foreach (var (lang, text) in new[] { ("en", enText), ("es", esText) })
         {
             if (text == null) { r.Result($"Live Captions · {Lang.Name(lang)}", "no se pudo medir en este idioma"); continue; }
-            var refOwn = string.Join(" ", Referencia.Segmentos.Where(s => s.Lang == lang).Select(s => s.Text));
-            var res = Wer.Score(refOwn, text);
+            var refOwn = string.Join(" ", Segmentos.Where(s => s.Lang == lang).Select(s => s.Text));
+            var res = Wer.Score(refOwn, text, lang);
             byLang[lang] = res;
             r.Result($"Live Captions en {Lang.Name(lang)}", $"{Wer.Pct(res.Rate)} ({res.Dist} errores en {res.RefWords} palabras)");
             r.Detail($"   Transcripción en {Lang.Name(lang)}: «{text}»");
@@ -92,17 +109,17 @@ internal sealed class Precision
             int words = byLang["en"].RefWords + byLang["es"].RefWords;
             double rate = words > 0 ? (double)dist / words : 0;
             r.Result("Live Captions · dos a la vez (toda la conversación)", $"{Wer.Pct(rate)} ({dist} errores en {words} palabras)");
-            r.Result("Para el informe", $"Live Captions (dos a la vez): global {Wer.Pct(rate)}, inglés {Wer.Pct(byLang["en"].Rate)}, español {Wer.Pct(byLang["es"].Rate)}" + (parallel ? "" : " [medido por separado]"));
+            r.Result("Para el informe", $"Live Captions (dos a la vez, prueba {(exigente ? "exigente" : "estándar")}): global {Wer.Pct(rate)}, inglés {Wer.Pct(byLang["en"].Rate)}, español {Wer.Pct(byLang["es"].Rate)}" + (parallel ? "" : " [medido por separado]"));
         }
 
         Cleanup();
         return 0;
     }
 
-    static byte[] LoadAudio()
+    byte[] LoadAudio()
     {
         var asm = Assembly.GetExecutingAssembly();
-        var name = asm.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith("referencia-prueba.wav", StringComparison.OrdinalIgnoreCase))
+        var name = asm.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith(Recurso, StringComparison.OrdinalIgnoreCase))
             ?? throw new FileNotFoundException("falta el audio incrustado");
         using var s = asm.GetManifestResourceStream(name)!;
         using var ms = new MemoryStream();

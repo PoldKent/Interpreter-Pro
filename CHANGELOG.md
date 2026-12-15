@@ -2,6 +2,14 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.1.4] - 2026-12-15
+
+### Mejorado
+- **Aviso cuando otra pestaña de Interpreter Pro ya está trabajando.** Cada pestaña carga sus propios modelos: con la aplicación escuchando en dos pestañas, o con la aplicación y la prueba de precisión a la vez, el trabajo se duplica y el texto puede retrasarse en equipos modestos. Ahora, al pulsar Empezar, la aplicación avisa si otra pestaña está escuchando o haciendo la prueba, y permite continuar.
+
+### Prueba de precisión (prueba.html)
+- Si otra pestaña de Interpreter Pro está trabajando, la prueba avisa antes de empezar de que el retraso y la carga medidos no serían fiables, y recomienda detenerla. Si se mide de todos modos, el informe lo indica.
+
 ## [1.1.3] - 2026-12-15
 
 ### Corregido

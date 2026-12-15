@@ -10,6 +10,14 @@ Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](http
 ### Prueba de precisión (prueba.html)
 - Mide igual que la aplicación, con la pausa en los silencios largos (puede desactivarse con la casilla junto a «Usar mi propio audio»). El informe indica cuántas veces se pausó y qué parte del audio no hizo falta procesar.
 
+## [1.1.7] - 2026-12-15
+
+### Nuevo: programa de prueba para Windows 11 (modo híbrido, versión 0.1)
+- **Texto en vivo de Live Captions y frase definitiva de Interpreter Pro.** Dentro del nuevo programa para Windows 11 (`windows/InterpreterPro`), que muestra esta misma aplicación, dos Live Captions ocultas (una en inglés y otra en español) escriben el texto en vivo, que aparece unos 0,7 s después de cada palabra. La frase definitiva la sigue escribiendo nuestro motor, que comete menos errores (prueba exigente: 12,1 % frente al 19,0 % de las dos Live Captions). Cada palabra de Live Captions se asigna a la frase del detector de voz en la que se dijo, y su texto se sustituye por la versión final en cuanto llega.
+- Con Live Captions simuladas en la aplicación real, la palabra aparece en pantalla 0,79 s después de decirse (mediana; p90 1,1 s), frente a 1,6-1,7 s del texto en vivo propio en el mismo equipo de pruebas, con el mismo error en las frases definitivas.
+- Si Live Captions deja de escribir mientras se habla (no oye el mismo audio, o se cerró), el texto en vivo vuelve a ser el de Interpreter Pro sin hacer nada; si no oye la conversación, la aplicación lo avisa una vez.
+- Se puede desactivar en Ajustes › Opciones avanzadas (la opción solo aparece dentro del programa). En el navegador, la aplicación no cambia.
+
 ## [1.1.6] - 2026-12-15
 
 ### Prueba de precisión (prueba.html y programa de Windows 0.6.1)

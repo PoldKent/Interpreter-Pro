@@ -1,0 +1,57 @@
+// Conexión con el programa de Interpreter Pro para Windows 11 (windows/InterpreterPro), que muestra esta misma
+// página dentro de su ventana (WebView2). El programa abre dos Live Captions ocultas, una en inglés y otra en
+// español, y envía a la página el texto de cada una cada vez que cambia. En un navegador normal no hay programa:
+// `available` es falso y la aplicación funciona como siempre.
+//
+// Mensajes de la página al programa: { type: 'lc-hello' } · { type: 'lc-start' } · { type: 'lc-stop' }
+// Mensajes del programa a la página:
+//   { type: 'lc-hello', version, liveCaptions: true|false }       respuesta al saludo
+//   { type: 'lc-status', state: 'starting'|'ready'|'error'|'stopped', detail }
+//   { type: 'lc', lang: 'en'|'es', text, baseline }               texto completo de una ventana, cuando cambia;
+//                                                                 baseline: el que ya tenía al empezar la sesión
+
+export class LcBridge {
+  constructor() {
+    this.view = (typeof window !== 'undefined' && window.chrome && window.chrome.webview) || null;
+    this.available = !!this.view;
+    this.info = null;      // respuesta del programa al saludo
+    this.state = 'off';    // estado de las Live Captions
+    this.detail = '';
+    this.onText = null;    // (lang, text, now)
+    this.onStatus = null;  // (state, detail)
+    this.waiters = [];
+    if (this.view) this.view.addEventListener('message', (e) => this.receive(e.data));
+  }
+
+  receive(m) {
+    if (!m || typeof m !== 'object') return;
+    if (m.type === 'lc' && (m.lang === 'en' || m.lang === 'es')) {
+      if (this.onText) this.onText(m.lang, String(m.text || ''), performance.now(), !!m.baseline);
+    } else if (m.type === 'lc-status') {
+      this.state = m.state; this.detail = m.detail || '';
+      if (this.onStatus) this.onStatus(this.state, this.detail);
+    } else if (m.type === 'lc-hello') {
+      this.info = { version: m.version || '', liveCaptions: !!m.liveCaptions };
+      this.waiters.splice(0).forEach((fn) => fn(this.info));
+    }
+  }
+
+  send(m) { if (this.view) this.view.postMessage(m); }
+
+  // Pregunta al programa si este equipo tiene Live Captions. Devuelve null fuera del programa o sin respuesta.
+  hello(timeout = 2000) {
+    if (!this.view) return Promise.resolve(null);
+    if (this.info) return Promise.resolve(this.info);
+    return new Promise((resolve) => {
+      const t = setTimeout(() => { this.waiters = this.waiters.filter((f) => f !== done); resolve(null); }, timeout);
+      const done = (info) => { clearTimeout(t); resolve(info); };
+      this.waiters.push(done);
+      this.send({ type: 'lc-hello' });
+    });
+  }
+
+  get usable() { return !!(this.info && this.info.liveCaptions); }
+
+  start() { if (this.usable) { this.state = 'starting'; this.send({ type: 'lc-start' }); } }
+  stop() { if (this.usable && this.state !== 'off') { this.send({ type: 'lc-stop' }); this.state = 'off'; } }
+}

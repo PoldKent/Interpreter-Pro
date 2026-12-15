@@ -87,8 +87,9 @@ export class Transcript {
     return line;
   }
 
-  setLive(text, lang) {
-    this.live = text ? { text, lang } : null;
+  // instant: el texto ya llega palabra a palabra (Live Captions de Windows) y se muestra sin el efecto de escritura.
+  setLive(text, lang, instant = false) {
+    this.live = text ? { text, lang, instant } : null;
     this.emit({ type: 'live', live: this.live });
   }
 

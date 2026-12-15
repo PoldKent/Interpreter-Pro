@@ -3,6 +3,20 @@
 //  - cada frase confirmada es un elemento que no se vuelve a tocar;
 //  - la línea en vivo va aparte y no se actualiza mientras esté seleccionada;
 //  - el desplazamiento automático se pausa si hay texto seleccionado o si el usuario subió a leer.
+// En la ventana principal (enableHistory) es además el historial: todo lo anterior queda encima, separado por días,
+// se puede buscar y, si hay audio grabado, escuchar desde cualquier frase (js/history-ui.js).
+
+const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+const fold = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export function dayLabel(t) {
+  const d = new Date(t);
+  const today = new Date();
+  const y = new Date(today.getTime() - 86400000);
+  if (dayKey(d) === dayKey(today)) return 'Hoy';
+  if (dayKey(d) === dayKey(y)) return 'Ayer';
+  const s = d.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
 
 export class CaptionsView {
   constructor(root, transcript, settings) {
@@ -33,6 +47,9 @@ export class CaptionsView {
     this.liveRaf = null;
     this.liveLast = 0;
     this.rows = new Map(); // id de frase -> elemento
+    this.hist = null;   // { hasAudio(line), onPlay(line) } en la ventana principal
+    this.query = '';    // búsqueda activa (texto ya normalizado)
+    this.lastDay = '';
     this.deferred = new Map(); // correcciones esperando a que se quite la selección
     this.scroller.addEventListener('scroll', () => {
       const atBottom = this.distanceFromBottom() < 24;
@@ -77,10 +94,70 @@ export class CaptionsView {
     if (this.follow) this.toBottom();
   }
 
+  // Convierte esta vista en el historial continuo: días, búsqueda y audio de las grabaciones.
+  enableHistory(hooks) {
+    this.hist = hooks;
+    this.root.classList.add('cap-history');
+    this.list.addEventListener('click', (e) => {
+      const b = e.target.closest('.cap-play');
+      if (!b || b.disabled) return;
+      const row = b.closest('.cap-line');
+      if (row && row.__line && this.hist) this.hist.onPlay(row.__line);
+    });
+    this.renderAll();
+  }
+
+  dayNode(t) {
+    const h = this.el('div', 'cap-day');
+    h.textContent = dayLabel(t);
+    return h;
+  }
+
+  setAudio(row, l) {
+    if (!this.hist) return;
+    const has = !!this.hist.hasAudio(l);
+    row.classList.toggle('cap-audio', has);
+    const b = row.querySelector('.cap-play');
+    if (b) { b.disabled = !has; b.hidden = !has; }
+  }
+
+  // Vuelve a comprobar qué frases tienen audio (al crear, borrar o terminar una grabación).
+  refreshAudio() { for (const row of this.rows.values()) if (row.__line) this.setAudio(row, row.__line); }
+
+  // Frases con su elemento, en orden (para resaltar la que suena).
+  entries() { return [...this.rows.values()].filter((r) => r.isConnected && r.__line).map((row) => ({ row, line: row.__line })); }
+
+  // Búsqueda sin tildes ni mayúsculas: solo quedan a la vista las frases que contienen el texto (y su día).
+  filter(q) {
+    this.query = fold((q || '').trim());
+    let shown = 0;
+    let header = null;
+    let headerHas = false;
+    for (const el of this.list.children) {
+      if (el.classList.contains('cap-day')) {
+        if (header) header.hidden = !headerHas;
+        header = el; headerHas = false;
+      } else if (el.classList.contains('cap-line')) {
+        this.filterRow(el);
+        if (!el.hidden) { shown++; headerHas = true; }
+      }
+    }
+    if (header) header.hidden = !headerHas;
+    this.liveEl.hidden = !!this.query;
+    if (!this.query) { this.follow = true; this.toBottom(); }
+    return shown;
+  }
+
+  filterRow(row) {
+    if (!this.query) { row.hidden = false; return; }
+    row.hidden = !fold(row.querySelector('.cap-text').textContent).includes(this.query);
+  }
+
   lineNode(l) {
     const row = this.el('div', 'cap-line');
     row.dataset.lang = l.lang || '';
     if (l.pending) row.classList.add('cap-pending');
+    row.__line = l;
     this.rows.set(l.id, row);
     const meta = this.el('span', 'cap-meta');
     meta.setAttribute('aria-hidden', 'true');
@@ -92,15 +169,34 @@ export class CaptionsView {
     meta.append(time, tag);
     const txt = this.el('span', 'cap-text');
     txt.textContent = l.text;
-    row.append(meta, txt);
+    if (this.hist) {
+      // Botón para escuchar la grabación desde esta frase (solo si hay audio grabado de ese momento).
+      const play = this.el('button', 'cap-play');
+      play.type = 'button';
+      play.tabIndex = -1;
+      play.textContent = '▶';
+      play.title = 'Escuchar desde aquí';
+      play.setAttribute('aria-label', 'Escuchar desde aquí');
+      row.append(play, meta, txt);
+      this.setAudio(row, l);
+    } else row.append(meta, txt);
+    if (this.query) this.filterRow(row);
     return row;
   }
 
   renderAll() {
     this.rows.clear();
     const frag = this.doc.createDocumentFragment();
-    for (const l of this.t.lines) frag.append(this.lineNode(l));
+    this.lastDay = '';
+    for (const l of this.t.lines) {
+      if (this.hist) {
+        const k = dayKey(l.t);
+        if (k !== this.lastDay) { frag.append(this.dayNode(l.t)); this.lastDay = k; }
+      }
+      frag.append(this.lineNode(l));
+    }
     this.list.replaceChildren(frag);
+    if (this.query) this.filter(this.query);
     this.renderLive(this.t.live);
     this.toBottom();
   }
@@ -164,8 +260,11 @@ export class CaptionsView {
     if (!row) return;
     row.dataset.lang = l.lang || '';
     row.classList.toggle('cap-pending', !!l.pending);
+    row.__line = l;
     row.querySelector('.cap-tag').textContent = (l.lang || '').toUpperCase();
     row.querySelector('.cap-text').textContent = l.text;
+    this.setAudio(row, l);
+    if (this.query) this.filterRow(row);
   }
 
   removeRow(id) {
@@ -190,8 +289,19 @@ export class CaptionsView {
       const prev = this.rows.get(ev.after);
       if (prev && prev.isConnected) prev.after(this.lineNode(ev.line)); else this.list.append(this.lineNode(ev.line));
     } else if (ev.type === 'add') {
-      for (let i = 0; i < ev.dropped && this.list.firstChild; i++) this.list.firstChild.remove();
+      for (let i = 0; i < ev.dropped; i++) {
+        const first = this.list.querySelector('.cap-line');
+        if (!first) break;
+        first.remove();
+      }
+      // Un día que se quedó sin frases (por las que se descartaron) también se quita.
+      while (this.list.firstChild && this.list.firstChild.classList && this.list.firstChild.classList.contains('cap-day')
+        && (!this.list.firstChild.nextSibling || this.list.firstChild.nextSibling.classList.contains('cap-day'))) this.list.firstChild.remove();
       if (this.rows.size > 6000) for (const [id, r] of this.rows) { if (!r.isConnected) this.rows.delete(id); }
+      if (this.hist) {
+        const k = dayKey(ev.line.t);
+        if (k !== this.lastDay) { this.list.append(this.dayNode(ev.line.t)); this.lastDay = k; }
+      }
       this.list.append(this.lineNode(ev.line));
       if (ev.clearLive) { if (this.selectionIn(this.liveEl)) this.pendingLive = null; else this.renderLive(null); }
     } else if (ev.type === 'live') {

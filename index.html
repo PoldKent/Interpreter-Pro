@@ -91,21 +91,17 @@
       <button type="button" class="foot-link win-only" data-open-cable="0">Configurar VB-Cable</button>
       <a href="https://github.com/PoldKent/Interpreter-Pro" target="_blank" rel="noopener">GitHub</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.1.9</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.1.10</a>
     </nav>
   </footer>
 </main>
 
 <!-- Modo acoplado: los subtítulos en esta misma ventana, con los ajustes a un lado. -->
-<section id="workspace" class="workspace" data-side="open" data-tab="live" aria-label="Subtítulos" hidden>
+<section id="workspace" class="workspace" data-side="open" aria-label="Subtítulos" hidden>
   <header class="ws-bar">
     <button id="ws-home" type="button" class="ws-brand" title="Volver a la portada" aria-label="Volver a la portada">
       <span class="logo sm" aria-hidden="true"><span></span><span></span></span><span class="ws-name">Interpreter Pro</span>
     </button>
-    <div class="ws-tabs" role="tablist" aria-label="Vista">
-      <button id="tab-live" type="button" role="tab" data-tab="live" aria-selected="true" aria-controls="ws-captions">Subtítulos</button>
-      <button id="tab-history" type="button" role="tab" data-tab="history" aria-selected="false" aria-controls="hist">Historial <span id="hist-count" class="tab-count"></span></button>
-    </div>
     <button type="button" class="primary start-btn ws-start" data-action="start"><span class="when-off">Empezar</span><span class="when-on">Detener</span></button>
     <div class="meters" aria-label="Fuentes de audio">
       <span class="meter" data-meter="mic" data-on="false"><span class="dot"></span>Micrófono<span class="bar"><i></i></span></span>
@@ -113,6 +109,7 @@
     </div>
     <span class="ws-status" data-status role="status"></span>
     <div class="ws-tools">
+      <button id="ws-recs" type="button" class="tool" aria-controls="hist-nav" aria-expanded="false" title="Mostrar u ocultar la lista de grabaciones"><span class="hist-ico" aria-hidden="true"></span><span class="tool-label">Grabaciones</span> <span id="hist-count" class="tab-count"></span></button>
       <button id="ws-undock" type="button" class="tool desktop-only" title="Mostrar los subtítulos en una ventana aparte, siempre visible sobre las demás aplicaciones"><span class="vp-ico vp-floating" aria-hidden="true"></span><span class="tool-label">Ventana flotante</span></button>
       <button id="ws-side-toggle" type="button" class="tool" aria-controls="ws-side" title="Mostrar u ocultar los ajustes"><span class="tool-ico" aria-hidden="true">⚙</span><span class="tool-label">Ajustes</span></button>
     </div>
@@ -120,10 +117,10 @@
   </header>
   <p class="note ws-note" data-note hidden><span></span><button type="button" class="note-close" aria-label="Cerrar el aviso">✕</button></p>
   <div class="ws-main">
-    <div id="ws-captions" class="ws-captions" role="tabpanel" aria-labelledby="tab-live"></div>
-    <!-- Historial: todo el texto y cada grabación; con audio grabado, se escucha desde la frase seleccionada. -->
-    <section id="hist" class="hist" role="tabpanel" aria-labelledby="tab-history">
-      <nav class="hist-nav" aria-label="Textos guardados">
+    <!-- Subtítulos e historial en una sola vista: el texto en vivo sigue debajo de todo lo anterior (por días), que se
+         busca y, con audio grabado, se escucha desde cualquier frase. Las grabaciones, en la lista plegable. -->
+    <section id="hist" class="hist" data-nav="closed">
+      <nav id="hist-nav" class="hist-nav" aria-label="Textos guardados">
         <ul id="hist-list" class="hist-list"></ul>
         <p id="hist-storage" class="hist-storage"></p>
       </nav>
@@ -155,7 +152,8 @@
           <button id="hp-close" type="button" class="hp-btn" aria-label="Cerrar el reproductor">✕</button>
           <audio id="hp-audio" preload="metadata"></audio>
         </div>
-        <div id="hist-lines" class="hist-lines"></div>
+        <div id="ws-captions" class="ws-captions"></div>
+        <div id="hist-lines" class="hist-lines" hidden></div>
         <p id="hist-tip" class="hist-tip"></p>
         <button id="hist-listen" type="button" class="hist-listen" hidden>▶ Escuchar desde aquí</button>
       </div>
@@ -235,6 +233,8 @@
           <button type="button" data-value="true" title="Solo se muestra el texto; los controles aparecen al pasar el puntero">Ventana discreta</button>
           <button type="button" data-value="false" title="Controles e indicadores siempre visibles">Ventana con barra</button>
         </div>
+        <label class="range-row nf-only" data-when-view="floating">Transparencia del fondo de la ventana flotante: <span data-out="floatAlpha"></span> %
+          <input type="range" min="0" max="90" step="5" data-setting="floatAlpha" aria-label="Transparencia del fondo de la ventana flotante"></label>
       </div>
     </section>
 

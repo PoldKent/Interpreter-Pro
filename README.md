@@ -6,9 +6,9 @@
 
 Sin costo, sin anuncios y sin registro. El reconocimiento de voz se realiza en su propio equipo.
 
-**Versión 1.0.0** · [Cambios](CHANGELOG.md)
+**Versión 1.1.9** · [Cambios](CHANGELOG.md) · Programa para Windows 0.3
 
-[**▶ Abrir Interpreter Pro**](https://poldkent.github.io/Interpreter-Pro/) · [**♥ Apoyar el proyecto**](SUPPORT.md) · [Reportar un problema](https://github.com/PoldKent/Interpreter-Pro/issues)
+[**▶ Abrir Interpreter Pro**](https://poldkent.github.io/Interpreter-Pro/) · [**⬇ Programa para Windows**](https://github.com/PoldKent/Interpreter-Pro/releases/latest) · [**♥ Apoyar el proyecto**](SUPPORT.md) · [Reportar un problema](https://github.com/PoldKent/Interpreter-Pro/issues)
 
 ![Portada de Interpreter Pro](docs/portada.png)
 
@@ -26,9 +26,11 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 | ⚡ **Texto mientras se habla, con o sin tarjeta gráfica** | Las palabras aparecen aproximadamente un segundo después de decirlas, también en un portátil de 2012 con 4 GB (Intel Core i5/i7 de 3.ª generación). Con una tarjeta gráfica rápida, Whisper large-v3-turbo corrige cada frase sin detener el texto en vivo. |
 | 🪟 **En esta ventana o flotante** | Los subtítulos se muestran junto a los ajustes o en una ventana flotante siempre visible; se cambia con un clic, también mientras se escucha. |
 | 📋 **Texto seleccionable** | Se copia con Ctrl+C. El texto nuevo no interrumpe una selección activa. |
-| 💾 **Historial** | Automático (un historial continuo) o Manual con grabación (cada llamada por separado, con su texto y una copia del audio). |
+| 💾 **Historial** | Automático (un historial continuo) o Manual con grabación (cada llamada por separado, con su texto y una copia del audio, que se escucha desde la frase elegida). |
 | 🔇 **Reducción de ruido** | RNNoise limpia el micrófono dentro de la aplicación, sin instalar nada. |
 | 🔒 **Privacidad** | El audio, el texto y las grabaciones no salen del equipo. Compartir información técnica para el desarrollo es opcional y anónimo, y todo lo guardado se borra con un botón. |
+| 🖥️ **Programa para Windows (opcional)** | Portable, sin instalar: escucha los altavoces sin compartir la pantalla ni instalar VB-Cable y, en Windows 11, usa Live Captions para que el texto en vivo aparezca antes. Se actualiza solo. |
+| 🎯 **Prueba de precisión** | Mide la precisión y la velocidad en su propio equipo, con un audio de prueba o con el suyo, y la compara con Live Captions dentro del programa para Windows 11. |
 | 📱 **Teléfonos y tabletas** | Subtítulos a pantalla completa, con los ajustes a mano, usando el micrófono en Chrome para Android y Safari para iPhone y iPad. |
 
 ## Requisitos
@@ -40,6 +42,7 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 | Memoria | 4 GB | 8 GB |
 | Conexión | Necesaria para abrir la página y, la primera vez, para descargar los modelos (unos 225 MB) | — |
 | Tarjeta gráfica | No se necesita | — |
+| Programa para Windows (opcional) | Windows 10 versión 2004 o posterior | Windows 11 con Live Captions (inglés y español descargados) |
 
 - La pestaña de la aplicación usa alrededor de 0,5 GB de memoria con los modelos cargados. Si los modelos no pueden cargarse, la aplicación usa automáticamente el modelo ligero (Moonshine) y lo indica.
 - En un ordenador con tarjeta gráfica compatible con WebGPU y más de 4 GB de memoria, Whisper large-v3-turbo corrige cada frase en la GPU (unos 1,4 GB más de descarga, en segundo plano, sin retrasar el inicio). Solo se usa si la tarjeta gráfica es lo bastante rápida; si no, el equipo funciona como uno sin tarjeta gráfica (ver Motores).
@@ -52,12 +55,12 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 1. Abra **[poldkent.github.io/Interpreter-Pro](https://poldkent.github.io/Interpreter-Pro/)** en Chrome o Edge.
 2. En la portada, elija dónde ver los subtítulos: **En esta ventana** (junto a los ajustes) o **En una ventana flotante** (siempre visible sobre las demás aplicaciones). Se puede cambiar en cualquier momento, también mientras se escucha, con los botones «Ventana flotante» y «Acoplar».
 3. Pulse **Empezar** (o **Grabar** en el modo Manual). La primera vez, la aplicación pregunta qué desea subtitular: el sonido del equipo, el micrófono o ambos. Puede cambiarse después con «Cambiar» en la portada o en Ajustes → Qué escuchar.
-4. Si eligió el sonido del equipo y no tiene VB-Cable, una guía ilustrada indica cómo compartirlo: pulse **Compartir el sonido**, elija **«Toda la pantalla»**, active **«Compartir también el audio del sistema»** (viene desactivado) y pulse **«Compartir»**. Si falta un paso, la guía señala cuál.
+4. Si eligió el sonido del equipo en el navegador, una guía ilustrada indica cómo compartirlo: pulse **Compartir el sonido**, elija **«Toda la pantalla»**, active **«Compartir también el audio del sistema»** (viene desactivado) y pulse **«Compartir»**. Si falta un paso, la guía señala cuál.
 5. La primera vez se descargan los modelos; las siguientes veces se cargan desde el equipo.
 
 > **Dispositivos predeterminados:** se utiliza el micrófono configurado en Windows como *predeterminado para comunicaciones*. Puede cambiarse en Ajustes → Qué escuchar.
 >
-> **Sonido del equipo sin compartir la pantalla (Windows):** instale [VB-Cable](https://vb-audio.com/Cable/) (gratuito) con la guía ilustrada de la aplicación: Ajustes → Qué escuchar → «Instalar VB-Cable», o «Configurar VB-Cable» en el pie de la portada. Son cuatro pasos con el dibujo de cada ventana de Windows; el último comprueba que todo funciona. En resumen:
+> **Sonido del equipo sin compartir la pantalla (Windows):** la forma más sencilla es el [programa para Windows](#programa-para-windows), que escucha directamente los altavoces. En el navegador, instale [VB-Cable](https://vb-audio.com/Cable/) (gratuito) con la guía ilustrada de la aplicación: Ajustes → Qué escuchar → «Instalar VB-Cable», o «Configurar VB-Cable» en el pie de la portada. Son cuatro pasos con el dibujo de cada ventana de Windows; el último comprueba que todo funciona. En resumen:
 >
 > 1. Instale VB-Cable como administrador («Install Driver») y reinicie el equipo.
 > 2. En `mmsys.cpl` → **Reproducción**, seleccione **CABLE Input** y pulse **Predeterminar**.
@@ -67,6 +70,21 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 > La aplicación también detecta VoiceMeeter y la *Mezcla estéreo* de Windows.
 >
 > **Sin VB-Cable**, el sonido del equipo se obtiene compartiendo la pantalla con la guía integrada. Solo se utiliza el sonido: la imagen no se graba ni sale del equipo. Funciona en Chrome y Edge en Windows y ChromeOS; en macOS requiere macOS 14.2 y Chrome 142 o posteriores; en Linux solo se comparte el sonido de una pestaña. Firefox y Safari no permiten compartir el sonido.
+
+### Programa para Windows
+
+El programa muestra la misma aplicación que la página web y añade dos cosas:
+
+- **Sonido de los altavoces sin compartir la pantalla ni instalar VB-Cable** (Windows 10 versión 2004 o posterior y Windows 11). En Ajustes, «Sonido del equipo» elige por defecto «Altavoces de Windows». La precisión y la velocidad son las mismas que con el micrófono.
+- **Modo híbrido con Live Captions (Windows 11):** dos Live Captions ocultas (inglés y español) escriben el texto en vivo, que aparece antes, y la frase definitiva la sigue escribiendo Interpreter Pro, que comete menos errores. Se desactiva en Ajustes → Opciones avanzadas. En Windows 10, o sin Live Captions, todo el texto lo escribe Interpreter Pro.
+
+Cómo usarlo:
+
+1. Descargue **InterpreterPro-Windows.zip** del [último release](https://github.com/PoldKent/Interpreter-Pro/releases/latest).
+2. Descomprímalo y abra `InterpreterPro.exe`, dentro de la carpeta InterpreterPro. No se instala nada.
+3. Pulse Empezar como en la página web.
+
+El historial, los ajustes y los modelos se guardan en la carpeta «datos», junto al programa, así que la carpeta puede copiarse a otro equipo o a una memoria USB. El programa comprueba al abrirse, y cada 6 horas, si hay una versión nueva; la descarga en segundo plano y ofrece «Reiniciar y actualizar», nunca en medio de una transcripción. Para usar Live Captions, configúrelo antes con el inglés y el español descargados (Live Captions → Ajustes → Cambiar idioma). Más detalles en [`windows/InterpreterPro/LEEME.txt`](windows/InterpreterPro/LEEME.txt).
 
 ### Historial: Automático o Manual con grabación
 
@@ -107,7 +125,11 @@ Error por palabra con cuatro llamadas reales (atención al cliente en inglés y 
 | CPU y tarjeta gráfica potentes | Kroko + corrección con Whisper large-v3-turbo | 14,8 % | 17,5–18,6 % | 1,1 s |
 | CPU modesta sin tarjeta gráfica (Zenbook) | Kroko inglés + español | 20,5 % | 20,2 % | 1,2–1,4 s |
 
-**Comparación con Windows Live Captions.** Solo se ha medido un tramo de 70 s en inglés de una de las llamadas (139 palabras): Live Captions 7,2 %, Kroko 9,4 %, Kroko + Whisper 7,9 %. Con un único tramo no puede afirmarse que Interpreter Pro supere a Live Captions; la comparación con la consulta bilingüe está pendiente. Live Captions transcribe un solo idioma a la vez, mientras que Interpreter Pro escribe cada tramo en el idioma en que se dijo.
+Tabla medida con la versión 1.0.0. La versión 1.1.2 mejoró el corte entre idiomas cuando una persona responde sin pausa: en la consulta con intérprete, el error bajó del 21,0 % al 18,8 % en la medición de esa versión, sin empeorar las llamadas en un solo idioma.
+
+**Comparación con Windows Live Captions.** En la *prueba exigente* (una consulta de urgencias de 3 minutos con seis voces y acentos, respuestas sin pausa, ruido de sala de espera y una voz por teléfono), las frases definitivas de Interpreter Pro tienen un 12,1 % de error, frente al 19,0 % de dos Live Captions a la vez (una en inglés y otra en español). Live Captions escribe antes: por eso el programa para Windows 11 usa su texto en vivo y deja la frase definitiva a Interpreter Pro. Con Live Captions simuladas en la aplicación, cada palabra aparece 0,79 s después de decirse (mediana), frente a 1,6–1,7 s del texto en vivo propio en el mismo equipo. En un tramo anterior de 70 s en inglés de una llamada real (139 palabras): Live Captions 7,2 %, Kroko 9,4 %, Kroko + Whisper 7,9 %.
+
+**Medir en su equipo:** Ajustes → Opciones avanzadas → «Prueba de precisión y velocidad» (o [`prueba.html`](https://poldkent.github.io/Interpreter-Pro/prueba.html)). Se elige la prueba estándar (90 s), la exigente (3 min) o un audio propio, con su texto correcto si se quiere medir la precisión. Dentro del programa para Windows 11 se mide también Live Captions con el mismo audio y a la vez, y el informe compara la precisión y el retraso de los dos.
 
 Las mediciones de versiones anteriores (Moonshine, Parakeet v3, audio sintético) se conservan en [`bench/README.md`](bench/README.md) y [`bench/streaming/README.md`](bench/streaming/README.md).
 
@@ -115,7 +137,8 @@ Las mediciones de versiones anteriores (Moonshine, Parakeet v3, audio sintético
 
 - **Precisión:** con audio telefónico, acentos marcados o varias voces a la vez, los modelos que funcionan en la CPU cometen errores con frecuencia (alrededor de un 20 % de las palabras). Revise el texto antes de utilizarlo en contextos sensibles.
 - **Frases con los dos idiomas:** cuando una misma frase mezcla inglés y español sin pausa, parte del texto puede aparecer en el idioma equivocado.
-- **Sonido del equipo:** solo en Chrome y Edge de escritorio (compartiendo la pantalla) o con un cable virtual como VB-Cable. Firefox, Safari y los navegadores de teléfonos y tabletas solo permiten el micrófono.
+- **Sonido del equipo:** en el navegador, solo en Chrome y Edge de escritorio (compartiendo la pantalla) o con un cable virtual como VB-Cable; en Windows, sin nada de eso con el programa para Windows. Firefox, Safari y los navegadores de teléfonos y tabletas solo permiten el micrófono.
+- **Programa para Windows:** no está firmado digitalmente, así que Chrome y Windows SmartScreen pueden avisar al descargarlo o abrirlo (ver Solución de problemas). Live Captions solo existe en Windows 11.
 - **Tarjeta gráfica:** la corrección con Whisper requiere WebGPU y se desactiva sola si la tarjeta gráfica es lenta. Su velocidad en gráficas integradas no se ha medido en equipos reales.
 - **Conexión:** la página y, la primera vez, los modelos se descargan de Internet (GitHub Pages, Hugging Face y jsDelivr). Después, los modelos se cargan desde el equipo.
 
@@ -125,6 +148,8 @@ Las mediciones de versiones anteriores (Moonshine, Parakeet v3, audio sintético
 | --- | --- |
 | No aparece texto del sonido del equipo | Abra la guía de VB-Cable (Ajustes → Qué escuchar → «Comprobar VB-Cable») y siga el paso 4: indica si VB-Cable está instalado y muestra una barra que se mueve con el sonido que llega. Si no se mueve, repita el paso 2 («CABLE Input» como dispositivo predeterminado). |
 | Al compartir la pantalla no llega ningún sonido | En la ventana del navegador, elija «Toda la pantalla» y active «Compartir también el audio del sistema», que viene desactivado. La guía integrada señala el paso que falta. En macOS se necesita macOS 14.2 y Chrome 142 o posteriores. |
+| Chrome bloquea la descarga del programa («este archivo es peligroso») | Es una falsa alarma: el programa no está firmado digitalmente. En `chrome://downloads`, pulse los tres puntos del archivo y elija «Conservar», o descárguelo con Microsoft Edge. |
+| «Windows protegió su PC» al abrir el programa | Pulse «Más información» y luego «Ejecutar de todas formas». |
 | Se oye su propia voz dos veces en el texto | El micrófono y el sonido del equipo son el mismo dispositivo. Elija entradas distintas. |
 | El texto llega con retraso | Ajustes → Opciones avanzadas → Información técnica indica cuánto tarda cada frase. Cierre otras pestañas y aplicaciones pesadas. |
 | La ventana flotante no queda encima | Requiere Chrome o Edge 116 o posterior. En versiones anteriores se abre una ventana convencional; también puede ver los subtítulos en la ventana principal («En esta ventana»). |
@@ -152,7 +177,7 @@ La página debe servirse por HTTP; al abrirla directamente desde el disco no fun
 python -m http.server 8000
 ```
 
-A continuación, abra http://localhost:8000. GitHub Pages publica la rama `main`.
+A continuación, abra http://localhost:8000. GitHub Pages publica la rama `main`. Cada versión nueva que llega a `main` (número en `index.html`, `id="app-version"`) se publica además como release de GitHub con el programa para Windows adjunto (`.github/workflows/release.yml`).
 
 ### Motores
 
@@ -179,6 +204,13 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 | --- | --- |
 | `index.html` | Portada, modo acoplado (subtítulos con los ajustes al lado, también en teléfonos), pestaña Historial, Ajustes, guías y plantilla de la ventana flotante |
 | `js/main.js` | Ajustes, dispositivos, inicio y detención, motores, modo acoplado y ventana flotante, guías y modo Manual |
+| `prueba.html` | Prueba de precisión y velocidad (estándar, exigente o audio propio) |
+| `js/bench-*.js` | Prueba de precisión: motor, referencias, medición del texto en vivo, decisión Kroko o Whisper y Live Captions |
+| `js/engine-lock.js` | Aviso cuando otra pestaña de Interpreter Pro ya está trabajando |
+| `js/lc-bridge.js` | Conexión con el programa para Windows (mensajes con la ventana WebView2) |
+| `js/lc-hybrid.js` | Modo híbrido de Windows 11: texto en vivo de Live Captions y frase definitiva de Interpreter Pro |
+| `js/native-audio.js` | Altavoces de Windows recibidos del programa, convertidos en una pista de audio normal |
+| `js/program-update.js` | Aviso de versión nueva del programa y «Reiniciar y actualizar» |
 | `js/share-guide.js` | Guía ilustrada para compartir el sonido del equipo con la pantalla |
 | `js/cable-guide.js` | Guía ilustrada de VB-Cable (dibujos de las ventanas de Windows) y medidor de la comprobación |
 | `js/audio.js` | Captura a 16 kHz, reducción de ruido, medidores por fuente, audio para la grabación y segmentación de frases |
@@ -203,6 +235,8 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 | `js/transcript.js` | Historial continuo guardado en el navegador y exportación .txt |
 | `vendor/noise-suppressor/` | RNNoise en WebAssembly (licencias en su README) |
 | `bench/` | Banco de pruebas reproducible de precisión y velocidad |
+| `windows/` | Programa portable para Windows (`InterpreterPro/`) y programa de prueba de Live Captions (`PruebaLiveCaptions/`); ver [`windows/README.md`](windows/README.md) |
+| `.github/workflows/` | Compilación de los programas de Windows y publicación de cada versión como release con el programa adjunto |
 | `css/` | Estilos de la portada, el modo acoplado, los ajustes, las guías y la ventana flotante |
 
 ### Hoja de ruta

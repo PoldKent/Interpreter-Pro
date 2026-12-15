@@ -2,7 +2,7 @@ import { AudioCapture, Segmenter, DISPLAY, loopbackRank, isCable, requestDisplay
 import { shareKind, renderShareGuide, shareErrorText, shareErrorStep } from './share-guide.js';
 import { renderCablePage, levelMeter, CABLE_PAGES } from './cable-guide.js';
 import { Transcript } from './transcript.js';
-import { CaptionsView } from './captions-view.js';
+import { CaptionsView, hexToRgba } from './captions-view.js';
 import { Recording, purgeOlderThan } from './sessions.js';
 import { initHistoryUI } from './history-ui.js';
 import { DualStream } from './kroko.js';
@@ -27,7 +27,7 @@ const DEFAULTS = {
   // Dónde se muestran los subtítulos: en esta ventana, con los ajustes a un lado (acoplado), o en una ventana flotante.
   view: 'docked', sidePanel: true,
   fontSize: 28, lineHeight: 1.35, fontFamily: 'system-ui, "Segoe UI", Roboto, Arial, sans-serif', bold: false,
-  theme: 'dark', textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, showLangTags: true, showTimes: false,
+  theme: 'dark', textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, floatAlpha: 35, showLangTags: true, showTimes: false,
   winWidth: 720, winHeight: 260, historyMode: 'auto', recDays: 0,
   // Ayuda inicial: ya se eligió qué subtitular, y ya se compartió el sonido del equipo correctamente alguna vez.
   onboarded: false, shareOk: false,
@@ -763,8 +763,19 @@ lcBridge.onStatus = (state, detail) => {
   diag.note('Live Captions', detail ? `${state}: ${detail}` : state);
   if (state === 'error' && running) showNote(`No se pudieron abrir los subtítulos en directo de Windows (${detail || 'error desconocido'}). El texto en vivo lo escribe Interpreter Pro.`);
 };
+// Programa 0.4 o posterior: la ventana flotante es una ventana propia del programa, siempre encima y con
+// transparencia real (windows/InterpreterPro/FloatWindow.cs).
+const nativeFloat = () => !!(lcBridge.info && lcBridge.info.floating);
+// Si se cierra la ventana flotante desde Windows (Alt+F4), los subtítulos vuelven a la ventana principal.
+lcBridge.onFloatClosed = () => {
+  if (!floating) return;
+  if (floating.onClose) floating.onClose();
+  dock();
+};
 lcBridge.hello().then((info) => {
   document.body.dataset.lc = String(!!(info && info.liveCaptions));
+  document.body.dataset.nf = String(nativeFloat());
+  if (nativeFloat()) $('float-hint').hidden = true;
   if (info && info.loopback) listDevices();
 });
 nativeAudio.onError = (detail) => {
@@ -1437,38 +1448,35 @@ function setSide(open, remember = false) {
   if (remember && WIDE()) { settings.sidePanel = open; saveSettings(); }
   if (open) { listDevices(); refreshUsage(); }
 }
-// tab: 'live' (subtítulos) o 'history' (historial).
-function showWorkspace(tab = 'live') {
-  setTab(tab);
+// Subtítulos e historial son una sola vista. nav: abrir la lista de grabaciones (desde «Historial» en la portada).
+function showWorkspace(nav = false) {
+  if (nav === true) setNav(true);
   if (!isWorkspace()) {
     document.body.dataset.view = 'workspace';
     $('cover').hidden = true;
     workspace.hidden = false;
-    setSide(WIDE() && settings.sidePanel !== false && workspace.dataset.tab !== 'history');
+    // Desde «Historial» los ajustes se pliegan para dejar sitio a la lista de grabaciones.
+    setSide(WIDE() && settings.sidePanel !== false && nav !== true);
     placeSettings();
+    historyUI.show();
   }
   dockView.toBottom();
   updateCoverShow();
 }
 function showCover() {
-  if (workspace.dataset.tab === 'history') historyUI.hide();
+  if (isWorkspace()) historyUI.hide();
   document.body.dataset.view = 'cover';
   workspace.hidden = true;
   $('cover').hidden = false;
   placeSettings();
   updateCoverShow();
 }
-// Pestañas del modo acoplado: los subtítulos en vivo o el historial (una de las herramientas principales).
-function setTab(tab) {
-  const prev = workspace.dataset.tab;
-  workspace.dataset.tab = tab;
-  for (const b of workspace.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
-  // El historial necesita el ancho: los ajustes se pliegan (siguen a un clic) y vuelven al pasar a los subtítulos.
-  if (tab === 'history' && (prev !== 'history' || !isWorkspace())) { if (isWorkspace()) setSide(false); historyUI.show(); }
-  if (tab !== 'history' && prev === 'history') { historyUI.hide(); if (isWorkspace()) setSide(WIDE() && settings.sidePanel !== false); }
-  if (tab === 'live') requestAnimationFrame(() => dockView.toBottom());
+// Lista plegable de grabaciones (y «Todo el texto»), a la izquierda de los subtítulos.
+function setNav(open) {
+  $('hist').dataset.nav = open ? 'open' : 'closed';
+  $('ws-recs').setAttribute('aria-expanded', String(open));
 }
-const openHistory = () => showWorkspace('history');
+const openHistory = () => showWorkspace(true);
 
 // Botón secundario de la portada mientras se escucha: volver a ver los subtítulos, o acoplarlos.
 function updateCoverShow() {
@@ -1515,7 +1523,7 @@ async function openFloating() {
   if (floating) { try { floating.win.focus(); } catch (e) { /* */ } return true; }
   let win;
   const w = settings.winWidth, h = settings.winHeight;
-  if ('documentPictureInPicture' in window) {
+  if ('documentPictureInPicture' in window && !nativeFloat()) {
     win = await window.documentPictureInPicture.requestWindow({ width: w, height: h });
   } else {
     win = window.open('', 'ip-subtitulos', `popup=yes,width=${w},height=${h}`);
@@ -1523,7 +1531,7 @@ async function openFloating() {
     win.document.open();
     win.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Subtítulos</title></head><body></body></html>');
     win.document.close();
-    showNote('Este navegador no admite ventanas siempre visibles. Se abrió una ventana convencional que puede moverse y cambiar de tamaño.');
+    if (!nativeFloat()) showNote('Este navegador no admite ventanas siempre visibles. Se abrió una ventana convencional que puede moverse y cambiar de tamaño.');
   }
   const doc = win.document;
   doc.title = 'Subtítulos · Interpreter Pro';
@@ -1534,6 +1542,15 @@ async function openFloating() {
   doc.head.append(link);
   doc.body.className = 'float-body';
   doc.body.innerHTML = $('float-template').innerHTML;
+  if (nativeFloat()) {
+    // Sin marco de Windows: la ventana se mueve arrastrando la barra (fuera de los botones).
+    doc.body.classList.add('native-float');
+    doc.querySelector('.float-bar').addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || e.target.closest('button, select, input')) return;
+      e.preventDefault();
+      lcBridge.send({ type: 'float-drag' });
+    });
+  }
   const view = new CaptionsView(doc.getElementById('float-captions'), transcript, settings);
   views.add(view);
   const state = { win, doc, view, status: doc.getElementById('float-status') };
@@ -1552,6 +1569,7 @@ async function openFloating() {
     if ((running || starting) && !isWorkspace()) showWorkspace();
     updateCoverShow();
   };
+  state.onClose = onClose;
   win.addEventListener('pagehide', onClose);
   win.addEventListener('unload', onClose);
   document.body.dataset.floating = 'true';
@@ -1563,7 +1581,9 @@ async function openFloating() {
 // (siempre encima del texto, nunca sobre él).
 function applyFloatLook() {
   if (!floating) return;
-  floating.doc.body.style.background = settings.bgColor;
+  const nf = floating.doc.body.classList.contains('native-float');
+  floating.doc.body.style.background = nf ? 'transparent' : settings.bgColor;
+  if (nf) floating.doc.body.style.setProperty('--nf-bg', hexToRgba(settings.bgColor, Math.max(0.1, 1 - (Number(settings.floatAlpha) || 0) / 100)));
   floating.doc.body.dataset.source = document.body.dataset.source || 'mic';
   floating.doc.body.classList.toggle('compact', !!settings.floatCompact);
 }
@@ -1873,7 +1893,7 @@ $('cover-show').addEventListener('click', () => {
   if (settings.view === 'floating' && !MOBILE) undock(); else showWorkspace();
 });
 $('ws-undock').addEventListener('click', () => undock());
-for (const b of workspace.querySelectorAll('[data-tab]')) b.addEventListener('click', () => setTab(b.dataset.tab));
+$('ws-recs').addEventListener('click', () => setNav($('hist').dataset.nav !== 'open'));
 $('cover-history').addEventListener('click', openHistory);
 $('ws-side-toggle').addEventListener('click', () => setSide(workspace.dataset.side !== 'open', true));
 $('ws-side-close').addEventListener('click', () => setSide(false, true));
@@ -1901,9 +1921,9 @@ for (const d of document.querySelectorAll('dialog')) {
   });
 }
 const historyUI = initHistoryUI({
-  $, transcript, download, settings,
+  $, transcript, captions: dockView, download, settings,
   isRecording: () => !!recording, active: () => activeRecording(),
-  isVisible: () => isWorkspace() && workspace.dataset.tab === 'history',
+  isVisible: () => isWorkspace(),
   // Enlace a los ajustes de grabación: el panel lateral (o los ajustes a pantalla completa) en la tarjeta 4.
   openSettings() {
     setSide(true);
@@ -1980,4 +2000,4 @@ privacyUI = initPrivacyUI({
 });
 
 // Para pruebas automáticas.
-window.__ip = { get floating() { return floating; }, historyUI, setTab, startRecording, stop, get recording() { return recording; }, transcript, settings, asr, segmenter, capture, onSamples, onResult, commitFinal, correctLines, openFloating, MOBILE, corrector, dock, undock, showWorkspace, showCover, openCable, setStatus, showNote };
+window.__ip = { get floating() { return floating; }, historyUI, setNav, startRecording, stop, get recording() { return recording; }, transcript, settings, asr, segmenter, capture, onSamples, onResult, commitFinal, correctLines, openFloating, MOBILE, corrector, dock, undock, showWorkspace, showCover, openCable, setStatus, showNote };

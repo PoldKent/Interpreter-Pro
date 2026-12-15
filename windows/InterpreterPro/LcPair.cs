@@ -4,8 +4,10 @@ using System.Text;
 namespace InterpreterPro;
 
 // Dos Live Captions a la vez, ocultas: una en inglés y otra en español. Un hilo propio lee el texto de cada ventana
-// cada 40 ms y avisa cuando cambia. Live Captions se abre una vez (tarda unos segundos) y queda abierta mientras
-// el programa esté abierto; al cerrarlo se cierran las dos y se devuelve el idioma que tenía la persona.
+// cada 40 ms y avisa cuando cambia. Live Captions se abre al pulsar Empezar (tarda unos segundos). Al pulsar Detener
+// sigue abierta CloseAfter por si se vuelve a empezar enseguida; después se cierran las dos, porque cada una
+// transcribe todo el sonido del equipo y, abiertas sin usarse, vuelven lento un equipo modesto (programa 0.5.1).
+// Al cerrar el programa también se cierran y se devuelve el idioma que tenía la persona.
 internal sealed class LcPair : IDisposable
 {
     static readonly Dictionary<string, string> Code = new() { ["en"] = "en-US", ["es"] = "es-MX" };
@@ -15,19 +17,27 @@ internal sealed class LcPair : IDisposable
     // (estado: starting | ready | error | stopped, detalle)
     public event Action<string, string>? Status;
 
-    readonly Dictionary<string, LcWindow> windows = new();
-    readonly Dictionary<string, string> last = new();
+    static readonly TimeSpan CloseAfter = TimeSpan.FromMinutes(2);
+    // Comprobar si las ventanas siguen abiertas cuesta una consulta a cada una: basta una vez por segundo.
+    const int AliveEveryMs = 1000;
+
+    // Ventanas de la apertura en curso. Cada apertura tiene su número (gen): al cerrar se cambia y el hilo anterior
+    // termina solo, aunque aún estuviera abriéndolas.
+    Dictionary<string, LcWindow> windows = new();
+    int gen;
+    readonly System.Threading.Timer closeTimer;
     readonly object gate = new();
     readonly StreamWriter? log;
     readonly Stopwatch clock = Stopwatch.StartNew();
     string? origLang;
     Thread? thread;
-    volatile bool forwarding, disposed;
+    volatile bool forwarding, disposed, rebase;
     public string State { get; private set; } = "stopped";
     public string Detail { get; private set; } = "";
 
     public LcPair(string? logPath)
     {
+        closeTimer = new System.Threading.Timer(_ => CloseIdle());
         if (logPath == null) return;
         try
         {
@@ -44,20 +54,57 @@ internal sealed class LcPair : IDisposable
         lock (gate)
         {
             if (disposed) return;
+            closeTimer.Change(Timeout.Infinite, Timeout.Infinite);
             if (thread == null)
             {
                 SetState("starting", "");
-                thread = new Thread(Run) { IsBackground = true, Name = "Live Captions" };
+                var g = gen;
+                thread = new Thread(() => Run(g)) { IsBackground = true, Name = "Live Captions" };
                 thread.SetApartmentState(ApartmentState.MTA);
                 thread.Start();
             }
-            else if (State == "ready") { SetState("ready", Detail); SendBaseline(); }
+            else if (State == "ready") SetState("ready", Detail);
+            // El hilo lee primero lo que ya muestra cada ventana y se lo envía a la página como texto de antes.
+            rebase = true;
             forwarding = true;
         }
     }
 
-    // Deja de enviar texto (Live Captions sigue abierta para la próxima vez).
-    public void Stop() { forwarding = false; }
+    // Deja de enviar texto. Live Captions sigue abierta un rato para la próxima vez y luego se cierra.
+    public void Stop()
+    {
+        lock (gate)
+        {
+            forwarding = false;
+            if (!disposed && thread != null) closeTimer.Change(CloseAfter, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    // Sin usarse desde hace CloseAfter: se cierran las dos Live Captions. La próxima vez que se pulse Empezar se
+    // vuelven a abrir (mientras tanto el texto en vivo lo escribe Interpreter Pro).
+    void CloseIdle()
+    {
+        List<LcWindow> open;
+        lock (gate)
+        {
+            if (disposed || forwarding || thread == null) return;
+            gen++;
+            thread = null;
+            open = windows.Values.ToList();
+            windows = new();
+            SetState("stopped", "");
+        }
+        Kill(open);
+        if (origLang != null) { try { Lc.WriteLanguage(origLang); } catch { /* sin acceso */ } }
+    }
+
+    static void Kill(IEnumerable<LcWindow> list)
+    {
+        foreach (var w in list)
+        {
+            try { Process.GetProcessById(w.Pid).Kill(); } catch { /* ya cerrada */ }
+        }
+    }
 
     void SetState(string state, string detail)
     {
@@ -65,19 +112,22 @@ internal sealed class LcPair : IDisposable
         Status?.Invoke(state, detail);
     }
 
-    // Texto que cada ventana ya mostraba al empezar: la página lo descarta.
-    void SendBaseline()
-    {
-        foreach (var (lang, text) in last.ToArray()) Text?.Invoke(lang, text, true);
-    }
-
-    void Run()
+    void Run(int g)
     {
         try
         {
-            if (!Open()) return;
-            lock (gate) { SetState("ready", windows.Count == 2 ? "inglés y español" : "solo " + string.Join(", ", windows.Keys)); if (forwarding) SendBaseline(); }
-            Poll();
+            var opened = new Dictionary<string, LcWindow>();
+            var ok = Open(opened);
+            lock (gate)
+            {
+                // Se cerró (o se cerró el programa) mientras se abrían: estas ventanas ya no se usan.
+                if (g != gen || disposed) { Kill(opened.Values); return; }
+                if (!ok) return;
+                windows = opened;
+                SetState("ready", opened.Count == 2 ? "inglés y español" : "solo " + string.Join(", ", opened.Keys));
+                rebase = true;
+            }
+            Poll(g, opened);
         }
         catch (Exception ex) { SetState("error", ex.Message); }
     }
@@ -85,7 +135,7 @@ internal sealed class LcPair : IDisposable
     static bool IsAppObject(string name) =>
         name.Contains("BaseNamedObjects", StringComparison.OrdinalIgnoreCase) || name.Contains("AppContainerNamedObjects", StringComparison.OrdinalIgnoreCase);
 
-    bool Open()
+    bool Open(Dictionary<string, LcWindow> windows)
     {
         if (!Lc.Exists) { SetState("error", "este equipo no tiene Live Captions (necesita Windows 11)"); return false; }
         origLang = Lc.ReadLanguage();
@@ -128,11 +178,27 @@ internal sealed class LcPair : IDisposable
         return true;
     }
 
-    void Poll()
+    void Poll(int g, Dictionary<string, LcWindow> windows)
     {
-        while (!disposed)
+        var last = new Dictionary<string, string>();
+        var aliveAt = clock.ElapsedMilliseconds;
+        while (!disposed && g == gen)
         {
-            foreach (var (lang, w) in windows.ToArray())
+            // Detenida: no se lee nada (cada lectura es una consulta a otro proceso), solo se espera a Empezar o al cierre.
+            if (!forwarding) { Thread.Sleep(200); continue; }
+            if (rebase)
+            {
+                // Al empezar: el texto que cada ventana ya mostraba es de antes y la página lo descarta.
+                rebase = false;
+                foreach (var (lang, w) in windows)
+                {
+                    var before = w.Caption();
+                    if (before == null) continue;
+                    last[lang] = before;
+                    Text?.Invoke(lang, before, true);
+                }
+            }
+            foreach (var (lang, w) in windows)
             {
                 var text = w.Caption();
                 if (text == null) continue;
@@ -141,10 +207,14 @@ internal sealed class LcPair : IDisposable
                 log?.WriteLine($"{clock.ElapsedMilliseconds}\t{lang}\t{text.Replace("\\", "\\\\").Replace("\r", "").Replace("\n", "\\n").Replace("\t", " ")}");
                 if (forwarding) Text?.Invoke(lang, text, false);
             }
-            if (windows.Values.Any(w => !w.Alive))
+            if (clock.ElapsedMilliseconds - aliveAt >= AliveEveryMs)
             {
-                SetState("error", "se cerró una de las Live Captions");
-                return;
+                aliveAt = clock.ElapsedMilliseconds;
+                if (windows.Values.Any(w => !w.Alive))
+                {
+                    lock (gate) { if (g == gen) SetState("error", "se cerró una de las Live Captions"); }
+                    return;
+                }
             }
             Thread.Sleep(40);
         }
@@ -158,11 +228,9 @@ internal sealed class LcPair : IDisposable
             disposed = true;
             forwarding = false;
         }
+        closeTimer.Dispose();
         thread?.Join(2000);
-        foreach (var w in windows.Values)
-        {
-            try { Process.GetProcessById(w.Pid).Kill(); } catch { /* ya cerrada */ }
-        }
+        Kill(windows.Values);
         if (origLang != null) { try { Lc.WriteLanguage(origLang); } catch { /* sin acceso */ } }
         log?.Dispose();
     }

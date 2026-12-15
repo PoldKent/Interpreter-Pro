@@ -566,7 +566,8 @@ function showEngineInfo() {
 // Antes, Parakeet escribía el texto en vivo en la CPU y cada frase esperaba a Parakeet y a Whisper: en un equipo
 // con buena CPU y gráfica integrada, o con CPU modesta y tarjeta gráfica, uno de los dos frenaba todo.
 // Velocidad mínima: la prueba de una frase de 3 s al cargar (warmMs) debe tardar menos de SLOW_GPU_MS. Si tarda
-// más, la tarjeta gráfica no se usa y se recuerda durante 30 días para ese adaptador (no se vuelve a cargar).
+// más, la tarjeta gráfica no se usa y se recuerda para ese adaptador (no se vuelve a cargar): 30 días, o 180 si
+// tardó más de cinco veces el límite.
 const SLOW_GPU_MS = 1500;
 // Tiempo que se espera la corrección después de la frase definitiva de Kroko antes de mostrar esta como definitiva.
 // Si Whisper llega más tarde, corrige la frase en su sitio.
@@ -672,7 +673,11 @@ const corrector = {
 function rememberedSlowGpu() {
   try {
     const g = JSON.parse(localStorage.getItem(GPU_KEY) || 'null');
-    if (g && g.key === gpuAdapterKey && Date.now() - g.at < 30 * 864e5) return g;
+    // Muy lenta (más de 5 veces el límite, como una gráfica integrada con 16 s por frase): no mejorará con el tiempo,
+    // así que no se vuelve a cargar el modelo en 6 meses. Si no, se prueba otra vez al mes (por ejemplo, tras
+    // actualizar el controlador). Cada prueba carga 1,6 GB en la tarjeta gráfica y la deja ocupada varios segundos.
+    const days = g && g.ms > SLOW_GPU_MS * 5 ? 180 : 30;
+    if (g && g.key === gpuAdapterKey && Date.now() - g.at < days * 864e5) return g;
   } catch (e) { /* sin almacenamiento */ }
   return null;
 }

@@ -6,7 +6,7 @@
 
 Sin costo, sin anuncios y sin registro. El reconocimiento de voz se realiza en su propio equipo.
 
-**Versión 1.2.6** · [Cambios](CHANGELOG.md) · Programa para Windows 0.5
+**Versión 1.2.7** · [Cambios](CHANGELOG.md) · Programa para Windows 0.5
 
 [**▶ Abrir Interpreter Pro**](https://poldkent.github.io/Interpreter-Pro/) · [**⬇ Programa para Windows**](https://github.com/PoldKent/Interpreter-Pro/releases/latest) · [**♥ Apoyar el proyecto**](SUPPORT.md) · [Reportar un problema](https://github.com/PoldKent/Interpreter-Pro/issues)
 
@@ -27,7 +27,7 @@ El botón «Copiar texto» copia todo el texto de una vez, sin etiquetas ni hora
 | 🪟 **En esta ventana o flotante** | Los subtítulos se muestran junto a los ajustes o en una ventana flotante siempre visible; se cambia con un clic, también mientras se escucha. |
 | 📋 **Texto fácil de copiar** | «Copiar texto» lo copia todo de una vez; una parte se selecciona y se copia con Ctrl+C. El texto nuevo no interrumpe una selección activa. |
 | 💾 **Historial** | Automático (un historial continuo) o Manual con grabación (cada llamada por separado, con su texto y una copia del audio, que se escucha desde la frase elegida). |
-| 🔇 **Reducción de ruido** | RNNoise limpia el micrófono dentro de la aplicación, sin instalar nada. |
+| 🔇 **Reducción de ruido** | RNNoise limpia el micrófono dentro de la aplicación, sin instalar nada. Opcionalmente limpia también el sonido del equipo, para escuchar con música de fondo. |
 | 🔒 **Privacidad** | El audio, el texto y las grabaciones no salen del equipo. Compartir información técnica para el desarrollo es opcional y anónimo, y todo lo guardado se borra con un botón. |
 | 🖥️ **Programa para Windows (opcional)** | Portable, sin instalar: escucha los altavoces sin compartir la pantalla ni instalar VB-Cable y, en Windows 11, usa Live Captions para que el texto en vivo aparezca antes. Se actualiza solo. |
 | 🎯 **Prueba de precisión** | Mide la precisión y la velocidad en su propio equipo, con un audio de prueba o con el suyo, y la compara con Live Captions dentro del programa para Windows 11. |

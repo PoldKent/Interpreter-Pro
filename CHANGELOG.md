@@ -2,6 +2,17 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.2.7] - 2026-12-15
+
+### Nuevo: reducción de ruido también en el sonido del equipo
+- **Casilla nueva «Reducir el ruido y la música de fondo del sonido del equipo»**, junto a la del micrófono (aparece con «Sonido del equipo» o «Micrófono y sonido del equipo»). Sirve para trabajar con música de fondo: el mismo filtro RNNoise del micrófono limpia ahora también el sonido de la llamada o del vídeo, venga de un cable virtual, de compartir la pantalla o del programa para Windows. Cada fuente lleva su propio filtro.
+- Viene **apagada**: el sonido de una llamada suele llegar limpio, y así no se gasta procesador. Cada filtro usa alrededor de un 2 % de un núcleo.
+- Medido con la prueba estándar y música instrumental de fondo: con música fuerte (3 dB por debajo de la voz), el error baja de 55,8 % a 5,9 %; con música a volumen medio (8 dB por debajo), de 4,6 % a 4,0 %. Sin música no cambia (3,3 %). Con ruido constante a volumen medio sube un poco, de 5,6 % a 6,3 %.
+- Límites: RNNoise trata el canto como una voz, así que una canción cantada se quita mucho menos que la música instrumental. En el programa para Windows 11, el texto provisional de Live Captions sigue oyendo el sonido sin limpiar; el filtro mejora las frases definitivas de Interpreter Pro.
+
+### Prueba de precisión
+- **Música de fondo**: se puede elegir un archivo de música y mezclarlo bajo la voz de la prueba a tres volúmenes (suave, media, fuerte), y marcar «Reducir el ruido y la música de fondo antes de transcribir» para comparar con y sin el filtro. Live Captions, si se mide, oye la mezcla sin limpiar. El informe indica la música y si se usó el filtro (versión de la prueba 8).
+
 ## [1.2.6] - 2026-12-15
 
 ### Mejorado: el corte entre inglés y español

@@ -51,7 +51,7 @@ internal sealed class LcPair : IDisposable
                 thread.SetApartmentState(ApartmentState.MTA);
                 thread.Start();
             }
-            else if (State == "ready") SendBaseline();
+            else if (State == "ready") { SetState("ready", Detail); SendBaseline(); }
             forwarding = true;
         }
     }

@@ -2,6 +2,14 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.1.8] - 2026-12-15
+
+### Prueba de precisión y velocidad
+- **Botón en Ajustes › Opciones avanzadas** para abrir la prueba desde la aplicación.
+- **Live Captions con el mismo audio y a la vez** (dentro del programa para Windows 11, versión 0.2): la prueba reproduce el audio por los altavoces predeterminados, que es lo que oye Live Captions, mientras se lo entrega a nuestro motor, y el informe compara la precisión y el retraso de los dos y el resultado del modo híbrido. Funciona con la prueba estándar, la exigente y con su propio audio.
+- **Su propio audio con su texto correcto**: se puede pegar lo que se dice en el audio (una frase por línea; «EN:» o «ES:» al principio fija el idioma) para medir la precisión. Antes, un audio propio se puntuaba contra el texto de la prueba estándar. Sin texto correcto se mide solo la velocidad y el informe incluye lo que escribió cada uno.
+- El programa para Windows 11 vuelve a avisar de que Live Captions está lista al empezar una segunda medición o sesión.
+
 ## [1.1.7] - 2026-12-15
 
 ### Nuevo: programa de prueba para Windows 11 (modo híbrido, versión 0.1)

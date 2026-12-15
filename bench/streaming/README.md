@@ -88,3 +88,32 @@ Tres minutos de la consulta (60–240 s) reproducidos en tiempo real; cada model
 - Pero en WebAssembly (ONNX Runtime Web, int8) el codificador con ventana de 10 s tarda 9,3 s con 4 hilos y 14,1 s con 1 hilo en el servidor de pruebas (0,8 s en nativo): más que la propia frase. No sirve para corregir en vivo en el navegador.
 
 Reproducir: `TOKENS=1 KROKO=... node kroko-phrases.mjs salida llamada.wav ...` (frases y piezas de los dos modelos), `VAR=split GAP=0.3 node relang.mjs salida salida-split`, `python3 turbo-phrases.py salida/<llamada>.json`, `python3 profiles.py salida salida-split carpeta-de-referencias`; velocidad: `KROKO=... ORT_PATH=... node realtime.mjs consulta.wav 60 180` (dentro de un grupo de control para emular la CPU modesta).
+
+## Pausa de los modelos en silencios largos (v1.2.0)
+
+`js/silence-gate.js`, común a la aplicación, a `prueba.html` y a estos bancos de pruebas. Tras 3 s sin voz, sin ninguna frase abierta ni pendiente, deja de enviar audio a los dos modelos y guarda el último 1,5 s (hasta 2,8 s, para respetar la cuadrícula de bloques de 1,28 s). Al volver la voz (umbral la mitad del del detector de frases), los modelos empiezan una secuencia nueva con ese audio guardado. Se desactiva en Opciones avanzadas («Pausar el reconocimiento en los silencios largos») y en `prueba.html`.
+
+Casos nuevos (`gate-cases.py`): las 12 intervenciones del audio de la prueba (español e inglés alternados, así que cada pausa va seguida de un cambio de idioma) unidas con pausas de 2, 4, 10 y 60 s, en cuatro órdenes distintos; en cuatro versiones: normal, inicio de frase suave (de −30 dB a 0 dB en 1,2 s), voz baja (−14 dB) y ruido rosa de fondo a 15 dB por debajo de la voz.
+
+| Error por palabra (global / inglés / español) | Sin pausa | Pausa, los modelos siguen con su estado | **Pausa, los modelos se reinician (elegida)** |
+| --- | --- | --- | --- |
+| 13 casos con pausas | 4,65 / 5,00 / 7,01 % | 4,72 / 4,90 / 6,69 % | **3,63 / 4,41 / 4,85 %** |
+| Primeras palabras de cada intervención perdidas (de 156) | 38 | 44 | **31** |
+| Audio que no se procesa | 0 % | 50 % | 50 % |
+| Consulta médica con intérprete | 18,7 % (16,4 / 21,8) | 19,7 % (sin alinear la cuadrícula) | **18,6 %** (16,2 / 21,9) |
+| Llamada 70 s, español 13 min, inglés 3 min, inglés con acento | 9,6 / 17,9 / 15,3 / 31,8 % | igual | igual (no hay silencios de más de 3 s) |
+
+- El texto de Kroko cambia algo según dónde cae cada palabra dentro del bloque de 1,28 s: la consulta médica sin pausa, desplazada 0,32 o 0,64 s, da 19,0 y 19,1 %. Por eso el audio guardado se recorta respetando la cuadrícula de bloques de la sesión; sin esto, cada reanudación movía la cuadrícula y la consulta variaba entre 17,7 y 19,7 % según el ajuste, sin relación con la pausa.
+- Seguir con el estado de antes de la pausa pierde más primeras palabras: el modelo del otro idioma «recuerda» lo anterior y deja de escribir; si el tramo tiene menos de 3 palabras, la elección de idioma conserva la de la frase anterior y el tramo se pierde. Reiniciar los modelos lo evita.
+- Con ruido de fondo continuo los modelos no se pausan (el ruido supera el umbral para reanudar): mismo resultado y ningún ahorro.
+
+Tiempo real (`GATE=on node realtime.mjs pausas-r1.wav 0 400`, 311 s, 55 % en silencio), núcleos ocupados de media por todo el proceso:
+
+| | Segundos con voz | Segundos en silencio | Total | Texto en vivo (mediana / p90) | Frase definitiva (mediana / p90) |
+| --- | --- | --- | --- | --- | --- |
+| Sin pausa | 0,31 | 0,30 | 0,31 | 1,12 / 1,60 s | 1,39 / 1,81 s |
+| Con pausa | 0,32 | 0,03 | 0,14 | 1,13 / 1,60 s | 1,44 / 1,92 s |
+
+- En silencio la CPU baja un 92 %; con voz continua no cambia (como se esperaba). Al reanudar, los modelos procesan de golpe el audio guardado (1,5–2,8 s): la frase definitiva se retrasa unos 0,1 s en el p90; el texto en vivo no cambia. En un equipo lento ese retraso será mayor: hay que medirlo en la Zenbook.
+
+Reproducir: `python3 gate-cases.py casos`, `GATE=off|on|reset KROKO=... ORT_PATH=... node gate-sim.mjs salida casos/*.wav llamada.wav ...`, `python3 gate-score.py carpeta-de-referencias casos salida-off salida-reset`.

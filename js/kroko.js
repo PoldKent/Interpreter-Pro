@@ -81,7 +81,7 @@ class OnlineFbank {
     const total = this.off + this.len;
     for (;;) {
       const start = this.next * FRAME_SHIFT + FRAME_SHIFT / 2 - FRAME_LEN / 2;
-      if (start + FRAME_LEN > total) break;
+      if (start + FRAME_LEN > total || (start < 0 && !this.head)) break; // el cuadro 0 espera a tener 400 muestras
       const f = new Float32Array(N_MELS);
       if (start < 0) fbankFrame((s) => this.head[s < 0 ? -s - 1 : s], start, f);
       else { const base = start - this.off; fbankFrame((s) => this.buf[base + s - start], start, f); }

@@ -91,7 +91,7 @@
       <button type="button" class="foot-link win-only" data-open-cable="0">Configurar VB-Cable</button>
       <a href="https://github.com/PoldKent/Interpreter-Pro" target="_blank" rel="noopener">GitHub</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.1.10</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.2.0</a>
     </nav>
   </footer>
 </main>
@@ -306,6 +306,12 @@
           <label>Alto <input type="number" min="120" max="1600" step="10" data-setting="winHeight"></label>
         </div>
         <p id="float-hint" class="hint" hidden>Este navegador no admite ventanas siempre visibles (disponibles en Chrome y Edge 116 o posterior). Se abrirá una ventana convencional.</p>
+      </section>
+
+      <section class="card desktop-only">
+        <h3>Uso del procesador</h3>
+        <label class="check"><input type="checkbox" data-setting="idlePause"> Pausar el reconocimiento en los silencios largos</label>
+        <p class="hint">Tras unos segundos sin voz, los modelos dejan de trabajar y se reanudan en cuanto vuelve a hablarse, sin perder el comienzo de la frase. Reduce el uso del procesador en los equipos modestos.</p>
       </section>
 
       <section class="card">

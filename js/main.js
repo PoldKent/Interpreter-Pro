@@ -9,6 +9,7 @@ import { DualStream } from './kroko.js';
 import { krokoThreads } from './kroko-models.js';
 import { diag } from './diagnostics.js';
 import { takeEngineLock } from './engine-lock.js';
+import { SilenceGate } from './silence-gate.js';
 import { initPrivacyUI } from './privacy-ui.js';
 import { LcBridge } from './lc-bridge.js';
 import { NativeAudio, NATIVE } from './native-audio.js';
@@ -31,6 +32,8 @@ const DEFAULTS = {
   winWidth: 720, winHeight: 260, historyMode: 'auto', recDays: 0,
   // Ayuda inicial: ya se eligió qué subtitular, y ya se compartió el sonido del equipo correctamente alguna vez.
   onboarded: false, shareOk: false,
+  // Pausar los modelos en los silencios largos para ahorrar procesador (js/silence-gate.js).
+  idlePause: true,
 };
 const SKEY = 'ip.settings.v1';
 const SETTINGS_VERSION = 8;
@@ -178,6 +181,7 @@ function onSettingChanged(key) {
   views.forEach((v) => v.applySettings(settings));
   applyFloatLook();
   if (['engine', 'mModel', 'model', 'device', 'lang'].includes(key)) asr.markStale();
+  if (key === 'idlePause') engines.kroko.setIdlePause(settings.idlePause);
   if (key === 'theme' && THEMES[settings.theme]) {
     Object.assign(settings, THEMES[settings.theme]);
     saveSettings();
@@ -402,12 +406,46 @@ class StreamEngine {
     recentLangs.length = 0;
     this.dual = new DualStream(); this.base = segmenter.total + segmenter.pending.length; this.fed = 0;
     this.synced = { en: false, es: false }; this.ends = new Map(); this.lag = { en: 0, es: 0 };
+    this.gate = new SilenceGate({ enabled: settings.idlePause !== false });
     for (const w of Object.values(this.workers)) w.postMessage({ type: 'reset' });
   }
+  // Antes del detector de frases: el bloque va a los modelos, salvo que estén en pausa (silencio largo).
   feed(samples) {
     if (!this.ready || !this.dual) return;
+    const block = this.gate ? this.gate.take(samples) : samples;
+    if (block) this.send(block);
+  }
+  send(samples) {
     this.fed += samples.length;
     for (const w of Object.values(this.workers)) w.postMessage({ type: 'audio', samples });
+  }
+  // Después del detector de frases, con el mismo bloque: pausa tras unos segundos sin voz (sin frases abiertas ni
+  // pendientes) o reanuda en cuanto vuelve la voz, enviando primero el audio guardado. Los modelos solo cuentan el
+  // audio recibido, así que las muestras que no se enviaron se suman a `base` antes de cerrar la siguiente frase.
+  watch(samples) {
+    if (!this.ready || !this.dual || !this.gate) return;
+    this.resumed(this.gate.update(samples, { open: !!segmenter.seg, busy: this.dual.pending.length > 0, thr: segmenter.thr() }));
+  }
+  resumed(r) {
+    if (!r) return;
+    if (r.reset) {
+      // Secuencia nueva desde el primer bloque guardado: los modelos empiezan desde cero y su tiempo vuelve a contar
+      // desde ahí. No queda ninguna frase pendiente (solo se pausa sin ellas); se conserva el idioma de la última.
+      // Las piezas que aún lleguen de la secuencia anterior se ignoran hasta que cada modelo confirma el reinicio.
+      const prev = this.dual.prev;
+      this.base += this.fed + r.skipped; this.fed = 0;
+      this.dual = new DualStream(); this.dual.prev = prev;
+      this.synced = { en: false, es: false }; this.lag = { en: 0, es: 0 };
+      for (const w of Object.values(this.workers)) w.postMessage({ type: 'reset' });
+    } else this.base += r.skipped;
+    for (const b of r.blocks) this.send(b);
+  }
+  get paused() { return !!(this.gate && this.gate.paused); }
+  // Activar o desactivar la pausa durante la escucha; al desactivarla, los modelos reanudan al momento.
+  setIdlePause(on) {
+    if (!this.gate) return;
+    this.gate.enabled = on;
+    if (!on) this.resumed(this.gate.resume());
   }
   // Frase cerrada por el detector de voz.
   endPhrase(seg) {
@@ -451,7 +489,12 @@ class StreamEngine {
     }
   }
   // Al detener: un poco de silencio para que los modelos terminen la última frase.
-  flush() { if (this.ready && this.dual) for (let i = 0; i < 16; i++) this.feed(new Float32Array(1600)); }
+  // Si estaban en pausa, primero reanudan (con el audio guardado) y después reciben el silencio final.
+  flush() {
+    if (!this.ready || !this.dual) return;
+    if (this.gate) this.resumed(this.gate.resume());
+    for (let i = 0; i < 16; i++) this.send(new Float32Array(1600));
+  }
 }
 
 const engines = { moonshine: new Engine('moonshine'), whisper: new Engine('whisper'), parakeet: new Engine('parakeet'), kroko: new StreamEngine() };
@@ -1047,6 +1090,13 @@ function onSamples(samples) {
   // Kroko escucha sin cortes: recibe todo el audio, no solo las frases.
   const stream = streaming();
   if (stream && running) engines.kroko.feed(samples);
+  onSegmenterEvents(samples, stream);
+  // En los silencios largos los modelos descansan; se decide después del detector de frases, que puede haber abierto
+  // una frase en este mismo bloque (el bloque ya está guardado y se envía al reanudar).
+  if (stream && running) engines.kroko.watch(samples);
+}
+
+function onSegmenterEvents(samples, stream) {
   const now = performance.now(), head = segmenter.total + segmenter.pending.length + samples.length;
   for (const ev of segmenter.push(samples)) {
     if (ev.type === 'start') lastLiveLen = 0;

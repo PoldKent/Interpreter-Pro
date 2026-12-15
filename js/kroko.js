@@ -239,20 +239,53 @@ export function chooseLang(en, es, prev, minWords = 3) {
 // Devuelve { text, lang, parts }: parts = [{ text, lang }], tramos seguidos del mismo idioma ya unidos;
 // lang = idioma del último tramo con texto (el de la frase siguiente si esta no decide).
 export const SPLIT_GAP = 0.3;
-export function splitLang(en, es, prev, { gap = SPLIT_GAP, minWords = 3 } = {}) {
-  const all = [...en, ...es].map((x) => x.t).sort((a, b) => a - b);
+// Cambio de idioma sin pausa (por ejemplo, el paciente empieza a responder en cuanto la doctora termina): no hay
+// silencio común, pero el modelo de un idioma deja de escribir mientras se habla el otro. Si uno de los dos modelos
+// calla al menos `silence` segundos mientras el otro escribe `minWords` palabras o más, la frase se corta en los dos
+// bordes de ese silencio. Medido (relang con las piezas guardadas, v1.1.2): consulta médica con intérprete
+// 21,0 % → 18,8 %; audio de la prueba 8,3 % → 3,6 % (español 14,4 → 4,8 %); inglés 3 min 16,3 → 15,1 %; inglés con
+// acento 32,9 → 30,9 %; español 13 min 18,3 → 18,2 %; llamada 70 s igual (9,6 %). Con 1,0 s: médica 19,5 %; 1,5 s: 20,1 %.
+export const SPLIT_SILENCE = 0.8;
+const isWord = (x) => /^\s\S/.test(x.tok) && !/^\s*[.,;:!?]+\s*$/.test(x.tok);
+function silenceCuts(quiet, talk, silence, minWords) {
   const cuts = [];
+  if (!talk.length) return cuts;
+  const q = quiet.map((x) => x.t);
+  const bounds = [-Infinity, ...q, Infinity];
+  for (let i = 1; i < bounds.length; i++) {
+    const a = bounds[i - 1], b = bounds[i];
+    const inside = talk.filter((x) => x.t > a && x.t < b);
+    const words = inside.filter(isWord);
+    if (words.length < minWords) continue;
+    // Duración del silencio: entre las piezas del modelo callado o, en los bordes, lo que dura lo dicho en el otro.
+    const span = (Number.isFinite(b) ? b : inside[inside.length - 1].t) - (Number.isFinite(a) ? a : inside[0].t);
+    if (span < silence) continue;
+    if (Number.isFinite(a)) cuts.push((a + words[0].t) / 2);
+    if (Number.isFinite(b)) cuts.push((inside[inside.length - 1].t + b) / 2);
+  }
+  return cuts;
+}
+export function splitLang(en, es, prev, { gap = SPLIT_GAP, minWords = 3, silence = SPLIT_SILENCE } = {}) {
+  const all = [...en, ...es].map((x) => x.t).sort((a, b) => a - b);
+  let cuts = [];
   for (let i = 1; i < all.length; i++) if (all[i] - all[i - 1] >= gap) cuts.push((all[i] + all[i - 1]) / 2);
+  if (silence) {
+    cuts.push(...silenceCuts(en, es, silence, minWords), ...silenceCuts(es, en, silence, minWords));
+    // Ordenados y sin cortes casi repetidos (menos de 0,3 s entre sí).
+    cuts = cuts.sort((a, b) => a - b).filter((c, i, arr) => i === 0 || c - arr[i - 1] >= 0.3);
+  }
   if (!cuts.length) {
     const lang = chooseLang(en, es, prev, minWords); const text = textOf(lang === 'en' ? en : es);
     return { text, lang, parts: text ? [{ text, lang }] : [] };
   }
   const pieces = (toks) => {
     const out = Array.from({ length: cuts.length + 1 }, () => []);
-    let k = 0;
+    let k = 0, last = -Infinity;
     for (const x of toks) {
-      while (k < cuts.length && x.t >= cuts[k] && /^\s/.test(x.tok)) k++;
-      out[k].push(x);
+      // Se cambia de tramo al empezar una palabra; tras una pausa del modelo, la pieza empieza palabra aunque no
+      // lleve espacio delante («ando» después de 4 s callado no es el final de «back.»).
+      while (k < cuts.length && x.t >= cuts[k] && (/^\s/.test(x.tok) || x.t - last >= 1)) k++;
+      out[k].push(x); last = x.t;
     }
     return out;
   };

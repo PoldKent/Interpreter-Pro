@@ -1,0 +1,99 @@
+using System.Reflection;
+using System.Text.Json;
+using System.Windows;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+
+namespace InterpreterPro;
+
+// Ventana del programa: la aplicación web de Interpreter Pro dentro de WebView2 (el motor de Edge que trae Windows 11),
+// con la misma interfaz que en el navegador. La página y el programa se hablan con mensajes (js/lc-bridge.js).
+internal sealed class MainWindow : Window
+{
+    public static string DataFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InterpreterPro");
+    static string Version => Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "";
+
+    readonly WebView2 web = new();
+    readonly LcPair lc;
+    readonly Uri home;
+
+    public MainWindow(string url, string? logPath)
+    {
+        home = new Uri(url);
+        lc = new LcPair(logPath);
+        Title = "Interpreter Pro";
+        Width = 1200; Height = 800;
+        MinWidth = 480; MinHeight = 360;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Content = web;
+        lc.Text += (lang, text, baseline) => Post(new { type = "lc", lang, text, baseline });
+        lc.Status += (state, detail) => Post(new { type = "lc-status", state, detail });
+        Loaded += async (_, _) => await Init();
+        Closed += (_, _) => lc.Dispose();
+    }
+
+    async Task Init()
+    {
+        try
+        {
+            var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(DataFolder, "WebView2"));
+            await web.EnsureCoreWebView2Async(env);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "No se pudo iniciar el componente WebView2 de Windows, necesario para mostrar la aplicación.\n\n" + ex.Message,
+                "Interpreter Pro", MessageBoxButton.OK, MessageBoxImage.Error);
+            Close();
+            return;
+        }
+        var core = web.CoreWebView2;
+        core.Settings.AreDevToolsEnabled = true;
+        core.Settings.IsStatusBarEnabled = false;
+        core.DocumentTitleChanged += (_, _) => Title = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "Interpreter Pro" : core.DocumentTitle;
+        // El micrófono (también CABLE Output de VB-Cable) se concede solo a la página de Interpreter Pro.
+        core.PermissionRequested += (_, e) =>
+        {
+            var ours = Uri.TryCreate(e.Uri, UriKind.Absolute, out var u) && u.Host == home.Host;
+            if (ours && e.PermissionKind == CoreWebView2PermissionKind.Microphone)
+                e.State = CoreWebView2PermissionState.Allow;
+        };
+        // Los enlaces a otros sitios (guías, donaciones) se abren en el navegador de la persona.
+        core.NewWindowRequested += (_, e) =>
+        {
+            if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var u) && u.Host != home.Host)
+            {
+                e.Handled = true;
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri) { UseShellExecute = true }); } catch { /* sin navegador */ }
+            }
+        };
+        core.WebMessageReceived += (_, e) => OnMessage(e);
+        core.Navigate(home.ToString());
+    }
+
+    void OnMessage(CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        if (!Uri.TryCreate(e.Source, UriKind.Absolute, out var src) || src.Host != home.Host) return;
+        string type;
+        try { using var doc = JsonDocument.Parse(e.WebMessageAsJson); type = doc.RootElement.GetProperty("type").GetString() ?? ""; }
+        catch { return; }
+        switch (type)
+        {
+            case "lc-hello":
+                Post(new { type = "lc-hello", version = Version, liveCaptions = Lc.Exists });
+                if (lc.State != "stopped") Post(new { type = "lc-status", state = lc.State, detail = lc.Detail });
+                break;
+            case "lc-start": lc.Start(); break;
+            case "lc-stop": lc.Stop(); break;
+        }
+    }
+
+    // Los mensajes salen del hilo de Live Captions: WebView2 solo acepta llamadas desde el hilo de la ventana.
+    void Post(object message)
+    {
+        var json = JsonSerializer.Serialize(message);
+        Dispatcher.BeginInvoke(() =>
+        {
+            try { web.CoreWebView2?.PostWebMessageAsJson(json); } catch { /* ventana cerrándose */ }
+        });
+    }
+}

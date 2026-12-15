@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Interpreter Pro para Windows 11: ventana con la aplicación web (WebView2) que abre dos Live Captions ocultas
+       (inglés y español) y envía su texto a la página como texto en vivo. La frase definitiva la sigue escribiendo
+       el motor de la página. Ver README.md de esta carpeta. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>InterpreterPro</AssemblyName>
+    <RootNamespace>InterpreterPro</RootNamespace>
+    <Version>0.1.0</Version>
+    <Product>Interpreter Pro</Product>
+    <Copyright>Interpreter Pro</Copyright>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+  </ItemGroup>
+
+</Project>

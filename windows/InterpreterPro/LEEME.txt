@@ -1,0 +1,35 @@
+Interpreter Pro para Windows 11 (versión de prueba 0.1)
+=======================================================
+
+Este programa muestra la misma aplicación Interpreter Pro que la página web, con una diferencia: el texto
+en vivo lo escriben los subtítulos en directo de Windows (Live Captions), que aparecen antes, y la frase
+definitiva la sigue escribiendo Interpreter Pro, que comete menos errores.
+
+Para ello abre dos Live Captions ocultas, una en inglés y otra en español, y las cierra al salir. No las
+verá en pantalla ni en la barra de tareas. El idioma que tenía configurado en Live Captions se conserva.
+
+Antes de empezar
+  - Debe ser Windows 11 con Live Captions configurado y con el inglés y el español descargados
+    (Live Captions › Ajustes › Cambiar idioma).
+  - Live Captions oye lo que suena por los altavoces predeterminados de Windows y, si activa
+    «Incluir audio del micrófono» en sus ajustes, también el micrófono predeterminado. Para que el texto
+    en vivo corresponda a la conversación, Live Captions debe oír el mismo audio que Interpreter Pro.
+    Si no lo oye, el programa sigue funcionando con el texto en vivo de Interpreter Pro.
+
+Si Chrome bloquea la descarga del ZIP («este archivo es peligroso»)
+  Es una falsa alarma: el programa no está firmado digitalmente. En chrome://downloads, pulse los tres
+  puntos del archivo y elija «Conservar», o descárguelo con Microsoft Edge.
+
+Cómo usarlo
+  1. Descomprima el archivo ZIP en una carpeta y abra InterpreterPro.exe (dentro de la carpeta).
+  2. Si Windows muestra «Windows protegió su PC», pulse «Más información» y luego «Ejecutar de todas formas».
+  3. Pulse Empezar como en la página web. La primera vez, Live Captions tarda unos segundos en abrirse;
+     mientras tanto, el texto en vivo es el de Interpreter Pro.
+  4. Para volver al texto en vivo de Interpreter Pro: Ajustes › Opciones avanzadas › desmarque
+     «Texto provisional con los subtítulos en directo de Windows».
+
+Para ayudar a ajustarlo
+  Abra el programa desde una ventana de comandos con:  InterpreterPro.exe --registro
+  Guardará cada lectura de Live Captions con su momento en
+  %LOCALAPPDATA%\InterpreterPro\registro-live-captions-<fecha>.tsv
+  El archivo contiene el texto que se dijo: compártalo solo si la conversación no es confidencial.

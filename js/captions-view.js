@@ -119,6 +119,8 @@ export class CaptionsView {
     this.liveLang = live.lang || '';
     // Si el bloque nuevo acorta o corrige lo ya mostrado, no revelamos de más.
     if (this.liveShown > words.length) this.liveShown = words.length;
+    // Texto que ya llega palabra a palabra (Live Captions de Windows): se muestra al momento, sin esperar al efecto.
+    if (live.instant) this.liveShown = words.length;
     this.liveWords = words;
     // Refleja al instante las correcciones del tramo ya visible (mismas palabras, sin salto); el resto fluye.
     if (!this.selectionIn(this.liveEl)) this.writeLive();

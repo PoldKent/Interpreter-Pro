@@ -208,9 +208,9 @@ export function stateShapes(meta) {
 
 // ---------- Elección del idioma de cada frase ----------
 const fold = (t) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-const EN_WORDS = new Set('the and you to i it that is a of for this on my your have what we me be can was with so do in not are but just okay ok yes yeah thank hello right he she they will would about there know if at all one get go no'.split(' '));
-const ES_WORDS = new Set(fold('el la de que y en los las un una por con para es no se le lo su al del me mi yo como pero si sí más esta este está eso usted ustedes entonces bueno gracias hola qué cómo porque también hay muy ya dónde puede tiene sale').split(' '));
-const wordsIn = (t) => fold(t).match(/[a-zñ']+/g) || [];
+export const EN_WORDS = new Set('the and you to i it that is a of for this on my your have what we me be can was with so do in not are but just okay ok yes yeah thank hello right he she they will would about there know if at all one get go no'.split(' '));
+export const ES_WORDS = new Set(fold('el la de que y en los las un una por con para es no se le lo su al del me mi yo como pero si sí más esta este está eso usted ustedes entonces bueno gracias hola qué cómo porque también hay muy ya dónde puede tiene sale').split(' '));
+export const wordsIn = (t) => fold(t).match(/[a-zñ']+/g) || [];
 // El punto o la coma que cierra una frase a veces llega cuando el modelo ya oye la siguiente: no debe abrirla.
 function dropLeadingPunct(toks) { let k = 0; while (k < toks.length && /^\s*[.,;:!?]+\s*$/.test(toks[k].tok)) k++; return k ? toks.slice(k) : toks; }
 export const textOf = (toks) => toks.map((x) => x.tok).join('').trim();

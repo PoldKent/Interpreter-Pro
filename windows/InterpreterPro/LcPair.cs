@@ -157,10 +157,16 @@ internal sealed class LcPair : IDisposable
     bool Open()
     {
         if (!Lc.Exists) { SetState("error", "este equipo no tiene Live Captions (necesita Windows 11)"); return false; }
-        origLang = Lc.ReadLanguage();
-        // Una Live Captions oculta que quedó de una vez anterior no es de la persona: no se vuelve a abrir.
-        userHadLc = Lc.Windows().Any(w => !Lc.IsHidden(w.Hwnd));
-        Lc.KillAll();
+        // Dentro del mismo bloqueo que RestoreUser: si el programa se cierra a la vez, o no se cierra la Live Captions
+        // de la persona, o RestoreUser ya sabe que tiene que reabrirla.
+        lock (gate)
+        {
+            if (disposed || restored) return false;
+            origLang = Lc.ReadLanguage();
+            // Una Live Captions oculta que quedó de una vez anterior no es de la persona: no se vuelve a abrir.
+            userHadLc = Lc.Windows().Any(w => !Lc.IsHidden(w.Hwnd));
+            Lc.KillAll();
+        }
 
         // Instancia 1: inglés.
         if (!SetLang(Code["en"])) return false;

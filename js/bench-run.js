@@ -240,7 +240,7 @@ Fecha: ${new Date().toISOString().slice(0, 16).replace('T', ' ')}
 Equipo: ${m.so}, ${m.navegador}, ${m.nucleos} procesadores lógicos, memoria ${m.memoria}
 Tarjeta gráfica útil (WebGPU): ${m.webgpu}${m.adaptador ? ' — ' + m.adaptador : ''}
 Audio: ${state.audioName === 'referencia' ? 'referencia (bilingüe, 89 s)' : 'propio (' + state.audioName + ')'}
-Motor web medido: Kroko inglés + español (texto en vivo), en la CPU\nVersión de la prueba: 2 (retraso medido con el reloj en este equipo)
+Motor web medido: Kroko inglés + español (texto en vivo), en la CPU\nVersión de la prueba: 3 (retraso medido con el reloj en este equipo)
 
 PRECISIÓN · SIN tarjeta gráfica (Kroko en la CPU — tasa de error de palabra, menos es mejor)
   Global:  ${pct(r.wer.global.rate)}  (${r.wer.global.dist} errores en ${r.wer.global.refWords} palabras)
@@ -253,7 +253,8 @@ VELOCIDAD DEL TEXTO EN VIVO (Kroko en la CPU, igual que la aplicación: dos mode
   Retraso del texto en vivo: ${secs(r.engineLat.p50)} (p90 ${secs(r.engineLat.p90)})  — desde que se dice cada palabra hasta que el motor la entrega
   Retraso visible en pantalla: ${secs(r.screenLat.p50)} (p90 ${secs(r.screenLat.p90)})  — estimado, con el efecto palabra a palabra de los subtítulos
   Frase definitiva: ${secs(r.finalLat.p50)} (p90 ${secs(r.finalLat.p90)}) después de terminar la frase
-  Carga de la CPU (factor de tiempo real por modelo, cada uno en su núcleo): inglés ${num(r.rtf.en)}, español ${num(r.rtf.es)}  (${cpuNote})
+  Carga de la CPU (factor de tiempo real de cada modelo; por debajo de 1 sigue el habla): inglés ${num(r.rtf.en)}, español ${num(r.rtf.es)}  (${cpuNote})
+  Hilos: inglés ${(r.threads || {}).en || 1}, español ${(r.threads || {}).es || 1}
 ${r.maxLag > 4 ? `  AVISO: en algún momento el motor llegó a ir ${secs(r.maxLag)} por detrás del audio.\n` : ''}${correctionBlock()}
 LIVE CAPTIONS (rellénelo el programa de Windows, sobre el MISMO audio)
   Precisión global:  ____ %

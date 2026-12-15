@@ -20,7 +20,10 @@ async function load(msg) {
   lang = msg.lang === 'es' ? 'es' : 'en';
   const cfg = KROKO_MODELS[lang];
   // Un hilo por modelo: los dos modelos trabajan a la vez en núcleos distintos, sin necesitar aislamiento de origen.
-  ort.env.wasm.numThreads = 1;
+  // El de español (el doble de grande) puede usar dos hilos si la página lo pide y hay aislamiento de origen
+  // (sin SharedArrayBuffer, ONNX Runtime solo puede usar uno). Ver krokoThreads en kroko-models.js.
+  const threads = self.crossOriginIsolated ? Math.max(1, Math.min(4, msg.threads || 1)) : 1;
+  ort.env.wasm.numThreads = threads;
   ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
   const label = (k) => `${lang}-${FILES[k]}`;
   for (const k of Object.keys(FILES)) self.postMessage({ type: 'progress', file: label(k), loaded: 0, total: cfg.sizes[k], status: 'initiate' });
@@ -29,13 +32,16 @@ async function load(msg) {
   const files = { tokens: new TextDecoder().decode(await get('tokens')) };
   for (const k of ['decoder', 'joiner', 'encoder']) files[k] = await get(k);
   self.postMessage({ type: 'status', message: 'Preparando el modelo…' });
-  model = await createKroko(ort, files, { meta: cfg.meta });
+  // Con varios hilos, los auxiliares esperan dormidos en vez de girar: en un portátil de 2 núcleos, girar le quitaría
+  // CPU al otro modelo.
+  const sessionOptions = threads > 1 ? { extra: { session: { intra_op: { allow_spinning: '0' } } } } : {};
+  model = await createKroko(ort, files, { meta: cfg.meta, sessionOptions });
   // Primera ejecución (prepara ONNX Runtime) con 1,5 s de silencio.
   stream = new KrokoStream(model);
   stream.accept(new Float32Array(24000));
   await stream.decode();
   reset();
-  self.postMessage({ type: 'ready', device: 'wasm', model: `kroko-${lang}`, threads: 1 });
+  self.postMessage({ type: 'ready', device: 'wasm', model: `kroko-${lang}`, threads });
 }
 
 function reset() { stream = new KrokoStream(model); fed = 0; }

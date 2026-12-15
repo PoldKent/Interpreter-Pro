@@ -16,3 +16,12 @@ export const KROKO_MODELS = {
     meta: { ...COMMON, num_encoder_layers: '2,2,4,5,4,2', encoder_dims: '192,256,512,768,512,256' },
   },
 };
+
+// Hilos de cada modelo. El de español pesa el doble que el de inglés y, en un portátil antiguo (por ejemplo un
+// i5-3317U de 2 núcleos y 4 hilos), por sí solo ocupa casi un núcleo entero y se queda atrás. Con 4 procesadores
+// lógicos o más y aislamiento de origen (SharedArrayBuffer), usa dos hilos; el de inglés, siempre uno.
+export function krokoThreads(lang, g = globalThis) {
+  if (lang !== 'es') return 1;
+  const cores = (g.navigator && g.navigator.hardwareConcurrency) || 1;
+  return g.crossOriginIsolated && cores >= 4 ? 2 : 1;
+}

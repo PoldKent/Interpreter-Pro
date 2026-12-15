@@ -331,6 +331,8 @@ button.hist-item[aria-current="true"] { background: rgba(47, 124, 246, .14); box
 .hist-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .hist-search { width: 200px; min-height: 38px; padding: 6px 10px; font: 14px/1.3 inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
 .hist-actions button.tool { min-height: 38px; padding: 6px 10px; border-color: var(--line); }
+.t-ico { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.hist-actions button.tool.icon-only { width: 38px; padding: 0; justify-content: center; }
 .hist-actions button.tool.danger[data-confirm="true"] { border-color: #d6453d; color: #d6453d; }
 button.hist-soon:disabled { cursor: default; opacity: .55; border-style: dashed; }
 .hist-soon span { font-weight: 400; font-size: 12px; color: var(--muted); }

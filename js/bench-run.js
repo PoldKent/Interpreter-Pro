@@ -303,7 +303,7 @@ VELOCIDAD DEL TEXTO EN VIVO (Kroko en la CPU, igual que la aplicación: dos mode
   Frase definitiva: ${secs(r.finalLat.p50)} (p90 ${secs(r.finalLat.p90)}) después de terminar la frase
   Carga de la CPU (factor de tiempo real de cada modelo; por debajo de 1 sigue el habla): inglés ${num(r.rtf.en)}, español ${num(r.rtf.es)}  (${cpuNote})
   Hilos: inglés ${(r.threads || {}).en || 1}, español ${(r.threads || {}).es || 1}
-${state.shared ? '  AVISO: durante la medición había otra pestaña de Interpreter Pro trabajando. El retraso y la carga de la CPU\n  no son fiables; repita la prueba con esa pestaña detenida o cerrada.\n' : ''}${r.maxLag > 4 ? `  AVISO: en algún momento el motor llegó a ir ${secs(r.maxLag)} por detrás del audio.\n` : ''}${correctionBlock()}
+${state.shared ? '  AVISO: durante la medición había otra pestaña de Interpreter Pro trabajando. El retraso y la carga de la CPU\n  no son fiables; repita la prueba con esa pestaña detenida o cerrada.\n' : ''}${r.maxLag > 4 ? `  AVISO: en algún momento el motor llegó a ir ${secs(r.maxLag)} por detrás del audio.\n` : ''}${r.incomplete ? '  AVISO: el motor no llegó a terminar el audio; falta texto del final y la precisión sale peor de lo real.\n' : ''}${correctionBlock()}
 LIVE CAPTIONS (rellénelo el programa de Windows, sobre el MISMO audio)
   Precisión global:  ____ %
   Latencia:          ____ s

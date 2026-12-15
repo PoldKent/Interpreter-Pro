@@ -128,8 +128,11 @@ export async function runLive({ audio, segments, onLoad, onProgress, collectAudi
     typer.set(count, now());
   };
 
+  // Momento (reloj de pared) del último avance de cualquiera de los dos modelos.
+  const lastUntil = { en: 0, es: 0 };
+  let lastAdvance = 0;
   const checkDone = () => { if (finished && !dual.pending.length && Math.min(dual.until.en, dual.until.es) >= audio.length / SR) resolveDone(); };
-  let resolveDone, rejectDone;
+  let resolveDone, rejectDone, incomplete = false;
   const done = new Promise((res, rej) => { resolveDone = res; rejectDone = rej; });
   onTokens = (m, err) => {
     if (err) { rejectDone(err); return; }
@@ -137,6 +140,7 @@ export async function runLive({ audio, segments, onLoad, onProgress, collectAudi
     dual.add(m.lang, m.toks, m.until);
     ms[m.lang] += m.ms || 0;
     maxLag[m.lang] = Math.max(maxLag[m.lang], fed / SR - m.until);
+    if (m.until > lastUntil[m.lang]) { lastUntil[m.lang] = m.until; lastAdvance = wall(); }
     deliver();
     if (seg.seg) updateLive();
     checkDone();
@@ -171,9 +175,10 @@ export async function runLive({ audio, segments, onLoad, onProgress, collectAudi
     }
     typer.tick(now());
     if (onProgress) onProgress(Math.min(1, fed / audio.length), lines.map((l) => l.text).join(' '));
-    // Si un modelo no alcanza el final en 60 s tras terminar el audio, se da por terminado con lo que haya.
+    // En un equipo saturado los modelos terminan después del audio: se espera mientras sigan avanzando.
+    // Si ninguno avanza durante 30 s (o pasan 3 veces la duración del audio), se termina con lo que haya.
     checkDone();
-    if (finished && wall() > total / SR + 60) resolveDone();
+    if (finished && (wall() - Math.max(total / SR, lastAdvance) > 30 || wall() > 3 * total / SR + 60)) { incomplete = true; resolveDone(); }
   };
 
   try { await done; } finally { tick.terminate(); for (const w of Object.values(workers)) w.terminate(); }
@@ -189,6 +194,8 @@ export async function runLive({ audio, segments, onLoad, onProgress, collectAudi
     text: hypAll,
     lines: lines.map((l) => ({ text: l.text, lang: l.lang })),
     phrases: lines.length,
+    // true si la prueba terminó sin que los modelos llegaran al final del audio (faltará texto del final).
+    incomplete,
     wer: { global: wer(refAll, hypAll), en: wer(refBy.en, hypBy.en), es: wer(refBy.es, hypBy.es) },
     // Factor de tiempo real de cada modelo en su propio núcleo (por encima de 1, el equipo no da abasto).
     rtf: { en: +(ms.en / 1000 / seconds).toFixed(3), es: +(ms.es / 1000 / seconds).toFixed(3), max: +(Math.max(ms.en, ms.es) / 1000 / seconds).toFixed(3) },

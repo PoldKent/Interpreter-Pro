@@ -1,4 +1,4 @@
-Interpreter Pro · Prueba de precisión de Live Captions (versión 0.6.0)
+Interpreter Pro · Prueba de precisión de Live Captions (versión 0.6.1)
 =====================================================================
 
 Este programa abre dos Live Captions a la vez (una en inglés y otra en español), reproduce un audio de

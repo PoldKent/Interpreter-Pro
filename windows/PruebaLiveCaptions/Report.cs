@@ -11,6 +11,9 @@ internal sealed class Report
 
     readonly object gate = new();
 
+    // Nombre de la prueba en la cabecera del informe (Program.cs lo ajusta según el modo).
+    public string Heading { get; set; } = "Prueba de precisión";
+
     public void Title(string text)
     {
         lock (gate) TitleCore(text);
@@ -59,7 +62,7 @@ internal sealed class Report
     public string Save()
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"Interpreter Pro · Prueba de Live Captions (fase 0, versión {Version})");
+        sb.AppendLine($"Interpreter Pro · {Heading} (versión {Version})");
         sb.AppendLine($"Fecha: {start:yyyy-MM-dd HH:mm}");
         sb.AppendLine();
         sb.AppendLine("RESUMEN");

@@ -36,28 +36,28 @@
 </head>
 <body data-running="false" data-floating="false" data-view="cover">
 
-<!-- Portada: lo imprescindible para empezar. -->
+<!-- Portada: lo imprescindible para empezar. Lo demás («Cómo funciona», enlaces) queda plegado o en el pie. -->
 <main id="cover" class="cover">
   <nav class="cover-menu" aria-label="Menú">
-    <button id="open-history" type="button" class="link menu-history"><span class="hist-ico" aria-hidden="true"></span>Historial <span id="count" class="muted"></span></button>
-    <button id="open-settings" type="button" class="link">Ajustes</button>
+    <button id="open-history" type="button" class="link"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Historial <span id="count" class="muted"></span></button>
+    <button id="open-settings" type="button" class="link"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Ajustes</button>
   </nav>
 
   <div class="cover-inner">
     <div class="logo" aria-hidden="true"><span></span><span></span></div>
     <h1>Interpreter Pro</h1>
-    <p class="tagline">Subtítulos en vivo en inglés y español, directamente en el navegador.</p>
+    <p class="tagline">Subtítulos en vivo en inglés y español.</p>
 
     <div class="cover-actions">
       <button type="button" class="primary big start-btn" data-action="start"><span class="start-ico" aria-hidden="true"></span><span class="when-off">Empezar</span><span class="when-on">Detener</span></button>
-      <button id="cover-show" type="button" class="ghost-light big-ghost" hidden>Ver los subtítulos</button>
+      <button id="cover-show" type="button" class="secondary big-ghost" hidden>Ver los subtítulos</button>
     </div>
 
     <!-- Opciones del inicio, a un clic: dónde ver los subtítulos y si se guarda también el audio. -->
     <div class="cover-options">
       <div class="view-pick desktop-only" data-choice="view" aria-label="Dónde mostrar los subtítulos">
-        <button type="button" data-value="docked"><span class="vp-ico vp-docked" aria-hidden="true"></span>En esta ventana</button>
-        <button type="button" data-value="floating"><span class="vp-ico vp-floating" aria-hidden="true"></span>En una ventana flotante</button>
+        <button type="button" data-value="docked"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/></svg>En esta ventana</button>
+        <button type="button" data-value="floating"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="11" y="11" width="7" height="5" rx="1"/></svg>Ventana flotante</button>
       </div>
       <button id="cover-rec" type="button" class="rec-toggle" aria-pressed="false" title="Guardar también el audio de cada sesión, enlazado con su texto, en el Historial"><span class="rec-dot" aria-hidden="true"></span>Grabar el audio</button>
     </div>
@@ -73,7 +73,9 @@
     <p class="note" data-note hidden><span></span><button type="button" class="note-close" aria-label="Cerrar el aviso">✕</button></p>
   </div>
 
-  <section class="cover-info" aria-label="Cómo funciona">
+  <!-- Cómo funciona: plegado; solo se abre si se busca. -->
+  <details class="cover-info">
+    <summary>Cómo funciona</summary>
     <ol class="how">
       <li><strong id="how-1-title">Elija qué escuchar</strong><span id="how-1">Una llamada, una reunión o un vídeo, su micrófono, o ambos.</span></li>
       <li><strong>Pulse Empezar</strong><span id="how-download">La primera vez se descargan los modelos (unos 225 MB). Después funciona sin esperas.</span></li>
@@ -86,17 +88,14 @@
       <li class="desktop-only">Google Chrome o Microsoft Edge</li>
       <li class="mobile-only">Solo micrófono en teléfonos y tabletas</li>
     </ul>
-  </section>
+  </details>
 
   <footer class="cover-foot">
     <nav aria-label="Información del proyecto">
+      <a href="ayuda.html" target="_blank" rel="noopener">Ayuda</a>
       <a href="https://github.com/PoldKent/Interpreter-Pro#readme" target="_blank" rel="noopener">Guía de uso</a>
-      <a href="ayuda.html" target="_blank" rel="noopener">Ayuda y soluciones</a>
-      <button type="button" class="foot-link win-only" data-open-cable="0">Configurar VB-Cable</button>
-      <a href="https://github.com/PoldKent/Interpreter-Pro" target="_blank" rel="noopener">GitHub</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.3.3</a>
-      <button type="button" class="foot-link" id="foot-upd">Buscar actualizaciones</button>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.4.0</a>
     </nav>
   </footer>
 </main>
@@ -114,9 +113,9 @@
     </div>
     <span class="ws-status" data-status role="status"></span>
     <div class="ws-tools">
-      <button id="ws-recs" type="button" class="tool" aria-controls="hist-nav" aria-expanded="false" title="Mostrar u ocultar la lista de grabaciones"><span class="hist-ico" aria-hidden="true"></span><span class="tool-label">Grabaciones</span> <span id="hist-count" class="tab-count"></span></button>
-      <button id="ws-undock" type="button" class="tool desktop-only" title="Mostrar los subtítulos en una ventana aparte, siempre visible sobre las demás aplicaciones"><span class="vp-ico vp-floating" aria-hidden="true"></span><span class="tool-label">Ventana flotante</span></button>
-      <button id="ws-side-toggle" type="button" class="tool" aria-controls="ws-side" title="Mostrar u ocultar los ajustes"><span class="tool-ico" aria-hidden="true">⚙</span><span class="tool-label">Ajustes</span></button>
+      <button id="ws-recs" type="button" class="tool" aria-controls="hist-nav" aria-expanded="false" title="Mostrar u ocultar la lista de grabaciones"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="18" r="1.2"/></svg><span class="tool-label">Grabaciones</span><span id="hist-count" class="tab-count"></span></button>
+      <button id="ws-undock" type="button" class="tool desktop-only" title="Mostrar los subtítulos en una ventana aparte, siempre visible sobre las demás aplicaciones"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="11" y="11" width="7" height="5" rx="1"/></svg><span class="tool-label">Ventana flotante</span></button>
+      <button id="ws-side-toggle" type="button" class="tool" aria-controls="ws-side" title="Mostrar u ocultar los ajustes"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span class="tool-label">Ajustes</span></button>
     </div>
     <progress data-progress class="ws-progress" max="1" value="0" hidden></progress>
   </header>
@@ -137,12 +136,17 @@
             <p id="hist-meta" class="hist-meta"></p>
           </div>
           <div class="hist-actions">
-            <input id="hist-search" class="hist-search" type="search" placeholder="Buscar en el texto" aria-label="Buscar en el texto">
-            <button id="hist-translate" type="button" class="tool hist-soon" disabled title="La traducción de cada frase se añadirá aquí en una próxima versión">Traducción <span>próximamente</span></button>
-            <button id="hist-copy" type="button" class="tool" title="Copia todo el texto, sin etiquetas ni horas, para pegarlo en otra aplicación">Copiar texto</button>
-            <button id="hist-dl-txt" type="button" class="tool icon-only" title="Descargar el texto (.txt)" aria-label="Descargar el texto"><svg class="t-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10M5.5 8.5 10 13l4.5-4.5M4 16.5h12"/></svg></button>
-            <button id="hist-dl-audio" type="button" class="tool" hidden>Descargar audio</button>
-            <button id="hist-delete" type="button" class="tool danger" data-confirm="false">Borrar historial</button>
+            <label class="search-box"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input id="hist-search" class="hist-search" type="search" placeholder="Buscar" aria-label="Buscar en el texto"></label>
+            <button id="hist-copy" type="button" class="tool" title="Copia todo el texto, sin etiquetas ni horas, para pegarlo en otra aplicación"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span class="lbl">Copiar texto</span></button>
+            <button id="hist-dl-txt" type="button" class="tool icon-only" title="Descargar el texto (.txt)" aria-label="Descargar el texto"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg></button>
+            <!-- Acciones menos frecuentes, en un menú: descargar el audio y borrar. -->
+            <details id="hist-more" class="menu">
+              <summary class="tool icon-only" title="Más opciones" aria-label="Más opciones"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></summary>
+              <div class="menu-pop">
+                <button id="hist-dl-audio" type="button" class="menu-item" hidden>Descargar el audio</button>
+                <button id="hist-delete" type="button" class="menu-item danger" data-confirm="false">Borrar historial</button>
+              </div>
+            </details>
           </div>
         </header>
         <p id="hist-found" class="hist-found" role="status" hidden></p>
@@ -180,206 +184,242 @@
     <button type="button" class="primary done" data-close>Listo</button>
   </header>
 
-  <!-- El contenido de Ajustes se muestra aquí desde la portada, o en el panel lateral del modo acoplado. -->
+  <!-- El contenido de Ajustes se muestra aquí desde la portada, o en el panel lateral del modo acoplado.
+       Arriba, solo lo que se usa a diario; las explicaciones aparecen con el botón «i» de cada sección, y lo técnico
+       queda plegado al final. -->
   <div id="settings-body" class="screen-body">
-    <section class="card wide-card">
-      <h3><span class="num">1</span> Qué escuchar</h3>
-      <div class="choice" data-choice="source">
-        <button type="button" data-value="mic">Micrófono</button>
-        <button type="button" data-value="system" class="desktop-only">Sonido del equipo</button>
-        <button type="button" data-value="both" class="desktop-only">Micrófono y sonido del equipo</button>
-      </div>
-      <div class="pair devices">
-        <label data-when-source="mic both">Micrófono
+    <section class="set-sec" aria-labelledby="set-audio-title">
+      <header class="set-head">
+        <h3 id="set-audio-title">Audio</h3>
+        <button type="button" class="info-btn" data-more aria-expanded="false" title="Más información" aria-label="Más información sobre el audio"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.4"/></svg></button>
+      </header>
+      <div class="set-group">
+        <div class="set-row stack desktop-only">
+          <span class="set-label">Qué escuchar</span>
+          <div class="seg" data-choice="source">
+            <button type="button" data-value="mic">Micrófono</button>
+            <button type="button" data-value="system">Sonido del equipo</button>
+            <button type="button" data-value="both">Los dos</button>
+          </div>
+        </div>
+        <label class="set-row" data-when-source="mic both"><span class="set-label">Micrófono</span>
           <select id="mic-device" data-setting="micDeviceId" data-mic-list><option value="">Predeterminado para comunicaciones</option></select>
         </label>
-        <label data-when-source="system both" class="desktop-only">Sonido del equipo
+        <label class="set-row desktop-only" data-when-source="system both"><span class="set-label">Sonido del equipo</span>
           <select id="sys-device" data-setting="sysDeviceId"><option value="">Automático (recomendado)</option></select>
         </label>
+        <!-- Estado del sonido del equipo: VB-Cable detectado o compartir la pantalla, con acceso a las guías ilustradas. -->
+        <div id="sys-box" class="sys-box desktop-only" data-when-source="system both" aria-live="polite"></div>
+        <label class="set-row switch desktop-only" data-when-source="mic both"><span class="set-label">Reducir el ruido del micrófono</span><input type="checkbox" role="switch" data-setting="denoise"></label>
+        <label class="set-row switch desktop-only" data-when-source="system both"><span class="set-label">Reducir el ruido del sonido del equipo</span><input type="checkbox" role="switch" data-setting="denoiseSys"></label>
+        <div class="set-row" id="dev-permission-row"><button id="dev-permission" type="button" class="secondary small-btn" hidden>Mostrar los nombres de los dispositivos</button></div>
       </div>
-      <label class="check desktop-only" data-when-source="mic both"><input type="checkbox" data-setting="denoise"> Reducir el ruido de fondo del micrófono</label>
-      <label class="check desktop-only" data-when-source="system both" title="Quita el ruido constante (ventilador, aire acondicionado, murmullo) y baja algo la música instrumental. La música con canto se oye como voz y no se quita. Usa un poco más de procesador."><input type="checkbox" data-setting="denoiseSys"> Reducir el ruido y la música de fondo del sonido del equipo</label>
-      <!-- Estado del sonido del equipo: VB-Cable detectado o compartir la pantalla, con acceso a las guías ilustradas. -->
-      <div id="sys-box" class="sys-box desktop-only" data-when-source="system both" aria-live="polite"></div>
-      <p class="hint mobile-only">En teléfonos y tabletas, el navegador solo permite capturar el micrófono. El sonido de otras aplicaciones y de las llamadas no está disponible.</p>
-      <button id="dev-permission" type="button" class="ghost small-btn" hidden>Mostrar los nombres de los dispositivos</button>
+      <p class="hint mobile-only">En teléfonos y tabletas, el navegador solo permite usar el micrófono.</p>
+      <div class="more">
+        <p class="hint">Sin elegir nada se usan los dispositivos predeterminados de Windows para comunicaciones.</p>
+        <p class="hint desktop-only">La reducción de ruido del sonido del equipo quita el ruido constante (ventilador, aire acondicionado, murmullo) y baja algo la música instrumental. La música con canto se oye como voz y no se quita. Usa un poco más de procesador.</p>
+        <p class="hint"><a href="ayuda.html" target="_blank" rel="noopener">Ayuda y soluciones</a></p>
+      </div>
     </section>
 
-    <section class="card">
-      <h3><span class="num">2</span> Idioma</h3>
-      <div class="choice" data-choice="lang">
-        <button type="button" data-value="auto">Inglés y español</button>
-        <button type="button" data-value="en">Inglés</button>
-        <button type="button" data-value="es">Español</button>
+    <section class="set-sec" aria-labelledby="set-lang-title">
+      <header class="set-head">
+        <h3 id="set-lang-title">Idioma</h3>
+        <button type="button" class="info-btn" data-more aria-expanded="false" title="Más información" aria-label="Más información sobre el idioma"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.4"/></svg></button>
+      </header>
+      <div class="set-group">
+        <div class="set-row stack">
+          <div class="seg" data-choice="lang">
+            <button type="button" data-value="auto">Inglés y español</button>
+            <button type="button" data-value="en">Inglés</button>
+            <button type="button" data-value="es">Español</button>
+          </div>
+        </div>
       </div>
-      <p class="hint">Con «Inglés y español», cada frase aparece en el idioma en que se dijo, sin tener que elegirlo. Con un solo idioma, se omite lo que se diga en el otro.</p>
+      <p class="hint more">Con «Inglés y español», cada frase aparece en el idioma en que se dijo, sin tener que elegirlo. Con un solo idioma, se omite lo que se diga en el otro.</p>
     </section>
 
-    <section class="card">
-      <h3><span class="num">3</span> Subtítulos</h3>
-      <p class="mini-label">Tamaño de letra</p>
-      <div class="choice" data-choice="fontSize" aria-label="Tamaño de letra">
-        <button type="button" data-value="20">Aa</button>
-        <button type="button" data-value="28" class="fs-m">Aa</button>
-        <button type="button" data-value="36" class="fs-l">Aa</button>
-        <button type="button" data-value="48" class="fs-xl">Aa</button>
-      </div>
-      <p class="mini-label">Colores</p>
-      <div class="choice themes" data-choice="theme" aria-label="Colores">
-        <button type="button" data-value="dark" class="t-dark">Blanco sobre negro</button>
-        <button type="button" data-value="yellow" class="t-yellow">Amarillo sobre negro</button>
-        <button type="button" data-value="light" class="t-light">Negro sobre blanco</button>
-      </div>
-      <div class="desktop-only">
-        <p class="mini-label">Dónde mostrarlos</p>
-        <div class="choice" data-choice="view" aria-label="Dónde mostrar los subtítulos">
-          <button type="button" data-value="docked" title="Los subtítulos y los ajustes en esta ventana">En esta ventana</button>
-          <button type="button" data-value="floating" title="Una ventana aparte, siempre visible sobre las demás aplicaciones">Ventana flotante</button>
+    <section class="set-sec" aria-labelledby="set-cap-title">
+      <header class="set-head"><h3 id="set-cap-title">Subtítulos</h3></header>
+      <div class="set-group">
+        <div class="set-row stack">
+          <span class="set-label">Tamaño de letra</span>
+          <div class="seg sizes" data-choice="fontSize" aria-label="Tamaño de letra">
+            <button type="button" data-value="20" class="fs-s">Aa</button>
+            <button type="button" data-value="28" class="fs-m">Aa</button>
+            <button type="button" data-value="36" class="fs-l">Aa</button>
+            <button type="button" data-value="48" class="fs-xl">Aa</button>
+          </div>
         </div>
-        <div class="choice" data-choice="floatCompact" data-when-view="floating" aria-label="Estilo de la ventana flotante">
-          <button type="button" data-value="true" title="Solo se muestra el texto; los controles aparecen al pasar el puntero">Ventana discreta</button>
-          <button type="button" data-value="false" title="Controles e indicadores siempre visibles">Ventana con barra</button>
+        <div class="set-row stack">
+          <span class="set-label">Colores</span>
+          <div class="seg themes" data-choice="theme" aria-label="Colores">
+            <button type="button" data-value="dark" class="t-dark">Blanco sobre negro</button>
+            <button type="button" data-value="yellow" class="t-yellow">Amarillo sobre negro</button>
+            <button type="button" data-value="light" class="t-light">Negro sobre blanco</button>
+          </div>
         </div>
-        <label class="range-row nf-only" data-when-view="floating">Transparencia del fondo de la ventana flotante: <span data-out="floatAlpha"></span> %
+        <div class="set-row stack desktop-only">
+          <span class="set-label">Dónde mostrarlos</span>
+          <div class="seg" data-choice="view" aria-label="Dónde mostrar los subtítulos">
+            <button type="button" data-value="docked" title="Los subtítulos y los ajustes en esta ventana">En esta ventana</button>
+            <button type="button" data-value="floating" title="Una ventana aparte, siempre visible sobre las demás aplicaciones">Ventana flotante</button>
+          </div>
+        </div>
+        <div class="set-row stack desktop-only" data-when-view="floating">
+          <span class="set-label">Ventana flotante</span>
+          <div class="seg" data-choice="floatCompact" aria-label="Estilo de la ventana flotante">
+            <button type="button" data-value="true" title="Solo se muestra el texto; los controles aparecen al pasar el puntero">Solo el texto</button>
+            <button type="button" data-value="false" title="Controles e indicadores siempre visibles">Con barra</button>
+          </div>
+        </div>
+        <label class="set-row stack nf-only" data-when-view="floating"><span class="set-label">Transparencia del fondo <span class="set-val"><span data-out="floatAlpha"></span> %</span></span>
           <input type="range" min="0" max="90" step="5" data-setting="floatAlpha" aria-label="Transparencia del fondo de la ventana flotante"></label>
       </div>
     </section>
 
-    <section class="card">
-      <h3><span class="num">4</span> Historial y grabaciones</h3>
-      <div class="choice" data-choice="historyMode">
-        <button type="button" data-value="auto">Automático</button>
-        <button type="button" data-value="manual">Manual con grabación</button>
-      </div>
-      <p class="hint" data-when-history="auto">Todo el texto se agrega a un único historial continuo.</p>
-      <p class="hint" data-when-history="manual">Al pulsar Empezar se guarda también el audio (en la portada, «Grabar el audio» queda marcado). Cada grabación, por ejemplo cada llamada, se guarda por separado con su texto y una copia del audio en este equipo (unos 14 MB por hora). Antes de grabar una llamada, informe a los participantes y obtenga su consentimiento cuando la ley lo exija.</p>
-      <label data-when-history="manual">Borrar automáticamente las grabaciones con más de
-        <select data-setting="recDays">
-          <option value="0">Nunca</option>
-          <option value="7">7 días</option>
-          <option value="30">30 días</option>
-          <option value="90">90 días</option>
-          <option value="365">1 año</option>
-        </select>
-      </label>
-    </section>
-
-    <!-- Privacidad y datos (js/privacy-ui.js): información técnica opcional y borrado de todo lo guardado. -->
-    <section id="privacy-section" class="card privacy">
-      <h3><span class="num">5</span> Privacidad y datos</h3>
-      <label class="check"><input type="checkbox" id="diag-optin"> <span id="diag-optin-text">Compartir información técnica para mejorar la aplicación</span></label>
-      <p id="diag-hint" class="hint">Opcional y desactivado de forma predeterminada. Al detener los subtítulos se envía un informe anónimo con el tipo de equipo, el navegador, el modelo de reconocimiento y los tiempos de carga y de respuesta. Nunca se envía audio, texto transcrito, nombres de dispositivos ni datos personales.</p>
-      <label id="diag-model-row" hidden>Modelo del equipo (opcional)
-        <input id="diag-model" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Por ejemplo: Asus Zenbook UX32VD">
-      </label>
-      <p id="diag-status" class="hint" role="status" hidden></p>
-      <details id="diag-details" class="diag-details">
-        <summary>Ver la información que se comparte</summary>
-        <pre id="diag-json" class="diag-json" tabindex="0"></pre>
-        <div class="row">
-          <button id="diag-copy" type="button" class="ghost small-btn">Copiar</button>
-          <button id="diag-download" type="button" class="ghost small-btn">Descargar (.json)</button>
+    <section class="set-sec" aria-labelledby="set-hist-title">
+      <header class="set-head">
+        <h3 id="set-hist-title">Historial</h3>
+        <button type="button" class="info-btn" data-more aria-expanded="false" title="Más información" aria-label="Más información sobre el historial"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.4"/></svg></button>
+      </header>
+      <div class="set-group">
+        <div class="set-row stack">
+          <span class="set-label">Qué se guarda</span>
+          <div class="seg" data-choice="historyMode">
+            <button type="button" data-value="auto">Solo el texto</button>
+            <button type="button" data-value="manual">El texto y el audio</button>
+          </div>
         </div>
-      </details>
-      <div class="data-box">
-        <p class="data-title">Datos guardados en este navegador</p>
-        <p id="storage-usage" class="hint">Calculando el espacio ocupado…</p>
-        <button id="wipe-all" type="button" class="ghost danger small-btn">Borrar todos los datos de la aplicación</button>
-      </div>
-    </section>
-
-    <!-- Versión y actualizaciones (js/update-check.js): comprobar ahora, sin esperar al aviso automático. -->
-    <section id="update-section" class="card">
-      <h3><span class="num">6</span> Versión y actualizaciones</h3>
-      <p id="upd-versions" class="hint">Interpreter Pro v1.3.3</p>
-      <div class="row">
-        <button id="upd-check" type="button" class="ghost small-btn">Buscar actualizaciones</button>
-        <button id="upd-apply" type="button" class="primary small-btn" hidden>Actualizar ahora</button>
-      </div>
-      <p id="upd-status" class="hint" role="status" hidden></p>
-      <p class="hint">La aplicación también busca versiones nuevas sola: la página, cada vez que se abre, y el programa para Windows, al abrirse y cada 6 horas. <a href="ayuda.html#actualizaciones" target="_blank" rel="noopener">Más información</a></p>
-    </section>
-
-    <details class="card wide-card advanced">
-      <summary>Opciones avanzadas</summary>
-      <div class="advanced-grid">
-      <section class="card">
-        <h3>Contenido de los subtítulos</h3>
-        <label class="check"><input type="checkbox" data-setting="live"> Mostrar el texto provisional mientras se habla</label>
-        <label class="check lc-only"><input type="checkbox" data-setting="lcLive"> Texto provisional con los subtítulos en directo de Windows (aparece antes; la frase definitiva sigue siendo de Interpreter Pro)</label>
-        <label class="check"><input type="checkbox" data-setting="showLangTags"> Mostrar la etiqueta de idioma (EN / ES)</label>
-        <label class="check"><input type="checkbox" data-setting="showTimes"> Mostrar la hora de cada frase</label>
-        <p class="hint">Las etiquetas y la hora no se incluyen al copiar el texto, ni con Ctrl+C ni con «Copiar texto».</p>
-      </section>
-
-      <section class="card">
-        <h3>Prueba de precisión y velocidad</h3>
-        <p class="hint">Mide Interpreter Pro con un audio de prueba o con su propio audio. Dentro del programa para Windows 11 mide también Live Captions con el mismo audio y compara los dos en un informe.</p>
-        <button id="open-test" type="button" class="ghost small-btn">Abrir la prueba</button>
-      </section>
-
-      <section class="card desktop-only">
-        <h3>Tamaño inicial de la ventana flotante</h3>
-        <div class="pair">
-          <label>Ancho <input type="number" min="240" max="2400" step="10" data-setting="winWidth"></label>
-          <label>Alto <input type="number" min="120" max="1600" step="10" data-setting="winHeight"></label>
-        </div>
-        <p id="float-hint" class="hint" hidden>Este navegador no admite ventanas siempre visibles (disponibles en Chrome y Edge 116 o posterior). Se abrirá una ventana convencional.</p>
-      </section>
-
-      <section class="card desktop-only">
-        <h3>Uso del procesador</h3>
-        <label class="check"><input type="checkbox" data-setting="idlePause"> Pausar el reconocimiento en los silencios largos</label>
-        <p class="hint">Tras unos segundos sin voz, los modelos dejan de trabajar y se reanudan en cuanto vuelve a hablarse, sin perder el comienzo de la frase. Reduce el uso del procesador en los equipos modestos.</p>
-      </section>
-
-      <section class="card">
-        <h3>Información técnica</h3>
-        <p class="hint tech"><span id="engine-info">Los modelos se cargan al pulsar Empezar.</span></p>
-        <p class="hint tech" id="lc-info" hidden></p>
-        <p class="hint tech"><span id="speed"></span></p>
-      </section>
-
-      <section class="card test-only">
-        <h3>Modo de transcripción (pruebas)</h3>
-        <div class="choice" data-choice="engine">
-          <button type="button" data-value="kroko">En vivo</button>
-          <button type="button" data-value="parakeet">Máxima precisión</button>
-          <button type="button" data-value="hybrid">Rápido y preciso</button>
-          <button type="button" data-value="moonshine">Máxima velocidad</button>
-        </div>
-        <p class="hint" data-when-engine="kroko">Predeterminado en el ordenador sin tarjeta gráfica. Dos modelos Kroko (inglés y español) escuchan a la vez y el texto aparece mientras se habla. La primera vez descarga unos 225 MB.</p>
-        <p class="hint" data-when-engine="parakeet">Parakeet v3 reconoce inglés y español con un solo modelo, frase por frase. La primera vez descarga unos 670 MB.</p>
-        <p class="hint" data-when-engine="hybrid">Predeterminado en el ordenador con tarjeta gráfica: Kroko escribe el texto mientras se habla, como en «En vivo», y Whisper corrige cada frase en segundo plano. Sin tarjeta gráfica, la corrección es mucho más lenta que el habla.</p>
-        <p class="hint" data-when-engine="moonshine whisper">Predeterminado en el teléfono. Funciona en tiempo real en cualquier equipo, pero comete más errores.</p>
-      </section>
-
-      <section class="card test-only">
-        <h3>Modelos de reconocimiento (pruebas)</h3>
-        <label>Transcripción en vivo (Moonshine)
-          <select data-setting="mModel">
-            <option value="base">Preciso (~65 MB)</option>
-            <option value="tiny">Ligero, para equipos de bajo rendimiento (~30 MB)</option>
+        <label class="set-row" data-when-history="manual"><span class="set-label">Borrar las grabaciones con más de</span>
+          <select data-setting="recDays">
+            <option value="0">Nunca</option>
+            <option value="7">7 días</option>
+            <option value="30">30 días</option>
+            <option value="90">90 días</option>
+            <option value="365">1 año</option>
           </select>
         </label>
-        <label data-when-engine="hybrid whisper">Corrección de frases (Whisper)
-          <select data-setting="model">
-            <option value="turbo">Máxima precisión, requiere tarjeta gráfica (~1 GB)</option>
-            <option value="small">Alta (~250 MB)</option>
-            <option value="base">Media (~80 MB)</option>
-            <option value="tiny">Básica (~40 MB)</option>
-          </select>
-        </label>
-        <p id="turbo-hint" class="hint" hidden>Se detectó una tarjeta gráfica. Se recomienda «Máxima precisión».</p>
-      </section>
-
-      <section class="card">
-        <h3>Créditos de los modelos</h3>
-        <p class="hint">Ordenador: modelos <a href="https://huggingface.co/Banafo/Kroko-ASR" target="_blank" rel="noopener">Kroko ASR</a> de Banafo (inglés y español), licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0</a>, en la exportación ONNX de <a href="https://github.com/k2-fsa/sherpa-onnx" target="_blank" rel="noopener">sherpa-onnx</a>; la aplicación no los modifica.</p>
-        <p class="hint">Con tarjeta gráfica, además: <a href="https://huggingface.co/openai/whisper-large-v3-turbo" target="_blank" rel="noopener">Whisper large-v3-turbo</a> de OpenAI (MIT). Modo de pruebas: <a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3" target="_blank" rel="noopener">Parakeet TDT 0.6B v3</a> de NVIDIA (CC BY 4.0). Teléfono: <a href="https://github.com/moonshine-ai/moonshine" target="_blank" rel="noopener">Moonshine</a>. Todos se ejecutan con <a href="https://onnxruntime.ai/" target="_blank" rel="noopener">ONNX Runtime</a>. Reducción de ruido: <a href="https://jmvalin.ca/demo/rnnoise/" target="_blank" rel="noopener">RNNoise</a>.</p>
-      </section>
       </div>
-    </details>
+      <p class="hint" data-when-history="manual">Antes de grabar una llamada, informe a los participantes y obtenga su consentimiento cuando la ley lo exija.</p>
+      <div class="more">
+        <p class="hint">«Solo el texto»: todo lo transcrito se agrega a un único historial continuo.</p>
+        <p class="hint">«El texto y el audio»: cada sesión, por ejemplo cada llamada, se guarda por separado con su texto y una copia del audio en este equipo (unos 14 MB por hora). Equivale a «Grabar el audio» en la portada.</p>
+      </div>
+    </section>
+
+    <!-- Lo que se consulta pocas veces, plegado. -->
+    <section class="set-sec set-sec-more" aria-label="Más opciones">
+      <div class="set-group">
+        <!-- Privacidad y datos (js/privacy-ui.js): información técnica opcional y borrado de todo lo guardado. -->
+        <details id="privacy-section" class="set-more privacy">
+          <summary><span>Privacidad y datos</span></summary>
+          <div class="set-more-body">
+            <label class="set-row switch"><span id="diag-optin-text" class="set-label">Compartir información técnica para mejorar la aplicación</span><input type="checkbox" role="switch" id="diag-optin"></label>
+            <p id="diag-hint" class="hint">Opcional y desactivado de forma predeterminada. Al detener los subtítulos se envía un informe anónimo con el tipo de equipo, el navegador, el modelo de reconocimiento y los tiempos de carga y de respuesta. Nunca se envía audio, texto transcrito, nombres de dispositivos ni datos personales.</p>
+            <label id="diag-model-row" class="set-row stack" hidden><span class="set-label">Modelo del equipo (opcional)</span>
+              <input id="diag-model" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Por ejemplo: Asus Zenbook UX32VD">
+            </label>
+            <p id="diag-status" class="hint" role="status" hidden></p>
+            <details id="diag-details" class="diag-details">
+              <summary>Ver la información que se comparte</summary>
+              <pre id="diag-json" class="diag-json" tabindex="0"></pre>
+              <div class="row">
+                <button id="diag-copy" type="button" class="secondary small-btn">Copiar</button>
+                <button id="diag-download" type="button" class="secondary small-btn">Descargar (.json)</button>
+              </div>
+            </details>
+            <div class="data-box">
+              <p class="data-title">Datos guardados en este navegador</p>
+              <p id="storage-usage" class="hint">Calculando el espacio ocupado…</p>
+              <button id="wipe-all" type="button" class="secondary danger small-btn">Borrar todos los datos de la aplicación</button>
+            </div>
+          </div>
+        </details>
+
+        <!-- Versión y actualizaciones (js/update-check.js): comprobar ahora, sin esperar al aviso automático. -->
+        <details id="update-section" class="set-more">
+          <summary><span>Versión y actualizaciones</span><span class="set-val" id="upd-summary">v1.4.0</span></summary>
+          <div class="set-more-body">
+            <p id="upd-versions" class="hint">Interpreter Pro v1.4.0</p>
+            <div class="row">
+              <button id="upd-check" type="button" class="secondary small-btn">Buscar actualizaciones</button>
+              <button id="upd-apply" type="button" class="primary small-btn" hidden>Actualizar ahora</button>
+            </div>
+            <p id="upd-status" class="hint" role="status" hidden></p>
+            <p class="hint">La aplicación también busca versiones nuevas sola: la página, cada vez que se abre, y el programa para Windows, al abrirse y cada 6 horas. <a href="ayuda.html#actualizaciones" target="_blank" rel="noopener">Más información</a></p>
+          </div>
+        </details>
+
+        <details class="set-more advanced">
+          <summary><span>Opciones avanzadas</span></summary>
+          <div class="set-more-body">
+            <h4>Texto de los subtítulos</h4>
+            <label class="set-row switch"><span class="set-label">Mostrar el texto mientras se habla</span><input type="checkbox" role="switch" data-setting="live"></label>
+            <label class="set-row switch lc-only"><span class="set-label">Texto en vivo con los subtítulos de Windows<small>Aparece antes; la frase definitiva sigue siendo de Interpreter Pro.</small></span><input type="checkbox" role="switch" data-setting="lcLive"></label>
+            <label class="set-row switch"><span class="set-label">Etiqueta de idioma (EN / ES)</span><input type="checkbox" role="switch" data-setting="showLangTags"></label>
+            <label class="set-row switch"><span class="set-label">Hora de cada frase</span><input type="checkbox" role="switch" data-setting="showTimes"></label>
+            <p class="hint">Las etiquetas y la hora no se copian, ni con Ctrl+C ni con «Copiar texto».</p>
+
+            <div class="desktop-only">
+              <h4>Procesador</h4>
+              <label class="set-row switch"><span class="set-label">Pausar en los silencios largos<small>Ahorra procesador en equipos modestos, sin perder el comienzo de la frase siguiente.</small></span><input type="checkbox" role="switch" data-setting="idlePause"></label>
+
+              <h4>Tamaño inicial de la ventana flotante</h4>
+              <div class="pair">
+                <label class="set-row stack"><span class="set-label">Ancho</span><input type="number" min="240" max="2400" step="10" data-setting="winWidth"></label>
+                <label class="set-row stack"><span class="set-label">Alto</span><input type="number" min="120" max="1600" step="10" data-setting="winHeight"></label>
+              </div>
+              <p id="float-hint" class="hint" hidden>Este navegador no admite ventanas siempre visibles (disponibles en Chrome y Edge 116 o posterior). Se abrirá una ventana convencional.</p>
+            </div>
+
+            <h4>Prueba de precisión y velocidad</h4>
+            <p class="hint">Mide Interpreter Pro con un audio de prueba o con su propio audio. Dentro del programa para Windows 11 compara también con Live Captions.</p>
+            <button id="open-test" type="button" class="secondary small-btn">Abrir la prueba</button>
+
+            <h4>Información técnica</h4>
+            <p class="hint tech"><span id="engine-info">Los modelos se cargan al pulsar Empezar.</span></p>
+            <p class="hint tech" id="lc-info" hidden></p>
+            <p class="hint tech"><span id="speed"></span></p>
+
+            <div class="test-only">
+              <h4>Modo de transcripción (pruebas)</h4>
+              <div class="seg" data-choice="engine">
+                <button type="button" data-value="kroko">En vivo</button>
+                <button type="button" data-value="parakeet">Máxima precisión</button>
+                <button type="button" data-value="hybrid">Rápido y preciso</button>
+                <button type="button" data-value="moonshine">Máxima velocidad</button>
+              </div>
+              <p class="hint" data-when-engine="kroko">Predeterminado en el ordenador sin tarjeta gráfica. Dos modelos Kroko (inglés y español) escuchan a la vez y el texto aparece mientras se habla. La primera vez descarga unos 225 MB.</p>
+              <p class="hint" data-when-engine="parakeet">Parakeet v3 reconoce inglés y español con un solo modelo, frase por frase. La primera vez descarga unos 670 MB.</p>
+              <p class="hint" data-when-engine="hybrid">Predeterminado en el ordenador con tarjeta gráfica: Kroko escribe el texto mientras se habla, como en «En vivo», y Whisper corrige cada frase en segundo plano. Sin tarjeta gráfica, la corrección es mucho más lenta que el habla.</p>
+              <p class="hint" data-when-engine="moonshine whisper">Predeterminado en el teléfono. Funciona en tiempo real en cualquier equipo, pero comete más errores.</p>
+              <h4>Modelos de reconocimiento (pruebas)</h4>
+              <label class="set-row stack"><span class="set-label">Transcripción en vivo (Moonshine)</span>
+                <select data-setting="mModel">
+                  <option value="base">Preciso (~65 MB)</option>
+                  <option value="tiny">Ligero, para equipos de bajo rendimiento (~30 MB)</option>
+                </select>
+              </label>
+              <label class="set-row stack" data-when-engine="hybrid whisper"><span class="set-label">Corrección de frases (Whisper)</span>
+                <select data-setting="model">
+                  <option value="turbo">Máxima precisión, requiere tarjeta gráfica (~1 GB)</option>
+                  <option value="small">Alta (~250 MB)</option>
+                  <option value="base">Media (~80 MB)</option>
+                  <option value="tiny">Básica (~40 MB)</option>
+                </select>
+              </label>
+              <p id="turbo-hint" class="hint" hidden>Se detectó una tarjeta gráfica. Se recomienda «Máxima precisión».</p>
+            </div>
+
+            <h4>Créditos de los modelos</h4>
+            <p class="hint">Ordenador: modelos <a href="https://huggingface.co/Banafo/Kroko-ASR" target="_blank" rel="noopener">Kroko ASR</a> de Banafo (inglés y español), licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0</a>, en la exportación ONNX de <a href="https://github.com/k2-fsa/sherpa-onnx" target="_blank" rel="noopener">sherpa-onnx</a>; la aplicación no los modifica.</p>
+            <p class="hint">Con tarjeta gráfica, además: <a href="https://huggingface.co/openai/whisper-large-v3-turbo" target="_blank" rel="noopener">Whisper large-v3-turbo</a> de OpenAI (MIT). Modo de pruebas: <a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3" target="_blank" rel="noopener">Parakeet TDT 0.6B v3</a> de NVIDIA (CC BY 4.0). Teléfono: <a href="https://github.com/moonshine-ai/moonshine" target="_blank" rel="noopener">Moonshine</a>. Todos se ejecutan con <a href="https://onnxruntime.ai/" target="_blank" rel="noopener">ONNX Runtime</a>. Reducción de ruido: <a href="https://jmvalin.ca/demo/rnnoise/" target="_blank" rel="noopener">RNNoise</a>.</p>
+            <p class="hint"><a href="https://github.com/PoldKent/Interpreter-Pro" target="_blank" rel="noopener">Código fuente en GitHub</a></p>
+          </div>
+        </details>
+      </div>
+    </section>
   </div>
 </dialog>
 
@@ -392,17 +432,17 @@
     <p class="muted">Puede cambiarlo más adelante en Ajustes.</p>
     <div class="guide-options">
       <button type="button" data-source="system">
-        <span class="gi" aria-hidden="true">🔊</span>
+        <span class="gi" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></span>
         <strong>El sonido del equipo</strong>
         <span>Llamadas, reuniones y vídeos que se oyen en este equipo.</span>
       </button>
       <button type="button" data-source="both">
-        <span class="gi" aria-hidden="true">🔊🎤</span>
+        <span class="gi" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg></span>
         <strong>El sonido del equipo y el micrófono</strong>
         <span>Las dos partes de una conversación.</span>
       </button>
       <button type="button" data-source="mic">
-        <span class="gi" aria-hidden="true">🎤</span>
+        <span class="gi" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg></span>
         <strong>Solo el micrófono</strong>
         <span>Su voz o la de las personas cercanas.</span>
       </button>

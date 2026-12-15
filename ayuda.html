@@ -7,16 +7,17 @@
 <!-- Cada aviso de la aplicación enlaza aquí («Cómo solucionarlo») con el ancla de su sección. Cada sección explica qué
      significa el aviso, qué hace la aplicación sola para resolverlo y qué puede hacer la persona si no basta. -->
 <style>
-  :root { color-scheme: light dark; --acento: #2563eb; }
-  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.55; max-width: 780px; margin: 0 auto; padding: 24px; }
+  /* Mismos colores que la aplicación (css/app.css). */
+  :root { color-scheme: dark; --acento: #8ab4ff; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.55; max-width: 780px; margin: 0 auto; padding: 24px; background: #0a0f19; color: #e7ecf3; }
   h1 { font-size: 1.6rem; margin-bottom: .2em; }
   h2 { font-size: 1.15rem; margin: 0 0 .4em; }
-  h3 { font-size: .95rem; margin: 1em 0 .2em; text-transform: uppercase; letter-spacing: .03em; opacity: .75; }
+  h3 { font-size: .8rem; margin: 1.2em 0 .3em; text-transform: uppercase; letter-spacing: .07em; color: #93a1b5; }
   nav ul { columns: 2; padding-left: 1.2em; }
   @media (max-width: 600px) { nav ul { columns: 1; } }
-  section { border: 1px solid rgba(128,128,128,.35); border-radius: 12px; padding: 16px 18px; margin: 18px 0; scroll-margin-top: 16px; }
-  section:target { border-color: var(--acento); box-shadow: 0 0 0 3px rgba(37, 99, 235, .25); }
-  .auto { border-left: 4px solid #16a34a; padding: 8px 12px 8px 2.2em; background: rgba(22, 163, 74, .08); border-radius: 0 8px 8px 0; }
+  section { border: 1px solid #243048; background: #111827; border-radius: 14px; padding: 16px 18px; margin: 18px 0; scroll-margin-top: 16px; }
+  section:target { border-color: var(--acento); box-shadow: 0 0 0 3px rgba(59, 130, 246, .3); }
+  .auto { border-left: 4px solid #4ade80; padding: 8px 12px 8px 2.2em; background: rgba(74, 222, 128, .08); border-radius: 0 8px 8px 0; }
   ol, ul { padding-left: 1.3em; }
   li { margin: .25em 0; }
   kbd { font: inherit; font-size: .9em; padding: 1px 6px; border: 1px solid rgba(128,128,128,.5); border-radius: 4px; }
@@ -115,7 +116,7 @@
   <h3>Qué puede hacer usted si se repite</h3>
   <ol>
     <li>Compruebe en el icono de sonido de la barra de tareas que hay una salida de audio activa.</li>
-    <li>En Ajustes › Qué escuchar › Sonido del equipo, elija la opción «Predeterminado - …» para que la aplicación siga siempre a la salida de audio en uso.</li>
+    <li>En Ajustes › Audio › Sonido del equipo, elija la opción «Predeterminado - …» para que la aplicación siga siempre a la salida de audio en uso.</li>
     <li>Pulse «Volver a empezar la escucha» en el aviso.</li>
   </ol>
 </section>
@@ -163,7 +164,7 @@
 <section id="actualizaciones">
   <h2>Buscar actualizaciones</h2>
   <p>La aplicación web se actualiza sola cada vez que se abre. El programa para Windows busca versiones nuevas al abrirse y cada 6 horas, las descarga en segundo plano y las instala al reiniciarse, sin tocar la carpeta «datos».</p>
-  <p>Para comprobarlo en el momento, abra <strong>Ajustes › 6 Versión y actualizaciones › Buscar actualizaciones</strong>, o pulse «Buscar actualizaciones» en el pie de la portada. Si hay una versión nueva de la página, el botón «Actualizar ahora» la carga (nunca en medio de una transcripción). Si la hay del programa para Windows (versión 0.7 o posterior), se descarga y aparece el aviso «Reiniciar y actualizar».</p>
+  <p>Para comprobarlo en el momento, abra <strong>Ajustes › Versión y actualizaciones › Buscar actualizaciones</strong>. Si hay una versión nueva de la página, el botón «Actualizar ahora» la carga (nunca en medio de una transcripción). Si la hay del programa para Windows (versión 0.7 o posterior), se descarga y aparece el aviso «Reiniciar y actualizar».</p>
   <p>Todas las versiones: <a href="https://github.com/PoldKent/Interpreter-Pro/releases" target="_blank" rel="noopener">página de versiones en GitHub</a> · <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener">lista de cambios</a>.</p>
 </section>
 

@@ -13,13 +13,13 @@
 .data-title { margin: 0; font-weight: 600; font-size: 14px; }
 .data-box .hint { margin: 4px 0 10px; }
 .privacy button.danger { color: #c0392b; border-color: rgba(214, 69, 61, .55); }
-@media (prefers-color-scheme: dark) { .privacy button.danger { color: #ff8a84; } }
+.privacy button.danger { color: #ff8a84; }
 .privacy button.danger:hover { background: rgba(214, 69, 61, .1); }
 
 dialog.wipe h2 { color: inherit; }
 .wipe-list { margin: 0 0 12px; padding-left: 20px; display: grid; gap: 6px; font-size: 15px; line-height: 1.45; }
 .wipe-warn { font-weight: 600; color: #c0392b; }
-@media (prefers-color-scheme: dark) { .wipe-warn { color: #ff8a84; } }
+.wipe-warn { color: #ff8a84; }
 .wipe-progress { min-height: 1.4em; margin: 8px 0 0 !important; font-weight: 600; color: var(--accent); }
 .wipe-progress:empty { display: none; }
 button.wipe-btn { background: #d6453d; border-color: #d6453d; color: #fff; }

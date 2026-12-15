@@ -60,6 +60,10 @@
   <button class="primario" id="empezar" disabled>Empezar la prueba</button>
   <button id="elegir" disabled>Usar mi propio audio…</button>
   <p class="nota"><label><input type="checkbox" id="pausa" checked> Pausar los modelos en los silencios largos (como la aplicación)</label></p>
+  <p class="nota"><strong>Música de fondo</strong> (para probar la reducción de ruido): <button id="elegir-musica" type="button">Elegir música…</button> <span id="musica-nombre">ninguna</span>
+    <label>Volumen <select id="musica-nivel"><option value="no">sin música</option><option value="suave">suave (15 dB bajo la voz)</option><option value="media">media (8 dB bajo la voz)</option><option value="fuerte">fuerte (3 dB bajo la voz)</option></select></label></p>
+  <p class="nota"><label><input type="checkbox" id="limpiar"> Reducir el ruido y la música de fondo antes de transcribir (como «Reducir el ruido y la música de fondo del sonido del equipo» en la aplicación)</label></p>
+  <input type="file" id="archivo-musica" accept="audio/*,video/*" hidden>
   <input type="file" id="archivo" accept="audio/*,video/*" hidden>
   <div id="propio" hidden>
     <p><label for="referencia"><strong>Texto correcto de su audio</strong> (opcional, para medir la precisión)</label></p>

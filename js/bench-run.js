@@ -11,6 +11,7 @@ const PRUEBAS = {
 import { correctedWer } from './bench-core.js';
 import { runLive } from './bench-live.js';
 import { SPLIT_SILENCE, SPLIT_TURN } from './kroko.js';
+import { denoiseSamples } from './audio.js';
 import { makeChooser } from './bench-choose.js';
 import { takeEngineLock } from './engine-lock.js';
 import { LcCapture, referenceSegments } from './bench-lc.js';
@@ -65,6 +66,28 @@ function osName(ua) {
 }
 
 // ---------- Audio ----------
+
+// Nivel de la música respecto de la voz (dB por debajo del nivel medio de la voz cuando se habla).
+const MUSIC_LEVELS = { no: null, suave: 15, media: 8, fuerte: 3 };
+// Nivel medio de la voz en los tramos con voz (bloques de 30 ms por encima de -40 dB del más fuerte).
+function activeLevel(x) {
+  const F = 480, e = [];
+  for (let i = 0; i + F <= x.length; i += F) { let s = 0; for (let j = 0; j < F; j++) s += x[i + j] * x[i + j]; e.push(s / F); }
+  const mx = e.reduce((a, v) => Math.max(a, v), 0);
+  const act = e.filter((v) => v > mx * 1e-4);
+  return Math.sqrt(act.reduce((a, v) => a + v, 0) / Math.max(1, act.length));
+}
+// Mezcla la música (repetida si es más corta) bajo la voz, al nivel pedido.
+function mixMusic(speech, music, db) {
+  let m2 = 0;
+  for (let i = 0; i < music.length; i++) m2 += music[i] * music[i];
+  const g = activeLevel(speech) / Math.max(1e-9, Math.sqrt(m2 / music.length)) / 10 ** (db / 20);
+  const out = new Float32Array(speech.length);
+  let peak = 0;
+  for (let i = 0; i < out.length; i++) { out[i] = speech[i] + g * music[i % music.length]; peak = Math.max(peak, Math.abs(out[i])); }
+  if (peak > 0.99) for (let i = 0; i < out.length; i++) out[i] *= 0.99 / peak; // sin saturar
+  return out;
+}
 
 // Decodifica un ArrayBuffer de audio a Float32 mono a 16 kHz (lo que espera el motor).
 async function decodeTo16k(arrayBuffer) {
@@ -163,8 +186,18 @@ async function run() {
     setStatus(`Midiendo en tiempo real (${Math.round(frac * 100)} % del audio). Mantenga esta pestaña a la vista y no use el equipo mientras tanto.`);
     $('parcial').textContent = partial.slice(-400);
   };
-  const audio = state.audio;
+  const speech = state.audio;
   const segments = state.refSegments();
+  // Música de fondo (opcional) mezclada con la voz, y reducción de ruido (opcional) del audio que reciben los modelos.
+  const level = MUSIC_LEVELS[$('musica-nivel').value];
+  const audio = state.music && level != null ? mixMusic(speech, state.music, level) : speech;
+  state.mix = { music: state.music && level != null ? `${state.musicName}, ${$('musica-nivel').selectedOptions[0].textContent}` : '', clean: $('limpiar').checked };
+  let feed = null;
+  if (state.mix.clean) {
+    setStatus('Aplicando la reducción de ruido al audio…');
+    try { feed = await denoiseSamples(audio); }
+    catch (err) { setStatus('No se pudo aplicar la reducción de ruido: ' + (err && err.message || err)); $('empezar').disabled = false; $('elegir').disabled = false; releaseLock(); return; }
+  }
   state.segments = segments;
   state.lc = null; state.lcError = '';
   // Dentro del programa de Windows 11: Live Captions oye el mismo audio, a la vez.
@@ -179,7 +212,7 @@ async function run() {
   // El búfer se usa durante la medición; se recarga al terminar para una segunda pasada.
   state.audio = null;
   try {
-    state.result = await runLive({ audio, segments, onLoad, onProgress, collectAudio: gpu && segments.length > 0, play: withLc, idlePause: $('pausa').checked });
+    state.result = await runLive({ audio, feed, segments, onLoad, onProgress, collectAudio: gpu && segments.length > 0, play: withLc, idlePause: $('pausa').checked });
     if (withLc) state.lc = lc.analyze({ start: state.result.start, krokoWords: state.result.krokoWords, segments });
   } catch (err) {
     if (withLc) lc.stop();
@@ -187,7 +220,7 @@ async function run() {
     setStatus('Error: ' + (err && err.message || err));
     $('empezar').disabled = false;
     $('elegir').disabled = false;
-    state.audio = audio;
+    state.audio = speech;
     return;
   }
   if (withLc) lc.stop();
@@ -377,7 +410,8 @@ Fecha: ${new Date().toISOString().slice(0, 16).replace('T', ' ')}
 Equipo: ${m.so}, ${m.navegador}, ${m.nucleos} procesadores lógicos, memoria ${m.memoria}
 Tarjeta gráfica útil (WebGPU): ${m.webgpu}${m.adaptador ? ' — ' + m.adaptador : ''}
 Prueba: ${own ? `audio propio (${state.audioName}, ${num(r.seconds)} s)${r.wer ? `, puntuado con el texto correcto pegado (${state.segments.length} tramos: ${state.segments.filter((x) => x.lang === 'en').length} en inglés, ${state.segments.filter((x) => x.lang === 'es').length} en español)` : ', sin texto correcto'}` : PRUEBAS[state.prueba].nombre}
-Motor web medido: Kroko inglés + español (texto en vivo), en la CPU\nVersión de la prueba: 7 (audio leído sin remuestrear; corte de idioma por silencio de un modelo: ${SPLIT_SILENCE ? String(SPLIT_SILENCE).replace('.', ',') + ' s' : 'no'}; por cambio de idioma: ${SPLIT_TURN ? 'margen ' + String(SPLIT_TURN).replace('.', ',') : 'no'}; Live Captions a la vez dentro del programa)
+Motor web medido: Kroko inglés + español (texto en vivo), en la CPU
+Música de fondo: ${state.mix && state.mix.music ? state.mix.music : 'no'} · Reducción de ruido (RNNoise) antes de transcribir: ${state.mix && state.mix.clean ? 'sí' : 'no'}\nVersión de la prueba: 8 (audio leído sin remuestrear; corte de idioma por silencio de un modelo: ${SPLIT_SILENCE ? String(SPLIT_SILENCE).replace('.', ',') + ' s' : 'no'}; por cambio de idioma: ${SPLIT_TURN ? 'margen ' + String(SPLIT_TURN).replace('.', ',') : 'no'}; Live Captions a la vez dentro del programa)
 
 ${summaryBlock()}
 ${prec}
@@ -423,6 +457,18 @@ ${lcText}=================================================`;
     catch (e) { setStatus('No se pudo cargar el audio de la prueba: ' + e.message); }
   };
   $('elegir').onclick = () => $('archivo').click();
+  $('elegir-musica').onclick = () => $('archivo-musica').click();
+  $('archivo-musica').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    $('musica-nombre').textContent = 'Cargando…';
+    try {
+      state.music = await decodeTo16k(await f.arrayBuffer());
+      state.musicName = f.name;
+      $('musica-nombre').textContent = `${f.name} (${Math.round(state.music.length / 16000)} s)`;
+      if ($('musica-nivel').value === 'no') $('musica-nivel').value = 'media';
+    } catch (err) { state.music = null; $('musica-nombre').textContent = 'No se pudo leer la música: ' + err.message; }
+  };
   $('archivo').onchange = async (e) => {
     const f = e.target.files[0];
     if (!f) return;

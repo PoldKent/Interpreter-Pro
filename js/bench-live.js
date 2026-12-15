@@ -66,7 +66,9 @@ function wordTimes(toks) {
 // oiga Live Captions (programa de Windows 11); beforePlay(): se espera antes de empezar (Live Captions lista);
 // onStart(start): momento (performance.now) en que empieza a sonar el audio.
 // idlePause: pausa de los modelos en los silencios largos, igual que la aplicación (js/silence-gate.js).
-export async function runLive({ audio, segments, onLoad, onProgress, collectAudio = false, play = false, beforePlay = null, onStart = null, idlePause = true }) {
+// feed: audio que reciben los modelos si es distinto del que suena (por ejemplo, el mismo audio con reducción de
+// ruido); misma longitud que audio. Live Captions oye siempre `audio`.
+export async function runLive({ audio, feed = null, segments, onLoad, onProgress, collectAudio = false, play = false, beforePlay = null, onStart = null, idlePause = true }) {
   const workers = {}, threads = { en: 1, es: 1 };
   const ms = { en: 0, es: 0 }, maxLag = { en: 0, es: 0 };
   let onTokens = null;
@@ -222,7 +224,8 @@ export async function runLive({ audio, segments, onLoad, onProgress, collectAudi
   tick.onmessage = () => {
     const due = Math.min(total, Math.floor((now() - start) / 1000 * SR / BLOCK) * BLOCK);
     while (pos + BLOCK <= due) {
-      const block = pos < audio.length ? audio.slice(pos, Math.min(pos + BLOCK, audio.length)) : new Float32Array(BLOCK);
+      const input = feed || audio;
+      const block = pos < input.length ? input.slice(pos, Math.min(pos + BLOCK, input.length)) : new Float32Array(BLOCK);
       const pad = block.length < BLOCK ? (() => { const b = new Float32Array(BLOCK); b.set(block); return b; })() : block;
       pos += BLOCK;
       push(pad);

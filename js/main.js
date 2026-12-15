@@ -20,7 +20,10 @@ const $ = (id) => document.getElementById(id);
 
 // ---------- Ajustes ----------
 const DEFAULTS = {
-  source: 'mic', micDeviceId: '', denoise: true, sysDeviceId: '', lang: 'auto', engine: 'kroko', settingsVersion: 0, mModel: 'base', model: 'base', device: 'auto', live: true,
+  source: 'mic', micDeviceId: '', denoise: true, sysDeviceId: '',
+  // Reducción de ruido también en el sonido del equipo (RNNoise; ruido de fondo y, en parte, música). Apagada por
+  // defecto: el audio de una llamada o de un vídeo suele llegar limpio y así no se gasta procesador.
+  denoiseSys: false, lang: 'auto', engine: 'kroko', settingsVersion: 0, mModel: 'base', model: 'base', device: 'auto', live: true,
   // Programa para Windows 11: el texto en vivo lo escriben las Live Captions de Windows (más rápidas) y la frase
   // definitiva, nuestro motor. Solo se muestra dentro del programa.
   lcLive: true,
@@ -1181,7 +1184,7 @@ async function start() {
       else { stop(); setStatus(`Se interrumpió ${name} y no queda ninguna fuente activa. Pulse Empezar para reanudar.`, 'error'); }
     };
     capture.stop(); // por si quedó abierta una captura anterior
-    await capture.start(settings.source, micEffectiveId(), settings.source === 'mic' ? '' : resolveSysDevice(), { denoise: settings.denoise && !MOBILE, display });
+    await capture.start(settings.source, micEffectiveId(), settings.source === 'mic' ? '' : resolveSysDevice(), { denoise: settings.denoise && !MOBILE, denoiseSys: settings.denoiseSys && !MOBILE, display });
     listDevices();
     if (settings.historyMode === 'manual') startRecording();
     if (streaming()) engines.kroko.reset();
@@ -1292,7 +1295,7 @@ function syncToggle() {
 
 function listeningText() {
   const mic = (capture.micLabel ? `micrófono (${capture.micLabel})` : 'micrófono') + (capture.denoised ? ' con reducción de ruido' : '');
-  const sys = capture.sysLabel ? `sonido del equipo (${capture.sysLabel})` : 'sonido del equipo';
+  const sys = (capture.sysLabel ? `sonido del equipo (${capture.sysLabel})` : 'sonido del equipo') + (capture.sysDenoised ? ' con reducción de ruido' : '');
   return { mic: `Escuchando: ${mic}`, system: `Escuchando: ${sys}`, both: `Escuchando: ${mic} y ${sys}` }[settings.source];
 }
 
@@ -1742,7 +1745,7 @@ async function onStartClick() {
   if (running) { stop(); return; }
   if (starting) return;
   // El audio debe activarse dentro del mismo clic: Safari en iPhone y iPad no lo permite después.
-  capture.prime(settings.denoise && !MOBILE);
+  capture.prime((settings.denoise || settings.denoiseSys) && !MOBILE);
   // Primer uso en el ordenador: se pregunta qué se quiere subtitular.
   if (!MOBILE && !settings.onboarded) { openGuide('source'); return; }
   const share = needsShare();
@@ -1794,7 +1797,7 @@ async function launch() {
 async function floatToggle(win) {
   if (running) { stop(); return; }
   if (starting) return;
-  capture.prime(settings.denoise && !MOBILE);
+  capture.prime((settings.denoise || settings.denoiseSys) && !MOBILE);
   if (needsShare() && !pendingDisplay) {
     if (shareKind() === 'none') { openGuide('share'); try { window.focus(); } catch (e) { /* */ } return; }
     try { await shareSystemAudio(win); } catch (e) {
@@ -1850,7 +1853,7 @@ function showGuideError(err) {
 guide.querySelector('[data-guide="source"]').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-source]');
   if (!b) return;
-  capture.prime(settings.denoise && !MOBILE);
+  capture.prime((settings.denoise || settings.denoiseSys) && !MOBILE);
   setSetting('source', b.dataset.source);
   settings.onboarded = true;
   saveSettings();
@@ -1863,7 +1866,7 @@ guide.querySelector('[data-guide="source"]').addEventListener('click', (e) => {
 $('guide-share').addEventListener('click', async () => {
   const btn = $('guide-share');
   if (running) stop();
-  capture.prime(settings.denoise && !MOBILE);
+  capture.prime((settings.denoise || settings.denoiseSys) && !MOBILE);
   showGuideError(null);
   btn.disabled = true;
   try { await shareSystemAudio(); } catch (e) { showGuideError(e); return; } finally { btn.disabled = false; }
@@ -1871,7 +1874,7 @@ $('guide-share').addEventListener('click', async () => {
   launch();
 });
 $('guide-mic').addEventListener('click', () => {
-  capture.prime(settings.denoise && !MOBILE);
+  capture.prime((settings.denoise || settings.denoiseSys) && !MOBILE);
   setSetting('source', 'mic');
   settings.onboarded = true;
   saveSettings();
@@ -2092,7 +2095,7 @@ diag.init({
   mobile: MOBILE,
   context: () => ({
     engine: settings.engine, source: settings.source, systemVia: settings.source === 'mic' ? '' : systemVia(), lang: settings.lang,
-    denoise: settings.denoise && !MOBILE && settings.source !== 'system', history: settings.historyMode, live: settings.live,
+    denoise: settings.denoise && !MOBILE && settings.source !== 'system', denoiseSys: settings.denoiseSys && !MOBILE && settings.source !== 'mic', history: settings.historyMode, live: settings.live,
     engines: Object.fromEntries(Object.values(engines).filter((e) => e.ready).map((e) => [e.kind, { device: e.device, rtf: e.rtf, warmMs: e.warmMs, threads: e.threads }])),
     corrector: gpuProfile() ? { state: corrector.state, why: corrector.why } : null,
     agreement: agreement.length ? agreement.filter(Boolean).length / agreement.length : null,

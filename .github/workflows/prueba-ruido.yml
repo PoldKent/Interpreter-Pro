@@ -1,0 +1,43 @@
+name: Prueba de reducción de ruido (temporal)
+
+# Solo en la rama de trabajo: mide la reducción de ruido del sonido del equipo en Chromium con los modelos Kroko.
+on:
+  push:
+    branches: [claude/ruido-sonido-equipo]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  medir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Modelos Kroko y onnxruntime-web
+        run: |
+          set -e
+          for d in sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06 sherpa-onnx-streaming-zipformer-es-kroko-2025-08-06; do
+            mkdir -p ~/models/$d
+            for f in encoder.onnx decoder.onnx joiner.onnx tokens.txt; do
+              curl -sSfL -o ~/models/$d/$f https://huggingface.co/csukuangfj/$d/resolve/main/$f
+            done
+          done
+          ls -la ~/models/*
+          mkdir -p ~/ortpkg && cd ~/ortpkg && npm init -y > /dev/null && npm i onnxruntime-web@1.22.0 > /dev/null
+      - name: Playwright
+        run: |
+          cd bench/ruido && npm init -y > /dev/null && npm i playwright > /dev/null && npx playwright install --with-deps chromium > /dev/null
+      - name: Medir
+        run: |
+          node bench/ruido/musica.mjs ~/fondo 95
+          cd bench/ruido && MODELS=~/models ORT=~/ortpkg/node_modules/onnxruntime-web/dist FONDO=~/fondo node navegador.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: informes-ruido
+          path: /tmp/informe-ruido-*.txt

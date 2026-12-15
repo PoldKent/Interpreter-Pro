@@ -70,10 +70,12 @@ function anchor(prev, n) {
   return -1;
 }
 
-// Quita las n primeras palabras (los signos sueltos que haya entre ellas no cuentan, como en `done`, y también se quitan).
+// Quita las n primeras palabras (los signos sueltos no cuentan, como en `done`, y también se quitan, también los que
+// quedan justo después).
 function skipWords(words, n) {
   let i = 0;
   for (let k = 0; i < words.length && k < n; i++) if (words[i].n) k++;
+  while (i < words.length && !words[i].n) i++; // ni un guion suelto al principio del texto que queda
   return words.slice(i);
 }
 

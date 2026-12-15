@@ -195,7 +195,8 @@ internal sealed class LcPair : IDisposable
             lock (gate) { if (disposed) return false; windows["es"] = w2; }
         }
         // La segunda lee el idioma al abrirse: se devuelve el de la persona para su uso normal de Live Captions.
-        if (origLang != null) Lc.WriteLanguage(origLang);
+        // Si Windows no deja escribirlo ahora, las dos ya están abiertas: se sigue y se vuelve a intentar al salir.
+        if (origLang != null) { try { Lc.WriteLanguage(origLang); } catch { /* sin acceso */ } }
         if (windows.Count == 0) { SetState("error", "no se pudieron abrir las dos Live Captions"); return false; }
         return true;
     }

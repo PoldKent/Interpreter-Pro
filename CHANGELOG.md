@@ -2,6 +2,11 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.2.4] - 2026-12-15
+
+### Mejorado
+- «Descargar texto» es ahora solo un icono (↓) junto a «Copiar texto»; al pasar el ratón indica «Descargar el texto (.txt)».
+
 ## [1.2.3] - 2026-12-15
 
 ### Prueba de precisión: corte de idioma experimental

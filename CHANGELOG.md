@@ -10,6 +10,19 @@ Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](http
 ### Prueba de precisión (prueba.html)
 - Mide igual que la aplicación, con la pausa en los silencios largos (puede desactivarse con la casilla junto a «Usar mi propio audio»). El informe indica cuántas veces se pausó y qué parte del audio no hizo falta procesar.
 
+## [1.1.6] - 2026-12-15
+
+### Prueba de precisión (prueba.html y programa de Windows 0.6.1)
+- Las horas escritas con cifras («11:00», «23:00 h») cuentan como la hora sola, igual que se pronuncian; antes, Live Captions perdía una o dos palabras de más por cada hora.
+- En un equipo saturado, la prueba web espera a que el motor termine todo el audio mientras siga avanzando (antes cortaba a los 60 s y faltaba texto del final). Si aun así no termina, el informe lo avisa.
+- El informe del programa de Windows lleva el nombre correcto de la prueba («Prueba de precisión») en la cabecera.
+
+## [1.1.5] - 2026-12-15
+
+### Prueba de precisión (prueba.html y programa de Windows 0.6.0)
+- **Nueva «Prueba exigente»** para consolidar el modo de bajos recursos y compararlo con dos Live Captions a la vez: una consulta de urgencias de 3 minutos con seis voces y acentos distintos (Estados Unidos, Reino Unido, México y Argentina), respuestas sin pausa, murmullo de sala de espera, una persona hablando por el altavoz del teléfono, nombres de medicamentos y cifras. Se elige en la página de prueba y en el programa de Windows, que reproduce el mismo audio.
+- Las cifras se puntúan escritas con letras en el idioma de cada línea («55» cuenta igual que «cincuenta y cinco»), y «Dr.», «Mr» y «St» igual que «doctor», «mister» y «saint», tanto en la web como en Live Captions.
+
 ## [1.1.4] - 2026-12-15
 
 ### Mejorado

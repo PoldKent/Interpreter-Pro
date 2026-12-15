@@ -1,4 +1,4 @@
-Interpreter Pro · Prueba de precisión de Live Captions (versión 0.5.1)
+Interpreter Pro · Prueba de precisión de Live Captions (versión 0.6.1)
 =====================================================================
 
 Este programa abre dos Live Captions a la vez (una en inglés y otra en español), reproduce un audio de
@@ -24,7 +24,8 @@ Cómo usarlo
   1. Descomprima el archivo ZIP en una carpeta y abra PruebaLiveCaptions.exe (está dentro de la carpeta).
   2. Si Windows muestra «Windows protegió su PC», pulse «Más información» y luego «Ejecutar de todas formas».
      El aviso aparece porque el programa todavía no tiene firma digital.
-  3. Pulse Enter para empezar y no use el equipo mientras dura la prueba (unos 2 minutos).
+  3. Elija la misma prueba que hizo en la página web: 1 = estándar (unos 2 minutos) o 2 = exigente (unos 4
+     minutos). Pulse Enter para empezar y no use el equipo mientras dura la prueba.
   4. Al terminar se guarda un informe en el Escritorio:
      InterpreterPro-prueba-LiveCaptions-AAAAMMDD-HHMM.txt
      Copie del informe la línea «Para el informe: Live Captions …» y péguela en el informe de la

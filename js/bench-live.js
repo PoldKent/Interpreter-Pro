@@ -7,7 +7,7 @@
 // ventana de subtítulos (js/captions-view.js), que reparte cada bloque de texto en el tiempo.
 import { Segmenter } from './audio.js';
 import { DualStream } from './kroko.js';
-import { SEGMENTATION, wer } from './bench-core.js';
+import { SEGMENTATION, wer, spellNumbers } from './bench-core.js';
 import { krokoThreads } from './kroko-models.js';
 import { SilenceGate } from './silence-gate.js';
 
@@ -136,8 +136,11 @@ export async function runLive({ audio, segments, onLoad, onProgress, collectAudi
     typer.set(count, now());
   };
 
+  // Momento (reloj de pared) del último avance de cualquiera de los dos modelos.
+  const lastUntil = { en: 0, es: 0 };
+  let lastAdvance = 0;
   const checkDone = () => { if (finished && !dual.pending.length && Math.min(dual.until.en, dual.until.es) >= (audio.length - base) / SR) resolveDone(); };
-  let resolveDone, rejectDone;
+  let resolveDone, rejectDone, incomplete = false;
   const done = new Promise((res, rej) => { resolveDone = res; rejectDone = rej; });
   onTokens = (m, err) => {
     if (err) { rejectDone(err); return; }
@@ -146,6 +149,7 @@ export async function runLive({ audio, segments, onLoad, onProgress, collectAudi
     dual.add(m.lang, m.toks, m.until);
     ms[m.lang] += m.ms || 0;
     maxLag[m.lang] = Math.max(maxLag[m.lang], fed / SR - m.until); // fed: muestras enviadas (tiempo de los modelos)
+    if (m.until > lastUntil[m.lang]) { lastUntil[m.lang] = m.until; lastAdvance = wall(); }
     deliver();
     if (seg.seg) updateLive();
     checkDone();
@@ -163,6 +167,7 @@ export async function runLive({ audio, segments, onLoad, onProgress, collectAudi
       base += fed + r.skipped; fed = 0;
       dual = new DualStream(['en', 'es']); dual.prev = prev;
       synced.en = synced.es = false;
+      lastUntil.en = lastUntil.es = 0; // el tiempo de los modelos vuelve a empezar
       for (const w of Object.values(workers)) w.postMessage({ type: 'reset' });
     } else base += r.skipped;
     for (const b of r.blocks) send(b);
@@ -200,22 +205,27 @@ export async function runLive({ audio, segments, onLoad, onProgress, collectAudi
     }
     typer.tick(now());
     if (onProgress) onProgress(Math.min(1, pos / audio.length), lines.map((l) => l.text).join(' '));
-    // Si un modelo no alcanza el final en 60 s tras terminar el audio, se da por terminado con lo que haya.
+    // En un equipo saturado los modelos terminan después del audio: se espera mientras sigan avanzando.
+    // Si ninguno avanza durante 30 s (o pasan 3 veces la duración del audio), se termina con lo que haya.
     checkDone();
-    if (finished && wall() > total / SR + 60) resolveDone();
+    if (finished && (wall() - Math.max(total / SR, lastAdvance) > 30 || wall() > 3 * total / SR + 60)) { incomplete = true; resolveDone(); }
   };
 
   try { await done; } finally { tick.terminate(); for (const w of Object.values(workers)) w.terminate(); }
 
   const seconds = audio.length / SR;
-  const hypAll = lines.map((l) => l.text).join(' ');
-  const hypBy = { en: lines.filter((l) => l.lang === 'en').map((l) => l.text).join(' '), es: lines.filter((l) => l.lang === 'es').map((l) => l.text).join(' ') };
+  // Las cifras se puntúan escritas con letras en el idioma de su línea (ver spellNumbers).
+  const sp = lines.map((l) => ({ text: spellNumbers(l.text, l.lang), lang: l.lang }));
+  const hypAll = sp.map((l) => l.text).join(' ');
+  const hypBy = { en: sp.filter((l) => l.lang === 'en').map((l) => l.text).join(' '), es: sp.filter((l) => l.lang === 'es').map((l) => l.text).join(' ') };
   const refAll = segments.map((s) => s.text).join(' ');
   const refBy = { en: segments.filter((s) => s.lang === 'en').map((s) => s.text).join(' '), es: segments.filter((s) => s.lang === 'es').map((s) => s.text).join(' ') };
   return {
     text: hypAll,
     lines: lines.map((l) => ({ text: l.text, lang: l.lang })),
     phrases: lines.length,
+    // true si la prueba terminó sin que los modelos llegaran al final del audio (faltará texto del final).
+    incomplete,
     wer: { global: wer(refAll, hypAll), en: wer(refBy.en, hypBy.en), es: wer(refBy.es, hypBy.es) },
     // Factor de tiempo real de cada modelo en su propio núcleo (por encima de 1, el equipo no da abasto).
     rtf: { en: +(ms.en / 1000 / seconds).toFixed(3), es: +(ms.es / 1000 / seconds).toFixed(3), max: +(Math.max(ms.en, ms.es) / 1000 / seconds).toFixed(3) },

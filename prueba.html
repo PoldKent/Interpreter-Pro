@@ -35,6 +35,9 @@
   textarea { width: 100%; min-height: 320px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem; border-radius: 8px; padding: 10px; box-sizing: border-box; }
   ol { padding-left: 1.2em; }
   .nota { font-size: .9rem; opacity: .85; }
+  fieldset.pruebas { border: 0; padding: 0; margin: 8px 0 4px; }
+  fieldset.pruebas legend { font-weight: 600; margin-bottom: 4px; }
+  fieldset.pruebas label { display: block; margin: 4px 0; }
   .aviso { border: 1px solid #d97706; background: rgba(217,119,6,.12); border-radius: 8px; padding: 4px 14px 10px; margin-top: 12px; }
 </style>
 </head>
@@ -42,11 +45,16 @@
 <h1>Prueba de precisión de Interpreter Pro</h1>
 <p>Esta página mide en este equipo la <strong>precisión</strong> y la <strong>velocidad</strong> del motor de reconocimiento de la aplicación web, sobre un audio bilingüe (inglés y español) de una consulta médica. Sirve para compararla con Live Captions en el mismo equipo.</p>
 <p class="nota">Si el equipo tiene una tarjeta gráfica útil, se mide además el perfil con tarjeta gráfica, en el que Whisper large-v3-turbo corrige cada frase (como en la aplicación). En los equipos sin tarjeta gráfica (su Zenbook, la Acer) solo se mide Kroko en la CPU, que es lo que usa la app en esos equipos.</p>
-<p class="nota">La medición reproduce el audio en tiempo real, como en una llamada, y dura algo más de minuto y medio. Durante ese tiempo, mantenga esta pestaña a la vista y no use el equipo, para que el retraso medido sea el real.</p>
+<p class="nota">La medición reproduce el audio en tiempo real, como en una llamada: la prueba estándar dura algo más de minuto y medio y la exigente, unos tres minutos y medio. Durante ese tiempo, mantenga esta pestaña a la vista y no use el equipo, para que el retraso medido sea el real.</p>
 <p class="nota">Todo ocurre dentro del navegador: el audio no sale del equipo. La primera vez se descargan los modelos de Kroko (unos 225 MB); en equipos con tarjeta gráfica, Whisper descarga además ~1,4 GB la primera vez. Todo queda guardado para las siguientes pruebas.</p>
 
 <div class="caja">
   <div class="equipo" id="equipo">Detectando el equipo…</div>
+  <fieldset class="pruebas">
+    <legend>Qué prueba hacer</legend>
+    <label><input type="radio" name="prueba" value="estandar" checked> <strong>Estándar</strong> — 90 s, voces limpias.</label>
+    <label><input type="radio" name="prueba" value="exigente"> <strong>Exigente</strong> — 3 min: seis voces con acentos distintos, respuestas sin pausa, murmullo de sala de espera y una persona hablando por el altavoz del teléfono.</label>
+  </fieldset>
   <p id="estado">Preparando…</p>
   <button class="primario" id="empezar" disabled>Empezar la prueba</button>
   <button id="elegir" disabled>Usar mi propio audio…</button>

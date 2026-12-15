@@ -1,7 +1,13 @@
 // Prueba de precisión (página prueba.html): mide el motor web de Interpreter Pro sobre un audio de referencia
 // y arma un informe para comparar con Live Captions en el mismo equipo. El audio predeterminado es el mismo
 // que reproduce el programa de Windows para Live Captions, de modo que las dos medidas sean comparables.
-import { REFERENCIA } from './bench-ref.js';
+import { REFERENCIA, REFERENCIA_EXIGENTE } from './bench-ref.js';
+
+// Pruebas disponibles: la estándar (90 s, voces limpias) y la exigente (3 min, acentos, turnos sin pausa, ruido, teléfono).
+const PRUEBAS = {
+  estandar: { ref: REFERENCIA, nombre: 'estándar (bilingüe, 89 s, voces limpias)' },
+  exigente: { ref: REFERENCIA_EXIGENTE, nombre: 'EXIGENTE (bilingüe, 3 min: seis voces y acentos, turnos sin pausa, murmullo de sala de espera, llamada por altavoz)' },
+};
 import { correctedWer } from './bench-core.js';
 import { runLive } from './bench-live.js';
 import { SPLIT_SILENCE } from './kroko.js';
@@ -99,7 +105,7 @@ function readPcm16k(buf) {
 }
 
 async function loadReferenceAudio() {
-  const res = await fetch(REFERENCIA.archivo, { cache: 'no-store' });
+  const res = await fetch(PRUEBAS[state.prueba].ref.archivo, { cache: 'no-store' });
   if (!res.ok) throw new Error('no se pudo cargar el audio de referencia');
   const buf = await res.arrayBuffer();
   return readPcm16k(buf) || decodeTo16k(buf);
@@ -107,7 +113,8 @@ async function loadReferenceAudio() {
 
 // ---------- Ejecución ----------
 
-let state = { shared: false, machine: null, audio: null, audioName: 'referencia', langs: ['en', 'es'], result: null, corrected: null };
+let state = { shared: false, machine: null, audio: null, audioName: 'referencia', prueba: 'estandar', langs: ['en', 'es'], result: null, corrected: null,
+  refSegments() { return PRUEBAS[this.prueba].ref.segments; } };
 
 function setStatus(text) { $('estado').textContent = text; }
 function fileLabel(f) { return f.split('-').slice(1).join('-') || f; }
@@ -156,7 +163,7 @@ async function run() {
   // El búfer se usa durante la medición; se recarga al terminar para una segunda pasada.
   state.audio = null;
   try {
-    state.result = await runLive({ audio, segments: REFERENCIA.segments, onLoad, onProgress, collectAudio: gpu, idlePause: $('pausa').checked });
+    state.result = await runLive({ audio, segments: state.refSegments(), onLoad, onProgress, collectAudio: gpu, idlePause: $('pausa').checked });
   } catch (err) {
     releaseLock();
     setStatus('Error: ' + (err && err.message || err));
@@ -227,9 +234,9 @@ async function correctPass(corr) {
   }
   asr.terminate();
 
-  const audioSecs = state.result.seconds || REFERENCIA.segundos || 1;
+  const audioSecs = state.result.seconds || PRUEBAS[state.prueba].ref.segundos || 1;
   const chooser = makeChooser();
-  const cw = correctedWer({ corr, chooser, whisper, segments: REFERENCIA.segments });
+  const cw = correctedWer({ corr, chooser, whisper, segments: state.refSegments() });
   const totalMs = compute.reduce((a, b) => a + b, 0);
   const sorted = compute.slice().sort((a, b) => a - b);
   state.corrected = {
@@ -280,7 +287,7 @@ function showReport() {
 Fecha: ${new Date().toISOString().slice(0, 16).replace('T', ' ')}
 Equipo: ${m.so}, ${m.navegador}, ${m.nucleos} procesadores lógicos, memoria ${m.memoria}
 Tarjeta gráfica útil (WebGPU): ${m.webgpu}${m.adaptador ? ' — ' + m.adaptador : ''}
-Audio: ${state.audioName === 'referencia' ? 'referencia (bilingüe, 89 s)' : 'propio (' + state.audioName + ')'}
+Prueba: ${state.audioName === 'referencia' ? PRUEBAS[state.prueba].nombre : 'audio propio (' + state.audioName + '), puntuado contra la prueba ' + state.prueba}
 Motor web medido: Kroko inglés + español (texto en vivo), en la CPU\nVersión de la prueba: 4 (audio leído sin remuestrear; corte de idioma por silencio de un modelo: ${SPLIT_SILENCE ? String(SPLIT_SILENCE).replace('.', ',') + ' s' : 'no'})
 
 PRECISIÓN · SIN tarjeta gráfica (Kroko en la CPU — tasa de error de palabra, menos es mejor)
@@ -297,7 +304,7 @@ VELOCIDAD DEL TEXTO EN VIVO (Kroko en la CPU, igual que la aplicación: dos mode
   Carga de la CPU (factor de tiempo real de cada modelo; por debajo de 1 sigue el habla): inglés ${num(r.rtf.en)}, español ${num(r.rtf.es)}  (${cpuNote})
   Hilos: inglés ${(r.threads || {}).en || 1}, español ${(r.threads || {}).es || 1}
   Pausa en silencios largos: ${r.idlePause && r.idlePause.on ? `activada (${r.idlePause.pauses} pausas, ${pct(r.idlePause.saved)} del audio sin procesar)` : 'desactivada'}
-${state.shared ? '  AVISO: durante la medición había otra pestaña de Interpreter Pro trabajando. El retraso y la carga de la CPU\n  no son fiables; repita la prueba con esa pestaña detenida o cerrada.\n' : ''}${r.maxLag > 4 ? `  AVISO: en algún momento el motor llegó a ir ${secs(r.maxLag)} por detrás del audio.\n` : ''}${correctionBlock()}
+${state.shared ? '  AVISO: durante la medición había otra pestaña de Interpreter Pro trabajando. El retraso y la carga de la CPU\n  no son fiables; repita la prueba con esa pestaña detenida o cerrada.\n' : ''}${r.maxLag > 4 ? `  AVISO: en algún momento el motor llegó a ir ${secs(r.maxLag)} por detrás del audio.\n` : ''}${r.incomplete ? '  AVISO: el motor no llegó a terminar el audio; falta texto del final y la precisión sale peor de lo real.\n' : ''}${correctionBlock()}
 LIVE CAPTIONS (rellénelo el programa de Windows, sobre el MISMO audio)
   Precisión global:  ____ %
   Latencia:          ____ s
@@ -325,6 +332,13 @@ ${texto}
   $('empezar').onclick = () => { if (state.audio) begin(); };
   $('ocupado-seguir').onclick = () => { $('ocupado').hidden = true; state.shared = true; if (state.audio) run(); else releaseLock(); };
   $('ocupado-cancelar').onclick = () => { $('ocupado').hidden = true; releaseLock(); setStatus('Listo. Pulse «Empezar la prueba».'); };
+  for (const r of document.querySelectorAll('input[name=prueba]')) r.onchange = async () => {
+    if (!r.checked) return;
+    state.prueba = r.value; state.audioName = 'referencia'; state.audio = null;
+    $('empezar').disabled = true; setStatus('Cargando el audio de la prueba…');
+    try { state.audio = await loadReferenceAudio(); $('empezar').disabled = false; setStatus('Listo. Pulse «Empezar la prueba».'); }
+    catch (e) { setStatus('No se pudo cargar el audio de la prueba: ' + e.message); }
+  };
   $('elegir').onclick = () => $('archivo').click();
   $('archivo').onchange = async (e) => {
     const f = e.target.files[0];

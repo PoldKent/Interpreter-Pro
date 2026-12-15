@@ -8,6 +8,7 @@ import { initHistoryUI } from './history-ui.js';
 import { DualStream } from './kroko.js';
 import { krokoThreads } from './kroko-models.js';
 import { diag } from './diagnostics.js';
+import { takeEngineLock } from './engine-lock.js';
 import { initPrivacyUI } from './privacy-ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -959,6 +960,9 @@ function onSamples(samples) {
 }
 
 let starting = false;
+// Bloqueo compartido con las demás pestañas de Interpreter Pro (ver js/engine-lock.js).
+let engineLock = null;
+function releaseEngineLock() { if (engineLock) { engineLock.release(); engineLock = null; } }
 async function start() {
   setStartDisabled(true);
   starting = true;
@@ -966,6 +970,12 @@ async function start() {
   // La pantalla ya compartida en el clic pasa a esta captura.
   const display = settings.source !== 'mic' ? pendingDisplay : null;
   if (display) pendingDisplay = null; else dropPendingDisplay();
+  engineLock = await takeEngineLock(engineLock);
+  if (engineLock.busy) {
+    // Se avisa sin impedir el uso: la persona decide si detiene la otra pestaña.
+    showNote('Hay otra pestaña de Interpreter Pro escuchando o haciendo la prueba de precisión. Las dos comparten el procesador y el texto puede retrasarse. Para un funcionamiento normal, detenga o cierre la otra pestaña.');
+    diag.note('otra pestaña trabajando', 'sí');
+  }
   let stage = 'carga del modelo';
   try {
     setStatus('Cargando el modelo…', 'busy');
@@ -1000,6 +1010,7 @@ async function start() {
   } catch (err) {
     // El permiso denegado o la pantalla no compartida son decisiones de la persona, no fallos de la aplicación.
     if (!['NotAllowedError', 'ShareError'].includes(err && err.name)) diag.failed(stage, err);
+    releaseEngineLock();
     capture.stop();
     if (display) display.getTracks().forEach((t) => t.stop());
     setStatus(friendlyError(err), 'error');
@@ -1025,6 +1036,7 @@ function stop() {
   else capture.stop();
   if (running) diag.sessionEnd();
   running = false;
+  releaseEngineLock();
   document.body.dataset.running = 'false';
   syncToggle();
   showCaptionsHint();

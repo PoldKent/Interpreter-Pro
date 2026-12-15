@@ -2,11 +2,19 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [1.1.4] - 2026-12-15
+## [1.1.5] - 2026-12-15
 
 ### Prueba de precisión (prueba.html y programa de Windows 0.6.0)
 - **Nueva «Prueba exigente»** para consolidar el modo de bajos recursos y compararlo con dos Live Captions a la vez: una consulta de urgencias de 3 minutos con seis voces y acentos distintos (Estados Unidos, Reino Unido, México y Argentina), respuestas sin pausa, murmullo de sala de espera, una persona hablando por el altavoz del teléfono, nombres de medicamentos y cifras. Se elige en la página de prueba y en el programa de Windows, que reproduce el mismo audio.
 - Las cifras se puntúan escritas con letras en el idioma de cada línea («55» cuenta igual que «cincuenta y cinco»), y «Dr.», «Mr» y «St» igual que «doctor», «mister» y «saint», tanto en la web como en Live Captions.
+
+## [1.1.4] - 2026-12-15
+
+### Mejorado
+- **Aviso cuando otra pestaña de Interpreter Pro ya está trabajando.** Cada pestaña carga sus propios modelos: con la aplicación escuchando en dos pestañas, o con la aplicación y la prueba de precisión a la vez, el trabajo se duplica y el texto puede retrasarse en equipos modestos. Ahora, al pulsar Empezar, la aplicación avisa si otra pestaña está escuchando o haciendo la prueba, y permite continuar.
+
+### Prueba de precisión (prueba.html)
+- Si otra pestaña de Interpreter Pro está trabajando, la prueba avisa antes de empezar de que el retraso y la carga medidos no serían fiables, y recomienda detenerla. Si se mide de todos modos, el informe lo indica.
 
 ## [1.1.3] - 2026-12-15
 

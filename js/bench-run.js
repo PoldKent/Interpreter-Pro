@@ -12,6 +12,7 @@ import { correctedWer } from './bench-core.js';
 import { runLive } from './bench-live.js';
 import { SPLIT_SILENCE } from './kroko.js';
 import { makeChooser } from './bench-choose.js';
+import { takeEngineLock } from './engine-lock.js';
 
 const $ = (id) => document.getElementById(id);
 const pct = (x) => (x * 100).toFixed(1).replace('.', ',') + ' %';
@@ -112,11 +113,25 @@ async function loadReferenceAudio() {
 
 // ---------- Ejecución ----------
 
-let state = { machine: null, audio: null, audioName: 'referencia', prueba: 'estandar', langs: ['en', 'es'], result: null, corrected: null,
+let state = { shared: false, machine: null, audio: null, audioName: 'referencia', prueba: 'estandar', langs: ['en', 'es'], result: null, corrected: null,
   refSegments() { return PRUEBAS[this.prueba].ref.segments; } };
 
 function setStatus(text) { $('estado').textContent = text; }
 function fileLabel(f) { return f.split('-').slice(1).join('-') || f; }
+
+// Antes de medir se comprueba que ninguna otra pestaña de Interpreter Pro esté trabajando (js/engine-lock.js).
+// Si la hay, se avisa y se puede medir de todos modos; el informe lo hace constar.
+let lock = null;
+function releaseLock() { if (lock) { lock.release(); lock = null; } }
+async function begin() {
+  $('empezar').disabled = true;
+  $('ocupado').hidden = true;
+  lock = await takeEngineLock(lock);
+  if (!lock.busy) { state.shared = false; run(); return; }
+  $('ocupado').hidden = false;
+  $('empezar').disabled = false;
+  setStatus('Hay otra pestaña de Interpreter Pro trabajando. Deténgala o ciérrela antes de medir.');
+}
 
 async function run() {
   $('empezar').disabled = true;
@@ -150,6 +165,7 @@ async function run() {
   try {
     state.result = await runLive({ audio, segments: state.refSegments(), onLoad, onProgress, collectAudio: gpu });
   } catch (err) {
+    releaseLock();
     setStatus('Error: ' + (err && err.message || err));
     $('empezar').disabled = false;
     $('elegir').disabled = false;
@@ -161,6 +177,7 @@ async function run() {
     try { await correctPass(state.result.corr); }
     catch (err) { state.corrected = { error: String(err && err.message || err) }; }
   }
+  releaseLock();
   showReport();
 }
 
@@ -286,7 +303,7 @@ VELOCIDAD DEL TEXTO EN VIVO (Kroko en la CPU, igual que la aplicación: dos mode
   Frase definitiva: ${secs(r.finalLat.p50)} (p90 ${secs(r.finalLat.p90)}) después de terminar la frase
   Carga de la CPU (factor de tiempo real de cada modelo; por debajo de 1 sigue el habla): inglés ${num(r.rtf.en)}, español ${num(r.rtf.es)}  (${cpuNote})
   Hilos: inglés ${(r.threads || {}).en || 1}, español ${(r.threads || {}).es || 1}
-${r.maxLag > 4 ? `  AVISO: en algún momento el motor llegó a ir ${secs(r.maxLag)} por detrás del audio.\n` : ''}${correctionBlock()}
+${state.shared ? '  AVISO: durante la medición había otra pestaña de Interpreter Pro trabajando. El retraso y la carga de la CPU\n  no son fiables; repita la prueba con esa pestaña detenida o cerrada.\n' : ''}${r.maxLag > 4 ? `  AVISO: en algún momento el motor llegó a ir ${secs(r.maxLag)} por detrás del audio.\n` : ''}${correctionBlock()}
 LIVE CAPTIONS (rellénelo el programa de Windows, sobre el MISMO audio)
   Precisión global:  ____ %
   Latencia:          ____ s
@@ -311,7 +328,9 @@ ${texto}
   try { state.audio = await loadReferenceAudio(); $('empezar').disabled = false; setStatus('Listo. Pulse «Empezar la prueba».'); }
   catch (e) { setStatus('No se pudo cargar el audio de referencia. Puede usar su propio audio: ' + e.message); }
 
-  $('empezar').onclick = () => { if (state.audio) run(); };
+  $('empezar').onclick = () => { if (state.audio) begin(); };
+  $('ocupado-seguir').onclick = () => { $('ocupado').hidden = true; state.shared = true; if (state.audio) run(); else releaseLock(); };
+  $('ocupado-cancelar').onclick = () => { $('ocupado').hidden = true; releaseLock(); setStatus('Listo. Pulse «Empezar la prueba».'); };
   for (const r of document.querySelectorAll('input[name=prueba]')) r.onchange = async () => {
     if (!r.checked) return;
     state.prueba = r.value; state.audioName = 'referencia'; state.audio = null;

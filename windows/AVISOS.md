@@ -14,3 +14,13 @@ programa para Windows 11 (`InterpreterPro`), que envía el texto a la aplicació
 Live Captions a la vez; automatización del cambio de idioma; mediciones de tiempo, consumo y ajustes.
 
 Live Captions es un componente de Microsoft Windows; este proyecto no lo modifica ni lo redistribuye.
+
+## NAudio
+
+El programa `InterpreterPro` usa NAudio (paquetes `NAudio.Wasapi` y `NAudio.Core`) para escuchar los altavoces de
+Windows en modo *loopback*: <https://github.com/naudio/NAudio>
+
+Copyright (c) Mark Heath y colaboradores.
+
+Licencia MIT: <https://opensource.org/license/mit>. Se distribuye sin modificar, como bibliotecas dentro de la
+carpeta del programa.

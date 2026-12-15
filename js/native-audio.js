@@ -1,0 +1,134 @@
+// Altavoces de Windows sin compartir la pantalla, a través del programa Interpreter Pro para Windows
+// (windows/InterpreterPro/SpeakerCapture.cs). El programa abre la salida predeterminada de Windows en modo
+// «loopback» (como Vibe y Live Captions) y envía a la página audio mono de 16 kHz en trozos de 20 ms. Aquí se
+// convierte en una pista de audio normal, así que para el resto de la aplicación es igual que compartir la
+// pantalla: medidores, motor, historial y grabación funcionan sin cambios.
+//
+// Mensajes: página → programa { type: 'sys-start' } · { type: 'sys-stop' }
+//           programa → página { type: 'sys-pcm', d: base64 de PCM de 16 bits } · { type: 'sys-status', state, detail }
+
+export const NATIVE = 'native';
+
+const RATE = 16000;
+// Reproductor interno: cola de trozos con 60 ms de margen al empezar y como mucho 300 ms de retraso. Si un trozo
+// llega tarde, sale silencio en su lugar.
+const WORKLET_SRC = `
+class NativeSrc extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.q = []; this.off = 0; this.avail = 0; this.started = false;
+    this.port.onmessage = (e) => {
+      const f = e.data;
+      this.q.push(f); this.avail += f.length;
+      while (this.avail > ${RATE * 0.3} && this.q.length > 1) {
+        const d = this.q.shift(); this.avail -= d.length - this.off; this.off = 0;
+      }
+    };
+  }
+  process(inputs, outputs) {
+    const out = outputs[0] && outputs[0][0];
+    if (!out) return true;
+    if (!this.started) {
+      if (this.avail < ${RATE * 0.06}) { out.fill(0); return true; }
+      this.started = true;
+    }
+    let i = 0;
+    while (i < out.length && this.q.length) {
+      const f = this.q[0];
+      const n = Math.min(out.length - i, f.length - this.off);
+      out.set(f.subarray(this.off, this.off + n), i);
+      i += n; this.off += n; this.avail -= n;
+      if (this.off >= f.length) { this.q.shift(); this.off = 0; }
+    }
+    if (i < out.length) { out.fill(0, i); this.started = false; }
+    return true;
+  }
+}
+registerProcessor('native-src', NativeSrc);
+`;
+
+export class NativeAudio {
+  constructor(bridge) {
+    this.bridge = bridge;
+    this.ctx = null;
+    this.node = null;
+    this.label = '';
+    this.muted = false;      // mientras suena una grabación del Historial, para no transcribirla
+    this.onError = null;     // (detalle) la salida de audio dejó de estar disponible a mitad de la sesión
+    this.waiter = null;
+    bridge.onPcm = (d) => this.push(d);
+    bridge.onSys = (state, detail) => this.status(state, detail);
+  }
+
+  get available() { return !!(this.bridge.info && this.bridge.info.loopback); }
+
+  async open() {
+    this.close();
+    const ctx = new AudioContext({ sampleRate: RATE });
+    this.ctx = ctx;
+    const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
+    try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+    const node = new AudioWorkletNode(ctx, 'native-src', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
+    const dest = ctx.createMediaStreamDestination();
+    dest.channelCount = 1;
+    node.connect(dest);
+    if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
+    this.node = node;
+    const ready = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { this.waiter = null; reject(new Error('El programa no respondió al abrir los altavoces de Windows.')); }, 8000);
+      this.waiter = { resolve, reject, timer };
+    });
+    this.bridge.send({ type: 'sys-start' });
+    try {
+      this.label = await ready;
+    } catch (e) {
+      this.close();
+      throw e;
+    }
+    return dest.stream;
+  }
+
+  status(state, detail) {
+    const w = this.waiter;
+    if (w && state === 'running') { clearTimeout(w.timer); this.waiter = null; w.resolve(detail || 'altavoces de Windows'); return; }
+    if (w && state === 'error') {
+      clearTimeout(w.timer); this.waiter = null;
+      w.reject(new Error(`No se pudo escuchar los altavoces de Windows${detail ? ` (${detail})` : ''}. Compruebe que hay una salida de audio activa o elija otra fuente en Ajustes.`));
+      return;
+    }
+    if (state === 'error' && this.node && this.onError) this.onError(detail || '');
+  }
+
+  push(b64) {
+    if (!this.node || typeof b64 !== 'string') return;
+    const bin = atob(b64);
+    const n = bin.length >> 1;
+    const f = new Float32Array(n);
+    if (!this.muted) {
+      for (let i = 0; i < n; i++) {
+        let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+        if (v >= 32768) v -= 65536;
+        f[i] = v / 32768;
+      }
+    }
+    this.node.port.postMessage(f, [f.buffer]);
+  }
+
+  close() {
+    if (this.waiter) { clearTimeout(this.waiter.timer); this.waiter = null; }
+    if (!this.ctx) return;
+    this.bridge.send({ type: 'sys-stop' });
+    try { this.node.disconnect(); } catch (e) { /* */ }
+    this.ctx.close().catch(() => {});
+    this.ctx = null;
+    this.node = null;
+  }
+}
+
+// Convierte PCM de 16 bits a base64, como lo envía el programa (para las pruebas con audio simulado).
+export function pcmToBase64(int16) {
+  const b = new Uint8Array(int16.buffer, int16.byteOffset, int16.byteLength);
+  let s = '';
+  for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+  return btoa(s);
+}

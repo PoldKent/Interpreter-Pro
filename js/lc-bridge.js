@@ -5,7 +5,10 @@
 //
 // Mensajes de la página al programa: { type: 'lc-hello' } · { type: 'lc-start' } · { type: 'lc-stop' }
 // Mensajes del programa a la página:
-//   { type: 'lc-hello', version, liveCaptions: true|false }       respuesta al saludo
+//   { type: 'lc-hello', version, liveCaptions: true|false,        respuesta al saludo; loopback: el programa (0.3 o
+//     loopback: true|false }                                      posterior) puede escuchar los altavoces de Windows
+//   { type: 'sys-pcm', d } · { type: 'sys-status', state, detail } audio de los altavoces (js/native-audio.js)
+//   { type: 'upd', state: 'ready'|'manual', version, url }        hay una versión nueva del programa (js/program-update.js)
 //   { type: 'lc-status', state: 'starting'|'ready'|'error'|'stopped', detail }
 //   { type: 'lc', lang: 'en'|'es', text, baseline }               texto completo de una ventana, cuando cambia;
 //                                                                 baseline: el que ya tenía al empezar la sesión
@@ -19,19 +22,30 @@ export class LcBridge {
     this.detail = '';
     this.onText = null;    // (lang, text, now)
     this.onStatus = null;  // (state, detail)
+    this.onPcm = null;     // (base64) audio de los altavoces
+    this.onSys = null;     // (state, detail) estado de la captura de los altavoces
+    this.onUpdate = null;  // ({ state, version, url }) versión nueva del programa
+    this.update = null;    // último aviso de versión nueva
     this.waiters = [];
     if (this.view) this.view.addEventListener('message', (e) => this.receive(e.data));
   }
 
   receive(m) {
     if (!m || typeof m !== 'object') return;
-    if (m.type === 'lc' && (m.lang === 'en' || m.lang === 'es')) {
+    if (m.type === 'sys-pcm') {
+      if (this.onPcm) this.onPcm(m.d);
+    } else if (m.type === 'sys-status') {
+      if (this.onSys) this.onSys(m.state, m.detail || '');
+    } else if (m.type === 'upd') {
+      this.update = { state: m.state, version: m.version || '', url: m.url || '' };
+      if (this.onUpdate) this.onUpdate(this.update);
+    } else if (m.type === 'lc' && (m.lang === 'en' || m.lang === 'es')) {
       if (this.onText) this.onText(m.lang, String(m.text || ''), performance.now(), !!m.baseline);
     } else if (m.type === 'lc-status') {
       this.state = m.state; this.detail = m.detail || '';
       if (this.onStatus) this.onStatus(this.state, this.detail);
     } else if (m.type === 'lc-hello') {
-      this.info = { version: m.version || '', liveCaptions: !!m.liveCaptions };
+      this.info = { version: m.version || '', liveCaptions: !!m.liveCaptions, loopback: !!m.loopback };
       this.waiters.splice(0).forEach((fn) => fn(this.info));
     }
   }

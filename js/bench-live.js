@@ -184,6 +184,7 @@ export async function runLive({ audio, segments, onLoad, onProgress, collectAudi
   const refBy = { en: segments.filter((s) => s.lang === 'en').map((s) => s.text).join(' '), es: segments.filter((s) => s.lang === 'es').map((s) => s.text).join(' ') };
   return {
     text: hypAll,
+    lines: lines.map((l) => ({ text: l.text, lang: l.lang })),
     phrases: lines.length,
     wer: { global: wer(refAll, hypAll), en: wer(refBy.en, hypBy.en), es: wer(refBy.es, hypBy.es) },
     // Factor de tiempo real de cada modelo en su propio núcleo (por encima de 1, el equipo no da abasto).

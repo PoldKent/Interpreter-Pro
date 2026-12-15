@@ -10,12 +10,17 @@ import { krokoThreads } from './kroko-models.js';
 import { diag } from './diagnostics.js';
 import { takeEngineLock } from './engine-lock.js';
 import { initPrivacyUI } from './privacy-ui.js';
+import { LcBridge } from './lc-bridge.js';
+import { LcHybrid, LC_SILENT_MS } from './lc-hybrid.js';
 
 const $ = (id) => document.getElementById(id);
 
 // ---------- Ajustes ----------
 const DEFAULTS = {
   source: 'mic', micDeviceId: '', denoise: true, sysDeviceId: '', lang: 'auto', engine: 'kroko', settingsVersion: 0, mModel: 'base', model: 'base', device: 'auto', live: true,
+  // Programa para Windows 11: el texto en vivo lo escriben las Live Captions de Windows (más rápidas) y la frase
+  // definitiva, nuestro motor. Solo se muestra dentro del programa.
+  lcLive: true,
   floatCompact: true,
   // Dónde se muestran los subtítulos: en esta ventana, con los ajustes a un lado (acoplado), o en una ventana flotante.
   view: 'docked', sidePanel: true,
@@ -422,6 +427,8 @@ class StreamEngine {
     this.deliver();
     if (settings.live && segmenter.seg) {
       const live = this.dual.live();
+      // Con Live Captions escribiendo el texto en vivo, nuestro motor solo indica el idioma de la frase en curso.
+      if (lcActive()) { if (wordsOf(live.text).length >= 3) lcHybrid.hint = live.lang; lcRender(); return; }
       const text = clean(live.text);
       liveSeg = segmenter.seg.id;
       // Con un solo idioma elegido, el texto en el otro idioma no se muestra (ni queda el anterior).
@@ -713,6 +720,71 @@ function collapseRepeats(t) {
 }
 
 let liveSeg = 0;
+
+// ---------- Live Captions de Windows 11 (programa instalable) ----------
+// Dentro del programa para Windows 11 (windows/InterpreterPro), dos Live Captions ocultas (inglés y español)
+// escriben el texto en vivo unos 0,7 s después de cada palabra, frente a ~1,3 s de Kroko, y nuestro motor sigue
+// escribiendo la frase definitiva, más precisa (prueba exigente: Kroko 12,1 % de error frente al 19,0 % de las dos
+// Live Captions). Si Live Captions deja de escribir mientras se habla (no oye el mismo audio, o se cerró), el texto
+// en vivo vuelve a ser el de Kroko sin que la persona tenga que hacer nada. Ver js/lc-hybrid.js.
+const lcBridge = new LcBridge();
+const lcHybrid = new LcHybrid();
+let lcRunning = false;
+let lcFrame = 0;
+const lcActive = () => lcRunning && streaming() && settings.live && performance.now() - lcHybrid.lastChange < LC_SILENT_MS;
+
+function lcRender() {
+  if (!lcActive()) return;
+  if (settings.lang !== 'auto') lcHybrid.hint = settings.lang;
+  // Frases cerradas que esperan su versión final: su línea provisional se completa con las palabras que llegan tarde.
+  for (const id of lcHybrid.ids()) {
+    const p = lcHybrid.pending(id);
+    const t = clean(p.text);
+    const line = transcript.findPending(id);
+    if (line) { if (t && t !== line.text) transcript.revise(line, t, p.lang); }
+    else if (t && !transcript.lines.some((l) => l.pending && l.seg > id)) transcript.addPending(id, t, p.lang);
+  }
+  const live = lcHybrid.live();
+  if (segmenter.seg) liveSeg = segmenter.seg.id;
+  transcript.setLive(clean(live.text), live.lang, true);
+}
+
+lcBridge.onText = (lang, text, now, baseline) => {
+  lcHybrid.feed(lang, text, now, baseline);
+  if (running && !lcFrame) lcFrame = requestAnimationFrame(() => { lcFrame = 0; lcRender(); });
+};
+lcBridge.onStatus = (state, detail) => {
+  diag.note('Live Captions', detail ? `${state}: ${detail}` : state);
+  if (state === 'error' && running) showNote(`No se pudieron abrir los subtítulos en directo de Windows (${detail || 'error desconocido'}). El texto en vivo lo escribe Interpreter Pro.`);
+};
+lcBridge.hello().then((info) => { document.body.dataset.lc = String(!!(info && info.liveCaptions)); });
+
+// Live Captions abierta pero sin escribir nada mientras nuestro motor ya escribió varias frases: no oye el mismo
+// audio. Se avisa una vez por sesión; el texto en vivo sigue siendo el de Kroko.
+let lcFinals = 0, lcWarned = false;
+function lcCheckDeaf(m) {
+  if (!lcRunning || lcBridge.state !== 'ready' || lcWarned || !clean(m.text)) return;
+  if (++lcFinals >= 4 && performance.now() - lcHybrid.lastChange > 20000) {
+    lcWarned = true;
+    diag.note('Live Captions', 'no oye el audio');
+    showNote('Los subtítulos en directo de Windows no están oyendo esta conversación, así que el texto en vivo lo escribe Interpreter Pro. Live Captions oye los altavoces predeterminados de Windows y, si se activa «Incluir audio del micrófono» en sus ajustes, el micrófono predeterminado.');
+  }
+}
+
+function lcStart() {
+  lcRunning = false; lcFinals = 0; lcWarned = false;
+  if (!lcBridge.usable || !settings.lcLive || !streaming()) return;
+  // Solo cuentan las palabras dichas desde ahora: el texto que Live Captions ya mostraba es de antes.
+  lcHybrid.reset(performance.now());
+  lcBridge.start();
+  lcRunning = true;
+}
+
+function lcStop() {
+  if (!lcRunning) return;
+  lcRunning = false;
+  lcBridge.stop();
+}
 // Menos de ~0,45 s de voz suele ser un golpe, una respiración o ruido, y es donde los modelos inventan frases.
 const MIN_VOICED = 15;
 // Frases esperando la corrección de la tarjeta gráfica (perfil con GPU): id de frase -> { at, live, liveLang,
@@ -910,6 +982,12 @@ function commitFinal(m) {
 }
 
 function onResult(m, kind) {
+  if (m.kind === 'final' && lcHybrid.ids().includes(m.segment)) {
+    // La versión de nuestro motor sustituye al texto de Live Captions de esta frase.
+    lcHybrid.done(m.segment, clean(m.text), m.lang);
+    if (lcActive()) requestAnimationFrame(lcRender);
+  }
+  if (m.kind === 'final' && kind === 'kroko') lcCheckDeaf(m);
   if (m.kind === 'final' && pairs.has(m.segment)) { pairResult(m, kind); return; }
   // Corrección de una frase que ya no la espera (se cerró sin texto de Kroko): no se añade sin comparar.
   if (kind === 'whisper' && streaming()) return;
@@ -931,8 +1009,19 @@ function onSamples(samples) {
   // Kroko escucha sin cortes: recibe todo el audio, no solo las frases.
   const stream = streaming();
   if (stream && running) engines.kroko.feed(samples);
+  const now = performance.now(), head = segmenter.total + segmenter.pending.length + samples.length;
   for (const ev of segmenter.push(samples)) {
     if (ev.type === 'start') lastLiveLen = 0;
+    // Con Live Captions: la frase se cierra en el momento en que terminó su audio (siempre, para que cada palabra de
+    // Live Captions quede en su frase aunque ahora no se muestre); su texto provisional es el de Live Captions y se
+    // completa con las palabras que lleguen tarde hasta que llega la versión final.
+    if (ev.type === 'end' && ev.seg.voiced >= MIN_VOICED && lcRunning) lcHybrid.close(ev.seg.id, now - (head - ev.seg.end) / 16);
+    if (ev.type === 'end' && ev.seg.voiced >= MIN_VOICED && lcActive()) {
+      lcRender();
+      const p = lcHybrid.pending(ev.seg.id);
+      asr.submitFinal(ev.seg, Segmenter.audioOf(ev.seg), p && p.text ? { text: clean(p.text), lang: p.lang } : {});
+      continue;
+    }
     // Menos de ~0,3 s de voz suele ser un golpe o un ruido: no se transcribe.
     if (ev.type === 'end' && ev.seg.voiced >= MIN_VOICED) {
       // El texto provisional se queda en su sitio (más tenue) hasta que llega la versión final. Su idioma sirve
@@ -941,6 +1030,7 @@ function onSamples(samples) {
       if (live) transcript.addPending(ev.seg.id, live.text, live.lang);
       asr.submitFinal(ev.seg, Segmenter.audioOf(ev.seg), live || {});
     }
+    else if (ev.type === 'end' && lcActive()) continue; // golpe o ruido: sus palabras, si las hay, siguen en vivo
     else if (ev.type === 'end' && liveSeg === ev.seg.id) transcript.setLive('', '');
     if (ev.type === 'grow' && settings.live && !stream) {
       // Recalcula la línea en vivo en cuanto el motor queda libre: Moonshine cada ~0,25 s de audio nuevo,
@@ -999,6 +1089,7 @@ async function start() {
     listDevices();
     if (settings.historyMode === 'manual') startRecording();
     if (streaming()) engines.kroko.reset();
+    lcStart();
     running = true;
     diag.sessionStart();
     document.body.dataset.running = 'true';
@@ -1025,7 +1116,9 @@ async function start() {
 
 function stop() {
   const seg = segmenter.flush();
+  if (seg && seg.voiced > 6 && lcRunning) { lcHybrid.close(seg.id, performance.now()); lcRender(); }
   if (seg && seg.voiced > 6) asr.submitFinal(seg, Segmenter.audioOf(seg));
+  lcStop();
   if (streaming()) engines.kroko.flush();
   // La grabación se cierra antes de liberar el micrófono para no perder los últimos segundos de audio.
   const rec = recording;

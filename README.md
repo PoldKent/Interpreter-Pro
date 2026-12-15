@@ -54,7 +54,7 @@ El texto puede seleccionarse y copiarse como cualquier otro texto, sin botones a
 
 1. Abra **[poldkent.github.io/Interpreter-Pro](https://poldkent.github.io/Interpreter-Pro/)** en Chrome o Edge.
 2. En la portada, elija dónde ver los subtítulos: **En esta ventana** (junto a los ajustes) o **En una ventana flotante** (siempre visible sobre las demás aplicaciones). Se puede cambiar en cualquier momento, también mientras se escucha, con los botones «Ventana flotante» y «Acoplar».
-3. Pulse **Empezar** (o **Grabar** en el modo Manual). La primera vez, la aplicación pregunta qué desea subtitular: el sonido del equipo, el micrófono o ambos. Puede cambiarse después con «Cambiar» en la portada o en Ajustes → Qué escuchar.
+3. Pulse **Empezar**. Para guardar también el audio, active antes «Grabar el audio», debajo del botón. La primera vez, la aplicación pregunta qué desea subtitular: el sonido del equipo, el micrófono o ambos. Puede cambiarse después con «Cambiar» en la portada o en Ajustes → Qué escuchar.
 4. Si eligió el sonido del equipo en el navegador, una guía ilustrada indica cómo compartirlo: pulse **Compartir el sonido**, elija **«Toda la pantalla»**, active **«Compartir también el audio del sistema»** (viene desactivado) y pulse **«Compartir»**. Si falta un paso, la guía señala cuál.
 5. La primera vez se descargan los modelos; las siguientes veces se cargan desde el equipo.
 
@@ -91,7 +91,7 @@ El historial, los ajustes y los modelos se guardan en la carpeta «datos», junt
 El Historial es una pestaña junto a «Subtítulos» (y un botón en la portada). Muestra «Todo el texto», agrupado por día, y cada grabación por separado, con búsqueda en el texto. El modo se elige en Ajustes → Historial y grabaciones.
 
 - **Automático** (predeterminado): todo el texto se agrega a un único historial continuo, que puede descargarse en formato .txt.
-- **Manual con grabación:** el botón principal pasa a ser *Grabar*. Cada grabación, por ejemplo cada llamada, se guarda por separado con su texto y una copia del audio original en Opus: unos 11 MB por hora con una fuente y 14 MB por hora con dos (estéreo, con el micrófono a la izquierda y el sistema a la derecha).
+- **Manual con grabación** (o «Grabar el audio» en la portada): al pulsar *Empezar* se graba también el audio. Cada grabación, por ejemplo cada llamada, se guarda por separado con su texto y una copia del audio original en Opus: unos 11 MB por hora con una fuente y 14 MB por hora con dos (estéreo, con el micrófono a la izquierda y el sistema a la derecha).
   - En la pestaña **Historial** puede escucharla: seleccione una frase y pulse «Escuchar desde aquí», o pulse su hora. La frase que suena queda resaltada. También puede cambiarle el nombre, descargar el texto y el audio, o borrarla.
   - Puede activar el borrado automático de las grabaciones con más de 7, 30, 90 o 365 días.
 - Todo se guarda solo en este equipo (almacenamiento del navegador). Si borra los datos de navegación, también se borran las grabaciones: exporte las importantes.

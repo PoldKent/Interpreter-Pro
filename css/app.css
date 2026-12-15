@@ -66,6 +66,23 @@ button.ghost-light { background: rgba(255, 255, 255, .08); border-color: rgba(25
 button.ghost-light:hover { background: rgba(255, 255, 255, .14); }
 button.big-ghost { font-size: 16px; min-height: 54px; padding: 12px 22px; border-radius: 12px; }
 
+/* Botón de inicio: triángulo «reproducir»; con la grabación activada, punto rojo; en marcha, cuadrado «detener». */
+button.start-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+.start-ico { width: 0; height: 0; border-style: solid; border-width: 7px 0 7px 12px; border-color: transparent transparent transparent currentColor; flex: none; }
+button.big .start-ico { border-width: 9px 0 9px 15px; }
+body[data-rec="true"] .start-ico { width: 13px; height: 13px; border: 2px solid #fff; border-radius: 50%; background: #ff5a52; }
+button.big.start-btn { min-width: 260px; font-size: 20px; min-height: 60px; border-radius: 14px; }
+body[data-running="true"] .start-ico { width: 12px; height: 12px; border: 0; border-radius: 2px; background: currentColor; }
+
+/* Opciones del inicio: dónde ver los subtítulos y «Grabar el audio». */
+.cover-options { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; }
+button.rec-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 16px; border-radius: 12px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .1); color: #aab6c4; font-weight: 500; font-size: 14px; }
+button.rec-toggle:hover { color: #fff; }
+.rec-dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; flex: none; }
+button.rec-toggle[aria-pressed="true"] { color: #fff; font-weight: 600; background: rgba(214, 69, 61, .22); border-color: rgba(255, 110, 100, .55); }
+button.rec-toggle[aria-pressed="true"] .rec-dot { background: #ff5a52; border-color: #ff5a52; box-shadow: 0 0 0 3px rgba(255, 90, 82, .25); }
+.cover-menu .menu-history { display: inline-flex; align-items: center; }
+
 /* Dónde mostrar los subtítulos: en esta ventana o en una ventana flotante. */
 .view-pick { display: inline-flex; padding: 4px; gap: 4px; border-radius: 12px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .1); }
 .view-pick button { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 14px; border: 0; border-radius: 9px; background: transparent; color: #aab6c4; font-weight: 500; font-size: 14px; }

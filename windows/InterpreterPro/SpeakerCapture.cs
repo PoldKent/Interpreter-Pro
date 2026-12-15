@@ -8,7 +8,7 @@ using NAudio.Wave.SampleProviders;
 namespace InterpreterPro;
 
 // Sonido de los altavoces sin compartir la pantalla: WASAPI en modo «loopback» sobre la salida predeterminada de
-// Windows, como hacen Vibe (cpal) y Live Captions. Funciona igual en Windows 10 y 11.
+// Windows (o la que se elija en Ajustes), como hacen Vibe (cpal) y Live Captions. Funciona igual en Windows 10 y 11.
 //
 // Entrega a la página audio mono de 16 kHz en trozos de 20 ms (320 muestras, PCM de 16 bits). Windows no entrega
 // nada mientras no suena ningún sonido, así que, mientras se captura, el programa reproduce silencio en esa misma
@@ -36,7 +36,31 @@ internal sealed class SpeakerCapture : IDisposable
     public bool Running { get { lock (gate) return capture != null; } }
     public string DeviceName { get; private set; } = "";
 
-    public void Start()
+    // Salidas de audio activas, con el nombre que muestra Windows (por ejemplo, «Altavoces (Realtek(R) Audio)»).
+    public record Output(string id, string name, bool def);
+
+    public static List<Output> Outputs()
+    {
+        var list = new List<Output>();
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            string defId = "";
+            try { defId = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia).ID; } catch { /* sin salida */ }
+            foreach (var d in enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+            {
+                string name;
+                try { name = d.FriendlyName; } catch { name = "Salida de audio"; }
+                list.Add(new Output(d.ID, name, d.ID == defId));
+            }
+        }
+        catch { /* sin servicio de audio */ }
+        return list;
+    }
+
+    // deviceId vacío: la salida predeterminada de Windows (la que se oye). Si la salida elegida ya no existe
+    // (por ejemplo, se desconectaron los auriculares), se usa la predeterminada.
+    public void Start(string? deviceId = null)
     {
         lock (gate)
         {
@@ -44,7 +68,17 @@ internal sealed class SpeakerCapture : IDisposable
             try
             {
                 using var enumerator = new MMDeviceEnumerator();
-                var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+                MMDevice? device = null;
+                if (!string.IsNullOrEmpty(deviceId))
+                {
+                    try
+                    {
+                        var d = enumerator.GetDevice(deviceId);
+                        if (d.DataFlow == DataFlow.Render && d.State == DeviceState.Active) device = d;
+                    }
+                    catch { /* ya no existe */ }
+                }
+                device ??= enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
                 DeviceName = device.FriendlyName;
 
                 // Silencio en la salida que se captura: mantiene vivo el flujo «loopback» sin cambiar lo que se oye.

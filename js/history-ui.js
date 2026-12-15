@@ -137,7 +137,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
       b.addEventListener('click', () => openSettings && openSettings());
       tip.append(b, ' («Manual con grabación»).');
     } else if (selected === ALL) {
-      tip.textContent = 'Pulse «Grabar» para crear una grabación: cada frase quedará enlazada con su audio.';
+      tip.textContent = 'Pulse Empezar para crear una grabación: cada frase quedará enlazada con su audio.';
     } else tip.textContent = 'Esta grabación no contiene audio.';
   }
 

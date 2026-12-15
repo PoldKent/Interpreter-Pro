@@ -1,10 +1,10 @@
 // Captura de audio (micrófono, sistema o pestaña) a 16 kHz y corte en frases con un detector de voz por energía.
 
-import { NATIVE } from './native-audio.js';
+import { NATIVE, isNative } from './native-audio.js';
 
 const SR = 16000;
 export const DISPLAY = 'display';
-export { NATIVE };
+export { NATIVE, isNative };
 
 // Entradas que en realidad traen el sonido del sistema, de la preferida a la menos conveniente.
 // Un cable virtual (VB-Cable) va primero: si está instalado, es porque se usa para capturar los altavoces.
@@ -16,6 +16,14 @@ const LOOPBACK = [
 // Cable virtual: necesita que Windows envíe el sonido a «CABLE Input».
 export function isCable(label) {
   return loopbackRank(label) === 0;
+}
+// Nombre del dispositivo como lo muestra Windows: sin el prefijo que añade el navegador a los predeterminados
+// («Predeterminado - », «Comunicaciones - ») ni el código USB del final («(046d:0a8f)»).
+export function deviceName(label) {
+  return String(label || '')
+    .replace(/^(communications|comunicaciones|default|predeterminado|predeterminada)\s*-\s*/i, '')
+    .replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, '')
+    .trim();
 }
 export function loopbackRank(label) {
   const i = LOOPBACK.findIndex((re) => re.test(label || ''));
@@ -194,7 +202,7 @@ export class AudioCapture {
         mic.getTracks().forEach((t) => t.stop());
         mic = await ask(false);
       }
-      this.micLabel = label;
+      this.micLabel = deviceName(label);
       const entry = { kind: 'mic', stream: mic };
       // Un cable virtual ya trae audio limpio o del sistema: solo se limpia un micrófono real.
       if (denoise && !/cable|voicemeeter|vb-audio|stereo mix|mezcla est/i.test(label)) {
@@ -203,10 +211,10 @@ export class AudioCapture {
       streams.push(entry);
     }
     this.sysLabel = '';
-    if ((source === 'system' || source === 'both') && sysDeviceId === NATIVE) {
+    if ((source === 'system' || source === 'both') && isNative(sysDeviceId)) {
       // Los altavoces de Windows, directamente, a través del programa para Windows (js/native-audio.js).
       if (!this.native || !this.native.available) throw new Error('Los altavoces de Windows solo se pueden escuchar directamente desde el programa Interpreter Pro para Windows.');
-      const s = await this.native.open();
+      const s = await this.native.open(sysDeviceId);
       this.sysLabel = this.native.label;
       streams.push({ kind: 'system', stream: s });
     } else if ((source === 'system' || source === 'both') && sysDeviceId && sysDeviceId !== DISPLAY) {
@@ -216,7 +224,7 @@ export class AudioCapture {
       const s = await navigator.mediaDevices.getUserMedia({
         audio: { deviceId: { exact: sysDeviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
       });
-      this.sysLabel = (s.getAudioTracks()[0] || {}).label || '';
+      this.sysLabel = deviceName((s.getAudioTracks()[0] || {}).label);
       streams.push({ kind: 'system', stream: s });
     } else if (source === 'system' || source === 'both') {
       // La pantalla ya se compartió en el clic del usuario (ver requestDisplayAudio); si no, se pide ahora.

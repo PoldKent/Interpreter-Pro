@@ -1,4 +1,4 @@
-Interpreter Pro para Windows (versión 0.4, portable)
+Interpreter Pro para Windows (versión 0.5, portable)
 ====================================================
 
 Este programa muestra la misma aplicación Interpreter Pro que la página web, con estas ventajas:
@@ -24,8 +24,9 @@ Si Chrome bloquea la descarga del ZIP («este archivo es peligroso»)
 Cómo usarlo
   1. Descomprima el archivo ZIP y abra InterpreterPro.exe, dentro de la carpeta InterpreterPro.
   2. Si Windows muestra «Windows protegió su PC», pulse «Más información» y luego «Ejecutar de todas formas».
-  3. Pulse Empezar como en la página web. En «Sonido del equipo», la opción automática es «Altavoces de
-     Windows»: el programa escucha la salida de audio predeterminada (altavoces o auriculares).
+  3. Pulse Empezar como en la página web. En Ajustes › «Sonido del equipo» aparecen las salidas de audio
+     con los nombres de Windows. La primera, «Predeterminado - …», escucha la salida predeterminada
+     (altavoces o auriculares) aunque cambie; también puede elegir una salida concreta.
   4. Mientras escucha una grabación del Historial, el sonido del equipo no se transcribe, para no mezclar
      la grabación con la conversación.
 

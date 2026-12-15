@@ -2,6 +2,11 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.1.2] - 2026-12-15
+
+### Mejorado
+- **Mejor separación entre inglés y español cuando una persona responde sin pausa.** Si el paciente empieza a hablar en cuanto la doctora termina, las dos intervenciones quedaban en una sola frase y una de ellas se escribía en el idioma equivocado. Ahora la frase se corta donde el modelo de un idioma deja de escribir mientras el otro sigue. En la consulta médica con intérprete el error baja del 21,0 % al 18,8 %, y en el audio de la prueba del 7,3 % al 3,3 %; ninguna de las llamadas en un solo idioma empeora.
+
 ## [1.1.1] - 2026-12-15
 
 ### Mejorado

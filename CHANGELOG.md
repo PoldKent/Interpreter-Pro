@@ -10,6 +10,18 @@ Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](http
 ### Prueba de precisión (prueba.html)
 - Mide igual que la aplicación, con la pausa en los silencios largos (puede desactivarse con la casilla junto a «Usar mi propio audio»). El informe indica cuántas veces se pausó y qué parte del audio no hizo falta procesar.
 
+## [1.1.9] - 2026-12-15
+
+### Nuevo: programa portable para Windows 0.3 (Windows 10 y 11)
+- **Sonido de los altavoces sin compartir la pantalla ni instalar VB-Cable.** El programa escucha directamente la salida de audio predeterminada de Windows (WASAPI en modo *loopback*, como Vibe y Live Captions) y entrega el audio a la aplicación. En Ajustes, «Sonido del equipo» elige por defecto «Altavoces de Windows». En la prueba estándar con el audio simulado del programa, el error de las frases definitivas es el mismo que por micrófono (4,0 % frente a 4,3 %) y el texto aparece igual de rápido (1,73 s frente a 1,69 s de mediana).
+- **También en Windows 10** (versión 2004 o posterior), por ejemplo en un portátil sin Live Captions: todo el texto lo escribe Interpreter Pro, como en el navegador. En Windows 11 sigue el modo híbrido con Live Captions.
+- **Portable de verdad:** se descomprime y se abre, sin instalar nada. El historial, los ajustes y los modelos descargados se guardan en la carpeta «datos», junto al programa (los de la versión anterior se trasladan solos). Si la carpeta no se puede modificar, se usa %LOCALAPPDATA%\InterpreterPro.
+- **Actualización automática:** al abrirse y cada 6 horas, el programa comprueba si hay una versión nueva, la descarga en segundo plano, comprueba su huella SHA-256 y ofrece «Reiniciar y actualizar». Nunca se reinicia en medio de una transcripción: si no se pulsa, se instala al cerrar. La versión anterior queda en «version-anterior».
+- Mientras se escucha una grabación del Historial, el sonido del equipo no se transcribe, para no mezclarla con la conversación.
+
+### Publicación
+- **Cada versión se publica también como release de GitHub**, con el programa adjunto (InterpreterPro-Windows.zip). El enlace de descarga es público y fijo: https://github.com/PoldKent/Interpreter-Pro/releases/latest. En la web, si hay que compartir la pantalla en Windows, Ajustes ofrece el programa.
+
 ## [1.1.8] - 2026-12-15
 
 ### Prueba de precisión y velocidad

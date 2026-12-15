@@ -1,4 +1,4 @@
-name: Programa de Interpreter Pro para Windows 11
+name: Programa de Interpreter Pro para Windows
 
 on:
   push:
@@ -27,7 +27,7 @@ jobs:
           --self-contained true -p:PublishSingleFile=false -p:DebugType=none -o publicar/InterpreterPro
 
       - name: Añadir instrucciones
-        run: Copy-Item windows/InterpreterPro/LEEME.txt publicar/
+        run: Copy-Item windows/InterpreterPro/LEEME.txt publicar/InterpreterPro/
 
       - name: Leer la versión
         id: version
@@ -38,6 +38,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: InterpreterPro-Windows11-${{ steps.version.outputs.valor }}
+          name: InterpreterPro-Windows-${{ steps.version.outputs.valor }}
           path: publicar/
           retention-days: 30

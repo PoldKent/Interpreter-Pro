@@ -12,6 +12,8 @@ import { takeEngineLock } from './engine-lock.js';
 import { SilenceGate } from './silence-gate.js';
 import { initPrivacyUI } from './privacy-ui.js';
 import { LcBridge } from './lc-bridge.js';
+import { NativeAudio, NATIVE } from './native-audio.js';
+import { setupProgramUpdate, PROGRAM_PAGE } from './program-update.js';
 import { LcHybrid, LC_SILENT_MS } from './lc-hybrid.js';
 
 const $ = (id) => document.getElementById(id);
@@ -771,6 +773,10 @@ let liveSeg = 0;
 // Live Captions). Si Live Captions deja de escribir mientras se habla (no oye el mismo audio, o se cerró), el texto
 // en vivo vuelve a ser el de Kroko sin que la persona tenga que hacer nada. Ver js/lc-hybrid.js.
 const lcBridge = new LcBridge();
+// Dentro del programa para Windows (0.3 o posterior), el sonido del equipo puede llegar directamente de los altavoces
+// de Windows, sin compartir la pantalla ni instalar VB-Cable (js/native-audio.js). Funciona en Windows 10 y 11.
+const nativeAudio = new NativeAudio(lcBridge);
+const nativeOk = () => nativeAudio.available;
 const lcHybrid = new LcHybrid();
 let lcRunning = false;
 let lcFrame = 0;
@@ -800,7 +806,23 @@ lcBridge.onStatus = (state, detail) => {
   diag.note('Live Captions', detail ? `${state}: ${detail}` : state);
   if (state === 'error' && running) showNote(`No se pudieron abrir los subtítulos en directo de Windows (${detail || 'error desconocido'}). El texto en vivo lo escribe Interpreter Pro.`);
 };
-lcBridge.hello().then((info) => { document.body.dataset.lc = String(!!(info && info.liveCaptions)); });
+lcBridge.hello().then((info) => {
+  document.body.dataset.lc = String(!!(info && info.liveCaptions));
+  if (info && info.loopback) listDevices();
+});
+nativeAudio.onError = (detail) => {
+  diag.note('Altavoces de Windows', detail || 'error');
+  if (running) showNote(`Se dejó de escuchar los altavoces de Windows${detail ? ` (${detail})` : ''}. Pulse Detener y luego Empezar para volver a abrir la salida de audio predeterminada.`);
+};
+setupProgramUpdate(lcBridge, () => running || starting);
+// Una grabación del Historial que se escucha también sale por los altavoces: mientras suena, no se transcribe.
+{
+  const hp = document.getElementById('hp-audio');
+  if (hp) {
+    const sync = () => { nativeAudio.muted = !hp.paused && !hp.ended; };
+    for (const ev of ['play', 'playing', 'pause', 'ended', 'emptied']) hp.addEventListener(ev, sync);
+  }
+}
 
 // Prueba de precisión y velocidad (Opciones avanzadas): se abre en esta misma ventana (dentro del programa de
 // Windows 11, así sigue conectada a Live Captions). Si se está escuchando, se detiene antes.
@@ -1047,6 +1069,7 @@ function onResult(m, kind) {
 
 // ---------- Captura ----------
 const capture = new AudioCapture(onSamples);
+capture.native = nativeAudio;
 const segmenter = new Segmenter(SEGMENTATION);
 let running = false;
 let lastLiveLen = 0;
@@ -1302,6 +1325,7 @@ async function listDevices() {
   const sys = $('sys-device');
   const loops = loopbacks();
   sys.replaceChildren(new Option('Automático (recomendado)', ''));
+  if (nativeOk()) sys.append(new Option('Altavoces de Windows (directo, sin compartir la pantalla)', NATIVE));
   if (loops.length) {
     const g = document.createElement('optgroup');
     g.label = 'Entradas que capturan el audio del sistema';
@@ -1314,10 +1338,11 @@ async function listDevices() {
   if (!navigator.mediaDevices.getDisplayMedia) share.disabled = true;
   sys.append(share);
   const keep = settings.sysDeviceId;
-  const valid = keep === DISPLAY || loops.some((d) => d.deviceId === keep);
+  // NATIVE sigue siendo válido fuera del programa (o antes de que responda): se resuelve en resolveSysDevice().
+  const valid = keep === DISPLAY || keep === NATIVE || loops.some((d) => d.deviceId === keep);
   // Un ajuste guardado que apunta a un micrófono (de versiones anteriores) vuelve a Automático.
   if (keep && !valid && named) { settings.sysDeviceId = ''; saveSettings(); }
-  sys.value = valid ? keep : '';
+  sys.value = valid && (keep !== NATIVE || nativeOk()) ? keep : '';
   showSysChoice();
 }
 
@@ -1333,7 +1358,10 @@ function loopbacks() {
 
 function resolveSysDevice() {
   const chosen = settings.sysDeviceId;
+  if (chosen === NATIVE && nativeOk()) return NATIVE;
   if (chosen === DISPLAY || loopbacks().some((d) => d.deviceId === chosen)) return chosen;
+  // En el programa para Windows, lo automático es escuchar los altavoces directamente.
+  if (nativeOk()) return NATIVE;
   const best = loopbacks()[0];
   return best ? best.deviceId : DISPLAY;
 }
@@ -1349,7 +1377,11 @@ function showSysChoice() {
   const canShare = shareKind() !== 'none';
   const cableName = (d) => (isCable(d.label) ? 'VB-Cable' : 'una entrada que capta el sonido del equipo');
   let state; let icon; let title; let text; let actions = [];
-  if (dev) {
+  if (id === NATIVE) {
+    state = 'cable'; icon = '✓';
+    title = 'Se usan los altavoces de Windows';
+    text = 'El programa escucha directamente lo que suena por la salida de audio predeterminada de Windows, sin compartir la pantalla. Mientras escucha una grabación del Historial, ese sonido no se transcribe.';
+  } else if (dev) {
     state = 'cable'; icon = '✓';
     title = `Se usa ${cableName(dev)}`;
     text = `El sonido del equipo llega por «${dev.label}», sin compartir la pantalla.`;
@@ -1373,6 +1405,7 @@ function showSysChoice() {
       : 'Al pulsar Empezar, el navegador pedirá compartir la pantalla para obtener el sonido. Solo se utiliza el sonido.';
     actions = [['Ver cómo compartir el sonido', 'share']];
     if (WIN) actions.unshift(['Instalar VB-Cable (recomendado)', 'cable:0', true]);
+    if (WIN && !lcBridge.available) actions.push(['Programa para Windows (sin compartir la pantalla)', 'program']);
   } else {
     state = 'none'; icon = '!';
     title = 'Este navegador no puede captar el sonido del equipo';
@@ -1417,7 +1450,7 @@ function showSourceSummary() {
   }
   change.hidden = MOBILE;
   const dev = settings.source !== 'mic' ? inputs.find((d) => d.deviceId === resolveSysDevice()) : null;
-  const how = settings.source === 'mic' ? '' : dev && isCable(dev.label) ? ' con VB-Cable' : dev ? '' : ' (compartiendo la pantalla)';
+  const how = settings.source === 'mic' ? '' : resolveSysDevice() === NATIVE ? ' (altavoces de Windows)' : dev && isCable(dev.label) ? ' con VB-Cable' : dev ? '' : ' (compartiendo la pantalla)';
   const what = { mic: 'el micrófono', system: 'el sonido del equipo', both: 'el sonido del equipo y el micrófono' }[MOBILE ? 'mic' : settings.source];
   el.replaceChildren('Escucha ', Object.assign(document.createElement('strong'), { textContent: what + how }), '.');
 }
@@ -1879,6 +1912,7 @@ document.addEventListener('click', (e) => {
   if (a === 'scan') askDeviceNames();
   else if (a === 'share') openGuide('share', null, true);
   else if (a.startsWith('cable:')) openCable(Number(a.slice(6)));
+  else if (a === 'program') window.open(PROGRAM_PAGE, '_blank', 'noopener');
 });
 
 // ---------- Modo acoplado ----------
@@ -1966,6 +2000,7 @@ if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
 function systemVia() {
   const id = resolveSysDevice();
   if (id === DISPLAY) return 'compartir pantalla';
+  if (id === NATIVE) return 'altavoces de Windows (programa)';
   const d = inputs.find((x) => x.deviceId === id);
   return ['cable virtual', 'VoiceMeeter', 'mezcla estéreo'][d ? loopbackRank(d.label) : -1] || 'otra entrada';
 }

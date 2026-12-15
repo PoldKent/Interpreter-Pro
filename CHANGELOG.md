@@ -2,6 +2,14 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.1.3] - 2026-12-15
+
+### Corregido
+- Tras publicarse una versión nueva, el navegador podía seguir usando durante un tiempo los archivos guardados de la anterior. Ahora la aplicación comprueba siempre con el servidor si sus archivos cambiaron.
+
+### Prueba de precisión (prueba.html)
+- El audio de referencia se lee tal cual, sin el remuestreo del navegador, para que todos los equipos midan exactamente las mismas muestras. El informe indica la versión del corte de idioma que se usó.
+
 ## [1.1.2] - 2026-12-15
 
 ### Mejorado

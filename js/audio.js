@@ -1,7 +1,10 @@
 // Captura de audio (micrófono, sistema o pestaña) a 16 kHz y corte en frases con un detector de voz por energía.
 
+import { NATIVE } from './native-audio.js';
+
 const SR = 16000;
 export const DISPLAY = 'display';
+export { NATIVE };
 
 // Entradas que en realidad traen el sonido del sistema, de la preferida a la menos conveniente.
 // Un cable virtual (VB-Cable) va primero: si está instalado, es porque se usa para capturar los altavoces.
@@ -109,6 +112,7 @@ export class AudioCapture {
     this.meters = {}; // { mic: AnalyserNode, system: AnalyserNode }
     this.micLabel = '';
     this._buf = new Float32Array(512);
+    this.native = null; // NativeAudio: altavoces de Windows a través del programa para Windows
   }
 
   // Crea y activa el contexto de audio dentro del clic del usuario. Safari en iPhone y iPad solo permite
@@ -150,6 +154,7 @@ export class AudioCapture {
       streams.forEach((x) => x.stream.getTracks().forEach((t) => t.stop()));
       if (display) display.getTracks().forEach((t) => t.stop());
       if (this.nsCtx) { this.nsCtx.close().catch(() => {}); this.nsCtx = null; this.nsNode = null; }
+      if (this.native) this.native.close();
       throw err;
     }
     this.streams = streams.map((x) => x.stream);
@@ -198,7 +203,13 @@ export class AudioCapture {
       streams.push(entry);
     }
     this.sysLabel = '';
-    if ((source === 'system' || source === 'both') && sysDeviceId && sysDeviceId !== DISPLAY) {
+    if ((source === 'system' || source === 'both') && sysDeviceId === NATIVE) {
+      // Los altavoces de Windows, directamente, a través del programa para Windows (js/native-audio.js).
+      if (!this.native || !this.native.available) throw new Error('Los altavoces de Windows solo se pueden escuchar directamente desde el programa Interpreter Pro para Windows.');
+      const s = await this.native.open();
+      this.sysLabel = this.native.label;
+      streams.push({ kind: 'system', stream: s });
+    } else if ((source === 'system' || source === 'both') && sysDeviceId && sysDeviceId !== DISPLAY) {
       if (source === 'both' && sysDeviceId === micDeviceId) {
         throw new Error('El micrófono y el audio del sistema corresponden al mismo dispositivo. Seleccione otro en Ajustes.');
       }
@@ -299,6 +310,7 @@ export class AudioCapture {
     if (this.ctx) { this.ctx.close(); this.ctx = null; }
     if (this.nsNode) { try { this.nsNode.port.postMessage('destroy'); } catch (e) { /* */ } this.nsNode = null; }
     if (this.nsCtx) { this.nsCtx.close(); this.nsCtx = null; }
+    if (this.native) this.native.close();
     this.meters = {};
   }
 }

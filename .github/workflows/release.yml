@@ -1,0 +1,106 @@
+name: Release
+
+# Cada versión nueva que llega a main se publica en la web (GitHub Pages, desde main) y, además, como release
+# de GitHub con el programa portable para Windows adjunto. El número de versión es el de la web (index.html,
+# id="app-version"); si ya existe un release con ese número, no se hace nada.
+#
+# El release lleva siempre dos archivos con el mismo nombre, para que los enlaces de «latest» no cambien:
+#   InterpreterPro-Windows.zip   el programa (carpeta InterpreterPro, sin instalador)
+#   InterpreterPro-Windows.json  versión del programa, dirección del ZIP y su huella SHA-256; el programa lo lee
+#                                para actualizarse solo (windows/InterpreterPro/Updater.cs)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    outputs:
+      web: ${{ steps.v.outputs.web }}
+      crear: ${{ steps.v.outputs.crear }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Leer la versión y comprobar si ya hay release
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          web=$(grep -oP 'id="app-version">v\K[0-9]+\.[0-9]+\.[0-9]+' index.html | head -1)
+          test -n "$web" || { echo "No se encontró la versión en index.html"; exit 1; }
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+          if gh release view "v$web" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "Ya existe el release v$web."
+            echo "crear=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "crear=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  publicar:
+    needs: comprobar
+    if: needs.comprobar.outputs.crear == 'true'
+    runs-on: windows-latest
+    env:
+      WEB: ${{ needs.comprobar.outputs.web }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # Carpeta autocontenida, no un único .exe comprimido: Chrome bloquea ese formato como «peligroso».
+      - name: Compilar el programa
+        run: >
+          dotnet publish windows/InterpreterPro/InterpreterPro.csproj -c Release -r win-x64
+          --self-contained true -p:PublishSingleFile=false -p:DebugType=none -o publicar/InterpreterPro
+
+      - name: Empaquetar
+        shell: pwsh
+        run: |
+          Copy-Item windows/InterpreterPro/LEEME.txt publicar/InterpreterPro/
+          Compress-Archive -Path publicar/InterpreterPro -DestinationPath InterpreterPro-Windows.zip
+          $prog = ([xml](Get-Content windows/InterpreterPro/InterpreterPro.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          $hash = (Get-FileHash InterpreterPro-Windows.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $repo = $env:GITHUB_REPOSITORY
+          [ordered]@{
+            version = "$prog"
+            web     = "$env:WEB"
+            url     = "https://github.com/$repo/releases/download/v$env:WEB/InterpreterPro-Windows.zip"
+            sha256  = $hash
+            size    = (Get-Item InterpreterPro-Windows.zip).Length
+            page    = "https://github.com/$repo/releases/tag/v$env:WEB"
+          } | ConvertTo-Json | Set-Content -Encoding utf8NoBOM InterpreterPro-Windows.json
+          Get-Content InterpreterPro-Windows.json
+
+          # Notas: la sección de esta versión en CHANGELOG.md.
+          $lines = Get-Content CHANGELOG.md -Encoding utf8
+          $start = ($lines | Select-String -SimpleMatch "## [$env:WEB]" | Select-Object -First 1).LineNumber
+          $notes = @()
+          if ($start) {
+            for ($i = $start; $i -lt $lines.Count; $i++) {
+              if ($lines[$i] -match '^## \[') { break }
+              $notes += $lines[$i]
+            }
+          }
+          $notes += ''
+          $notes += '### Descargas'
+          $notes += "- **Aplicación web:** https://poldkent.github.io/Interpreter-Pro/ (se actualiza sola)."
+          $notes += "- **Programa portable para Windows $prog** (Windows 10 versión 2004 o posterior y Windows 11): descargue **InterpreterPro-Windows.zip**, descomprímalo y abra ``InterpreterPro.exe``. No se instala; las versiones anteriores se actualizan solas."
+          Set-Content -Encoding utf8NoBOM notas.md ($notes -join "`n")
+
+      - name: Crear el release
+        shell: pwsh
+        run: >
+          gh release create "v$env:WEB" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA
+          --title "Interpreter Pro $env:WEB" --notes-file notas.md
+          InterpreterPro-Windows.zip InterpreterPro-Windows.json

@@ -33,6 +33,7 @@ Live Captions (solo Windows 11)
   - Live Captions debe estar configurado, con el inglés y el español descargados
     (Live Captions › Ajustes › Cambiar idioma). El programa abre dos Live Captions ocultas, una en inglés
     y otra en español, y las cierra al salir. El idioma que tenía configurado en Live Captions se conserva.
+    Si tenía Live Captions abierto, el programa lo cierra al pulsar Empezar y lo vuelve a abrir al salir.
   - Live Captions oye los mismos altavoces que Interpreter Pro y, si activa «Incluir audio del micrófono»
     en sus ajustes, también el micrófono predeterminado.
   - Para volver al texto en vivo de Interpreter Pro: Ajustes › Opciones avanzadas › desmarque

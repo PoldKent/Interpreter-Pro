@@ -77,6 +77,15 @@ function anchor(prev, n) {
   return -1;
 }
 
+// Quita las n primeras palabras (los signos sueltos no cuentan, como en `done`, y también se quitan, también los que
+// quedan justo después).
+function skipWords(words, n) {
+  let i = 0;
+  for (let k = 0; i < words.length && k < n; i++) if (words[i].n) k++;
+  while (i < words.length && !words[i].n) i++; // ni un guion suelto al principio del texto que queda
+  return words.slice(i);
+}
+
 // Proporción de palabras frecuentes del idioma de cada instancia: la que oye su propio idioma escribe frases
 // naturales; la otra intenta escribir el audio en un idioma que no es (texto con menos palabras comunes).
 function fluency(words, lang) {
@@ -119,8 +128,8 @@ export class LcHybrid {
 
   span(from, to, hint, trim = null) {
     let en = this.streams.en.between(from, to, this.lat), es = this.streams.es.between(from, to, this.lat);
-    if (trim && trim.lang === 'en') en = en.slice(trim.n);
-    if (trim && trim.lang === 'es') es = es.slice(trim.n);
+    if (trim && trim.lang === 'en') en = skipWords(en, trim.n);
+    if (trim && trim.lang === 'es') es = skipWords(es, trim.n);
     const lang = this.pick(en, es, hint);
     const words = lang === 'en' ? en : es;
     return { lang, text: words.map((x) => x.w).join(' '), words };
@@ -159,7 +168,8 @@ export class LcHybrid {
     if (!text || this.closed.length) return;
     const tail = split(text).map(norm).filter(Boolean).slice(-3);
     const l = lang || p.lang;
-    const head = this.streams[l].between(this.liveFrom, Infinity, this.lat).slice(0, 3);
+    // Los signos sueltos (un guion, puntos suspensivos) no cuentan, igual que en `tail`.
+    const head = this.streams[l].between(this.liveFrom, Infinity, this.lat).filter((x) => x.n).slice(0, 3);
     for (let k = Math.min(tail.length, head.length); k >= 1; k--) {
       const same = head.slice(0, k).every((x, j) => x.n === tail[tail.length - k + j]);
       if (same) { this.trim = { lang: l, n: k }; return; }

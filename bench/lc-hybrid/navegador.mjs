@@ -1,7 +1,7 @@
 // Prueba de la aplicación real (index.html en Chromium) en el modo de Windows 11, con Live Captions simuladas.
 // El audio de la prueba de precisión entra por un micrófono falso; un sustituto del programa de Windows
 // (window.chrome.webview) responde como él y envía el texto de dos Live Captions simuladas, con el mismo modelo que
-// sim.mjs (0,45-1,1 s de retraso, ráfagas, correcciones, la instancia del otro idioma escribe a medias). Se hace
+// sim.mjs (0,45-1,1 s de retraso, ráfagas, correcciones, la instancia del otro idioma escribe el 80 % de las palabras, sin tildes). Se hace
 // también sin el programa (navegador normal) y se comparan:
 //   - el error de las frases definitivas (debe ser el mismo: siguen siendo de nuestro motor),
 //   - el retraso con que cada palabra aparece en pantalla (texto en vivo o línea),
@@ -96,7 +96,7 @@ async function run(withLc) {
   if (withLc) await page.addInitScript(hostMock, { segments: REF.segments, lat: 700 });
   else await page.addInitScript(plainGum);
   await page.goto('http://127.0.0.1:8123/?pruebas');
-  await page.waitForFunction(() => window.crossOriginIsolated !== undefined);
+  await page.waitForFunction(() => window.crossOriginIsolated === true);
   await page.locator('#workspace [data-action="start"], [data-action="start"]').first().click();
   // Registro de lo visible cada 50 ms: texto de las líneas y del texto en vivo de la ventana acoplada.
   await page.evaluate(() => {

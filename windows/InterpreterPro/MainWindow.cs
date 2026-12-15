@@ -85,7 +85,8 @@ internal sealed class MainWindow : Window
             if (ours && e.PermissionKind == CoreWebView2PermissionKind.Microphone)
                 e.State = CoreWebView2PermissionState.Allow;
         };
-        // Los enlaces a otros sitios (guías, donaciones) se abren en el navegador de la persona.
+        // Los enlaces a otros sitios (guías, donaciones) se abren en el navegador de la persona. Solo direcciones web:
+        // nunca se pasa a Windows un archivo local ni otro tipo de enlace.
         core.NewWindowRequested += async (_, e) =>
         {
             // La ventana flotante de los subtítulos: una ventana propia, siempre encima y transparente.
@@ -112,7 +113,12 @@ internal sealed class MainWindow : Window
                 finally { deferral.Complete(); }
                 return;
             }
-            if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var u) && u.Host != home.Host && u.Scheme != "about")
+            if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var u)) { e.Handled = true; return; }
+            // about:blank se queda en una ventana del propio programa, como antes; cualquier otro esquema que no sea web
+            // (file:, ms-settings:, etc.) se ignora.
+            if (u.Scheme == "about") return;
+            if (u.Scheme != Uri.UriSchemeHttps && u.Scheme != Uri.UriSchemeHttp) { e.Handled = true; return; }
+            if (u.Host != home.Host)
             {
                 e.Handled = true;
                 try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri) { UseShellExecute = true }); } catch { /* sin navegador */ }

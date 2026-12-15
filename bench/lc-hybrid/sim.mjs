@@ -19,8 +19,9 @@ import { REFERENCIA, REFERENCIA_EXIGENTE } from '../../js/bench-ref.js';
 import { LcHybrid, LC_LATENCY_MS } from '../../js/lc-hybrid.js';
 
 const args = process.argv.slice(2);
-const which = args.find((a) => !a.startsWith('--')) || 'todas';
 const seedArg = args.indexOf('--semilla');
+// El valor de --semilla no es el nombre de la prueba.
+const which = args.find((a, i) => !a.startsWith('--') && (seedArg < 0 || i !== seedArg + 1)) || 'todas';
 let seed = seedArg >= 0 ? Number(args[seedArg + 1]) : 7;
 const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
 const gauss = () => { let u = 0; for (let i = 0; i < 6; i++) u += rnd(); return u - 3; };
@@ -101,7 +102,8 @@ function run(ref, name) {
     // Idioma que ve nuestro motor en la frase en curso.
     const open = vad[vi];
     if (open && now >= open.start + 1300 && now < open.closeAt) {
-      const last = spoken.filter((x) => x.t <= now - 1300 + 1280 && x.t >= open.start).pop();
+      // Nuestro motor da el idioma del audio con ~1,3 s de retraso: ve lo dicho hasta hace 1,3 s, no hasta ahora.
+      const last = spoken.filter((x) => x.t <= now - 1300 && x.t >= open.start).pop();
       if (last) h.hint = last.lang;
     }
     // Cierre de frase.
@@ -124,7 +126,8 @@ function run(ref, name) {
       stats.truth += inst.length;
       stats.missing += inst.filter((x) => !got.has(x)).length;
       stats.extra += pend.words.filter((w) => !(w.src.tt > lo && w.src.tt <= p.end)).length;
-      const text = truthAll.filter((x) => x.lang === truthAll[truthAll.length - 1]?.lang).map((x) => x.w).join(' ');
+      // La frase definitiva tiene todas las palabras dichas, también las del otro idioma si la frase los mezcla.
+      const text = truthAll.map((x) => x.w).join(' ');
       h.done(p.id, text, truthAll.length ? truthAll[truthAll.length - 1].lang : lang);
       // Palabras de frases ya definitivas que aún se verían en vivo.
       const live = h.live();

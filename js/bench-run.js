@@ -4,6 +4,7 @@
 import { REFERENCIA } from './bench-ref.js';
 import { correctedWer } from './bench-core.js';
 import { runLive } from './bench-live.js';
+import { SPLIT_SILENCE } from './kroko.js';
 import { makeChooser } from './bench-choose.js';
 
 const $ = (id) => document.getElementById(id);
@@ -74,10 +75,33 @@ async function decodeTo16k(arrayBuffer) {
   return rendered.getChannelData(0).slice();
 }
 
+// WAV PCM de 16 bits, mono, a 16 kHz (como el audio de referencia): se lee tal cual, sin pasar por el remuestreo del
+// navegador (que cambia de un navegador a otro), para que todos los equipos midan exactamente las mismas muestras.
+function readPcm16k(buf) {
+  const v = new DataView(buf);
+  const tag = (o) => String.fromCharCode(v.getUint8(o), v.getUint8(o + 1), v.getUint8(o + 2), v.getUint8(o + 3));
+  if (buf.byteLength < 44 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') return null;
+  let fmt = null;
+  for (let o = 12; o + 8 <= buf.byteLength;) {
+    const id = tag(o), size = v.getUint32(o + 4, true), body = o + 8;
+    if (id === 'fmt ') fmt = { format: v.getUint16(body, true), channels: v.getUint16(body + 2, true), rate: v.getUint32(body + 4, true), bits: v.getUint16(body + 14, true) };
+    else if (id === 'data') {
+      if (!fmt || fmt.format !== 1 || fmt.channels !== 1 || fmt.rate !== 16000 || fmt.bits !== 16) return null;
+      const n = Math.min(size, buf.byteLength - body) >> 1;
+      const out = new Float32Array(n);
+      for (let i = 0; i < n; i++) out[i] = v.getInt16(body + i * 2, true) / 32768;
+      return out;
+    }
+    o = body + size + (size & 1);
+  }
+  return null;
+}
+
 async function loadReferenceAudio() {
-  const res = await fetch(REFERENCIA.archivo);
+  const res = await fetch(REFERENCIA.archivo, { cache: 'no-store' });
   if (!res.ok) throw new Error('no se pudo cargar el audio de referencia');
-  return decodeTo16k(await res.arrayBuffer());
+  const buf = await res.arrayBuffer();
+  return readPcm16k(buf) || decodeTo16k(buf);
 }
 
 // ---------- Ejecución ----------
@@ -240,7 +264,7 @@ Fecha: ${new Date().toISOString().slice(0, 16).replace('T', ' ')}
 Equipo: ${m.so}, ${m.navegador}, ${m.nucleos} procesadores lógicos, memoria ${m.memoria}
 Tarjeta gráfica útil (WebGPU): ${m.webgpu}${m.adaptador ? ' — ' + m.adaptador : ''}
 Audio: ${state.audioName === 'referencia' ? 'referencia (bilingüe, 89 s)' : 'propio (' + state.audioName + ')'}
-Motor web medido: Kroko inglés + español (texto en vivo), en la CPU\nVersión de la prueba: 3 (retraso medido con el reloj en este equipo)
+Motor web medido: Kroko inglés + español (texto en vivo), en la CPU\nVersión de la prueba: 4 (audio leído sin remuestrear; corte de idioma por silencio de un modelo: ${SPLIT_SILENCE ? String(SPLIT_SILENCE).replace('.', ',') + ' s' : 'no'})
 
 PRECISIÓN · SIN tarjeta gráfica (Kroko en la CPU — tasa de error de palabra, menos es mejor)
   Global:  ${pct(r.wer.global.rate)}  (${r.wer.global.dist} errores en ${r.wer.global.refWords} palabras)
@@ -286,7 +310,7 @@ ${texto}
     const f = e.target.files[0];
     if (!f) return;
     setStatus('Cargando su audio…');
-    try { state.audio = await decodeTo16k(await f.arrayBuffer()); state.audioName = f.name; $('empezar').disabled = false; setStatus('Audio propio cargado: ' + f.name + '. Pulse «Empezar la prueba».'); }
+    try { const fb = await f.arrayBuffer(); state.audio = readPcm16k(fb) || await decodeTo16k(fb); state.audioName = f.name; $('empezar').disabled = false; setStatus('Audio propio cargado: ' + f.name + '. Pulse «Empezar la prueba».'); }
     catch (err) { setStatus('No se pudo leer el audio: ' + err.message); }
   };
   $('copiar').onclick = async () => { try { await navigator.clipboard.writeText($('informe').value); $('copiar').textContent = 'Copiado'; setTimeout(() => $('copiar').textContent = 'Copiar el informe', 1500); } catch (e) { $('informe').select(); } };

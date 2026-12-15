@@ -116,7 +116,7 @@ const start = (page) => page.locator('#workspace [data-action="start"], [data-ac
   await page.locator('#foot-upd').click();
   await page.waitForFunction(() => /al día/.test(document.getElementById('upd-status').textContent) && /programa para Windows está al día/.test(document.getElementById('upd-status').textContent), null, { timeout: 15000 }).catch(() => {});
   const s1 = await page.evaluate(() => ({ text: document.getElementById('upd-status').textContent, versions: document.getElementById('upd-versions').textContent, apply: !document.getElementById('upd-apply').hidden }));
-  ok('actualizaciones: página y programa al día', /La aplicación está al día \(v1\.3\.0\)/.test(s1.text) && /programa para Windows está al día/.test(s1.text) && !s1.apply, `${s1.versions} · ${s1.text}`);
+  ok('actualizaciones: página y programa al día', /La aplicación está al día \(v1\.3\.1\)/.test(s1.text) && /programa para Windows está al día/.test(s1.text) && !s1.apply, `${s1.versions} · ${s1.text}`);
   await page.route('**/index.html?comprobar=*', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<a id="app-version">v9.9.9</a>' }));
   await page.locator('#upd-check').click();
   await page.waitForFunction(() => /9\.9\.9/.test(document.getElementById('upd-status').textContent), null, { timeout: 15000 }).catch(() => {});

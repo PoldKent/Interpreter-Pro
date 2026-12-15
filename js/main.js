@@ -1565,7 +1565,11 @@ async function listDevices({ outputs = true } = {}) {
   defaultDev = all.find((d) => d.deviceId === 'default') || null;
   inputs = all.filter((d) => d.deviceId !== 'default' && d.deviceId !== 'communications');
   const named = inputs.some((d) => d.label);
-  $('dev-permission').hidden = named || !inputs.length || settings.source !== 'mic';
+  // Sin permiso del micrófono, el navegador no da los nombres de los micrófonos (sí los da el programa para Windows
+  // de las salidas, por eso «Sonido del equipo» sí los mostraba). Si el permiso ya está concedido (siempre en el
+  // programa, y en el navegador tras aceptarlo una vez), se piden los nombres solos; si no, se ofrece el botón.
+  if (!named && inputs.length) autoDeviceNames();
+  $('dev-permission').hidden = named || !inputs.length || settings.source === 'system';
 
   for (const mic of document.querySelectorAll('select[data-mic-list]')) {
     mic.replaceChildren(new Option(micDefaultText(), ''));
@@ -1730,12 +1734,25 @@ function showSourceSummary() {
   else el.replaceChildren('Escucha ', strong(sys), ' y ', strong(mic), '.');
 }
 
-async function askDeviceNames() {
+async function askDeviceNames(silent = false) {
   try {
     const s = await navigator.mediaDevices.getUserMedia({ audio: true });
     s.getTracks().forEach((t) => t.stop());
-  } catch (e) { setStatus(friendlyError(e), 'error'); }
+  } catch (e) { if (silent) return; setStatus(friendlyError(e), 'error'); }
   await listDevices();
+}
+// Una sola vez por página y solo si no aparecerá ninguna ventana de permiso: dentro del programa para Windows (que
+// concede el micrófono a la página) o con el permiso ya concedido en este navegador. El micrófono se abre y se
+// cierra al momento, solo para leer los nombres.
+let namesAsked = false;
+async function autoDeviceNames() {
+  if (namesAsked || MOBILE || running || starting) return;
+  namesAsked = true;
+  let granted = lcBridge.available;
+  if (!granted && navigator.permissions && navigator.permissions.query) {
+    try { granted = (await navigator.permissions.query({ name: 'microphone' })).state === 'granted'; } catch (e) { /* */ }
+  }
+  if (granted) await askDeviceNames(true);
 }
 
 // ---------- Dónde se ven los subtítulos ----------
@@ -2276,7 +2293,7 @@ function openDialog(id) {
   if (d.showModal) d.showModal(); else d.setAttribute('open', '');
 }
 $('open-settings').addEventListener('click', () => { openDialog('settings-dlg'); listDevices(); refreshUsage(); });
-$('dev-permission').addEventListener('click', askDeviceNames);
+$('dev-permission').addEventListener('click', () => askDeviceNames());
 $('open-history').addEventListener('click', openHistory);
 for (const d of document.querySelectorAll('dialog')) {
   d.addEventListener('click', (e) => {

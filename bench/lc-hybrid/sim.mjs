@@ -21,7 +21,7 @@ import { LcHybrid, LC_LATENCY_MS } from '../../js/lc-hybrid.js';
 const args = process.argv.slice(2);
 const seedArg = args.indexOf('--semilla');
 // El valor de --semilla no es el nombre de la prueba.
-const which = args.find((a, i) => !a.startsWith('--') && i !== seedArg + 1) || 'todas';
+const which = args.find((a, i) => !a.startsWith('--') && (seedArg < 0 || i !== seedArg + 1)) || 'todas';
 let seed = seedArg >= 0 ? Number(args[seedArg + 1]) : 7;
 const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
 const gauss = () => { let u = 0; for (let i = 0; i < 6; i++) u += rnd(); return u - 3; };

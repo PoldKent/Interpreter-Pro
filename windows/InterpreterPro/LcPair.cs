@@ -105,23 +105,51 @@ internal sealed class LcPair : IDisposable
         }
     }
 
+    // Cambia el idioma de Live Captions para la próxima instancia, salvo si ya se devolvió el de la persona (el programa
+    // se está cerrando): así el idioma de la persona nunca queda cambiado.
+    bool SetLang(string code)
+    {
+        lock (gate)
+        {
+            if (disposed || restored) return false;
+            Lc.WriteLanguage(code);
+            return true;
+        }
+    }
+
     // Cierra las Live Captions ocultas, devuelve el idioma de la persona y, si tenía Live Captions abierta, la reabre.
     void RestoreUser()
     {
-        List<int> pids;
+        List<Process> procs;
+        List<int> windowPids;
         lock (gate)
         {
             if (restored) return;
             restored = true;
-            pids = started.Select(p => p.Id).Concat(windows.Values.Select(w => w.Pid)).Distinct().ToList();
+            // Dentro del mismo bloqueo que SetLang: el hilo de apertura ya no puede volver a cambiar el idioma.
+            if (origLang != null) { try { Lc.WriteLanguage(origLang); } catch { /* sin acceso */ } }
+            procs = started.ToList();
+            windowPids = windows.Values.Select(w => w.Pid).ToList();
         }
-        foreach (var pid in pids)
+        // Los procesos que abrió el programa se cierran por su objeto, que nunca apunta a otro proceso aunque Windows
+        // reutilice el número. Las ventanas que no salen de ahí, solo si siguen siendo Live Captions.
+        foreach (var p in procs)
         {
-            try { var p = Process.GetProcessById(pid); p.Kill(); p.WaitForExit(3000); } catch { /* ya cerrada */ }
+            try { if (!p.HasExited) { p.Kill(); p.WaitForExit(3000); } } catch { /* ya cerrada */ }
         }
-        if (origLang != null) { try { Lc.WriteLanguage(origLang); } catch { /* sin acceso */ } }
+        foreach (var pid in windowPids.Except(procs.Select(SafeId)))
+        {
+            try
+            {
+                var p = Process.GetProcessById(pid);
+                if (p.ProcessName.Equals("LiveCaptions", StringComparison.OrdinalIgnoreCase)) { p.Kill(); p.WaitForExit(3000); }
+            }
+            catch { /* ya cerrada */ }
+        }
         if (userHadLc) Lc.Start();
     }
+
+    static int SafeId(Process p) { try { return p.Id; } catch { return -1; } }
 
     static bool IsAppObject(string name) =>
         name.Contains("BaseNamedObjects", StringComparison.OrdinalIgnoreCase) || name.Contains("AppContainerNamedObjects", StringComparison.OrdinalIgnoreCase);
@@ -135,7 +163,7 @@ internal sealed class LcPair : IDisposable
         Lc.KillAll();
 
         // Instancia 1: inglés.
-        Lc.WriteLanguage(Code["en"]);
+        if (!SetLang(Code["en"])) return false;
         Thread.Sleep(300);
         if (StartLc() == null) { if (!disposed) SetState("error", "no se pudo abrir Live Captions"); return false; }
         var w1 = Lc.WaitWindow(_ => true, 20000);
@@ -149,7 +177,7 @@ internal sealed class LcPair : IDisposable
         var own = hs?.Where(h => h.Type is "Mutant" or "Event" or "Semaphore" or "Section" && IsAppObject(h.Name)).ToList()
                   ?? new List<Win.Handle>();
         foreach (var h in own.Where(h => h.Type == "Mutant")) Win.CloseRemote(w1.Pid, h.Value);
-        Lc.WriteLanguage(Code["es"]);
+        if (!SetLang(Code["es"])) return false;
         Thread.Sleep(300);
         LcWindow? w2 = null;
         if (StartLc() != null) w2 = Lc.WaitWindow(x => x.Pid != w1.Pid, 12000);

@@ -70,6 +70,13 @@ function anchor(prev, n) {
   return -1;
 }
 
+// Quita las n primeras palabras (los signos sueltos que haya entre ellas no cuentan, como en `done`, y también se quitan).
+function skipWords(words, n) {
+  let i = 0;
+  for (let k = 0; i < words.length && k < n; i++) if (words[i].n) k++;
+  return words.slice(i);
+}
+
 // Proporción de palabras frecuentes del idioma de cada instancia: la que oye su propio idioma escribe frases
 // naturales; la otra intenta escribir el audio en un idioma que no es (texto con menos palabras comunes).
 function fluency(words, lang) {
@@ -112,8 +119,8 @@ export class LcHybrid {
 
   span(from, to, hint, trim = null) {
     let en = this.streams.en.between(from, to, this.lat), es = this.streams.es.between(from, to, this.lat);
-    if (trim && trim.lang === 'en') en = en.slice(trim.n);
-    if (trim && trim.lang === 'es') es = es.slice(trim.n);
+    if (trim && trim.lang === 'en') en = skipWords(en, trim.n);
+    if (trim && trim.lang === 'es') es = skipWords(es, trim.n);
     const lang = this.pick(en, es, hint);
     const words = lang === 'en' ? en : es;
     return { lang, text: words.map((x) => x.w).join(' '), words };

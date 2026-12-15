@@ -2,7 +2,7 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [1.2.0] - sin publicar
+## [1.2.0] - 2026-12-15
 
 ### Mejorado
 - **Menos uso del procesador en los silencios largos.** Tras unos segundos sin voz, los dos modelos (inglés y español) dejan de trabajar; en cuanto vuelve a hablarse, se reanudan con el audio de los últimos segundos, de modo que no se pierde el comienzo de la frase. En silencio, la carga de la CPU baja alrededor de un 90 %; mientras se habla no cambia. La precisión no empeora: igual en las llamadas reales, 18,6 % frente a 18,7 % en la consulta médica con intérprete, y menos errores en conversaciones con pausas largas (3,6 % frente a 4,7 %). Puede desactivarse en Ajustes › Opciones avanzadas › «Pausar el reconocimiento en los silencios largos».

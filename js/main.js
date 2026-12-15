@@ -325,10 +325,12 @@ class Engine {
       this.worker.onmessage = (e) => {
         const m = e.data;
         if (loadMessage(this.kind, m)) return;
-        if (m.type === 'bench') { const w = this.benchWaiter; this.benchWaiter = null; if (w) w(m.ms); return; }
+        if (m.type === 'bench') { this.benchParts = m.parts || null; const w = this.benchWaiter; this.benchWaiter = null; if (w) w(m.ms); return; }
         if (m.type === 'ready') {
-          this.ready = true; this.loadedKey = key; this.loading = null; this.device = m.device; this.warmMs = m.warmMs; this.threads = m.threads;
-          engineInfo[this.kind] = `${labelOf(m.model)} en ${m.device === 'webgpu' ? 'GPU' : 'CPU'}${m.threads > 1 ? ` (${m.threads} hilos)` : ''}`;
+          this.ready = true; this.loadedKey = key; this.loading = null; this.device = m.device; this.warmMs = m.warmMs; this.warmParts = m.warmParts || null; this.threads = m.threads;
+          // En GPU se indica cuál y si admite fp16 (sin fp16, el codificador de turbo va en fp32: el doble de lento).
+          const gpu = m.device === 'webgpu' && m.gpu ? ` (${[m.gpu.name, m.gpu.f16 ? 'fp16' : 'sin fp16'].filter(Boolean).join(', ')})` : '';
+          engineInfo[this.kind] = `${labelOf(m.model)} en ${m.device === 'webgpu' ? 'GPU' : 'CPU'}${gpu}${m.threads > 1 ? ` (${m.threads} hilos)` : ''}`;
           resolve();
         } else if (m.type === 'error' && !this.ready) {
           // Error al cargar (por ejemplo, sin memoria suficiente para el modelo).
@@ -563,7 +565,7 @@ const asr = {
   submitFinal(seg, audio, hint) {
     if (streaming()) {
       // La corrección se registra antes de cerrar la frase en Kroko, para que su versión la encuentre.
-      if (gpuProfile() && corrector.active()) corrector.submit(seg, audio, hint);
+      if (gpuProfile() && corrector.active() && corrector.wants(audio)) corrector.submit(seg, audio, hint);
       engines.kroko.endPhrase(seg);
       return;
     }
@@ -575,7 +577,7 @@ const asr = {
 function showEngineInfo() {
   const el = $('engine-info');
   if (gpuProfile()) {
-    const c = corrector.state === 'ready' ? `corrección con ${engineInfo.whisper}`
+    const c = corrector.state === 'ready' ? `corrección con ${engineInfo.whisper}${corrector.mode === 'deferred' ? `, diferida (prueba: ${secs(corrector.testMs)} s por frase; ${partsText(corrector.parts)})` : ''}`
       : corrector.state === 'loading' ? `corrección con la tarjeta gráfica: ${corrector.note || 'preparando el modelo…'}`
       : corrector.state === 'testing' ? 'corrección con la tarjeta gráfica: repitiendo la prueba de velocidad…'
       : corrector.state === 'paused' ? 'corrección con la tarjeta gráfica en pausa (se reanuda sola en un minuto)'
@@ -598,7 +600,14 @@ function showEngineInfo() {
 // una prueba lenta y quedaba descartada 30 días. Ahora, si la primera prueba es lenta, se repite sola dos veces más
 // (RECHECK_WAITS) con el modelo ya cargado; basta con que una salga rápida. Solo si las tres son lentas y la ventana
 // estaba a la vista se recuerda para ese adaptador: 7 días, o 30 si tardó más de cinco veces el límite.
+// v1.3.2: entre SLOW_GPU_MS y DEFERRED_GPU_MS la tarjeta gráfica ya no se descarta: corrige en modo «diferido».
+// Kroko muestra la frase definitiva al momento y Whisper la corrige en su sitio unos segundos después; las frases
+// muy cortas (menos de DEFERRED_MIN_S de audio) se quedan con Kroko para no llenar la cola. En el programa para
+// Windows, la Radeon RX 9070 de PolKent tardaba 4 s y antes se quedaba sin corrección. Por encima de
+// DEFERRED_GPU_MS (por ejemplo, una gráfica integrada con 16 s por frase), la corrección no llegaría nunca a tiempo.
 const SLOW_GPU_MS = 1500;
+const DEFERRED_GPU_MS = 8000;
+const DEFERRED_MIN_S = 1.2;
 const RECHECK_WAITS = [8000, 30000];
 // Tiempo que se espera la corrección después de la frase definitiva de Kroko antes de mostrar esta como definitiva.
 // Si Whisper llega más tarde, corrige la frase en su sitio.
@@ -616,9 +625,18 @@ const MAX_PAUSES = 3;
 const MAX_WAITING = 2;
 const GPU_KEY = 'ip.gpu.v1';
 const gpuNoteOpts = () => ({ help: 'tarjeta-grafica', actions: [{ label: 'Volver a probar la tarjeta gráfica', run: retestGpu }] });
+// Desglose de una prueba de velocidad del modelo: «audio 0,3 · codificador 2,9 · texto 0,8 s».
+function partsText(p) {
+  if (!p) return '';
+  const names = { audio: 'audio', codificador: 'codificador', idioma: 'idioma', texto: 'texto' };
+  return Object.entries(names).filter(([k]) => p[k] > 0).map(([k, n]) => `${n} ${secs(p[k])}`).join(' · ') + ' s';
+}
 const corrector = {
   state: 'idle', // idle · loading · testing · ready · paused · off
   why: '', note: '', reason: '', files: {}, lat: [], pauses: 0, timer: 0, retried: false,
+  // fast: la corrección llega antes o poco después de la frase de Kroko. deferred: llega unos segundos después.
+  mode: 'fast', testMs: 0, parts: null,
+  lateLimit() { return this.mode === 'deferred' ? Math.max(LATE_MS, 3 * this.testMs + 2000) : LATE_MS; },
   active() { return this.state === 'ready' && whisperTrusted && engines.whisper.ready; },
   start() {
     if (['loading', 'testing', 'paused'].includes(this.state) || (this.state === 'ready' && engines.whisper.ready)) return;
@@ -635,8 +653,10 @@ const corrector = {
       // Whisper large-v3-turbo sin GPU sería mucho más lento que el habla.
       if (!TEST_MODE && engines.whisper.device !== 'webgpu') throw Object.assign(new Error('WebGPU no disponible en el proceso del modelo'), { nogpu: true });
       let ms = engines.whisper.warmMs || 0;
-      console.info('Prueba de velocidad de la tarjeta gráfica:', ms, 'ms por frase');
-      if (!TEST_MODE && ms > SLOW_GPU_MS) {
+      this.parts = engines.whisper.warmParts || null;
+      console.info('Prueba de velocidad de la tarjeta gráfica:', ms, 'ms por frase', this.parts);
+      // Lenta pero útil: se usa ya en modo diferido (sin repetir la prueba, que dejaría la tarjeta gráfica parada).
+      if (!TEST_MODE && ms > DEFERRED_GPU_MS) {
         // Se repite la prueba sola antes de descartar la tarjeta gráfica; mientras tanto, Kroko corrige.
         this.state = 'testing'; this.note = 'repitiendo la prueba de velocidad';
         showEngineInfo();
@@ -648,23 +668,26 @@ const corrector = {
           seen = seen && document.visibilityState === 'visible';
           const again = await engines.whisper.bench();
           if (this.state !== 'testing') return;
-          if (again != null) tries.push(again);
+          if (again != null) { tries.push(again); if (again === Math.min(...tries)) this.parts = engines.whisper.benchParts || this.parts; }
           console.info('Prueba de velocidad repetida:', again, 'ms por frase');
-          if (again != null && again <= SLOW_GPU_MS) break;
+          if (again != null && again <= DEFERRED_GPU_MS) break;
         }
         ms = Math.min(...tries);
         diag.note('prueba de la tarjeta gráfica', tries.map((t) => `${secs(t)} s`).join(' · '));
-        if (ms > SLOW_GPU_MS) {
+        if (ms > DEFERRED_GPU_MS) {
           // Solo se recuerda si la página estaba a la vista: oculta, el navegador le da menos prioridad.
           if (seen) rememberSlowGpu(ms);
           this.off('slow', `tarjeta gráfica lenta: ${secs(ms)} s por frase`);
-          showNote(`La tarjeta gráfica tardó ${tries.map((t) => `${secs(t)} s`).join(', ')} en revisar una frase de prueba (tres intentos; el límite es ${secs(SLOW_GPU_MS)} s), así que en esta sesión Kroko escribe y corrige el texto en la CPU, como en los equipos sin tarjeta gráfica.`
+          showNote(`La tarjeta gráfica tardó ${tries.map((t) => `${secs(t)} s`).join(', ')} en revisar una frase de prueba (tres intentos; el límite es ${secs(DEFERRED_GPU_MS)} s; ${partsText(this.parts)}), así que en esta sesión Kroko escribe y corrige el texto en la CPU, como en los equipos sin tarjeta gráfica.`
             + (seen ? ' Se volverá a probar sola dentro de 7 días; si la tarjeta gráfica es potente, pulse «Volver a probar» con los demás programas cerrados.' : ' La ventana estaba oculta durante la prueba; se volverá a probar la próxima vez que pulse Empezar.'), gpuNoteOpts());
           return;
         }
       }
       this.state = 'ready'; this.why = ''; this.note = '';
-      diag.gpuReady({ prueba_ms: Math.round(ms) });
+      this.testMs = ms;
+      this.mode = TEST_MODE || ms <= SLOW_GPU_MS ? 'fast' : 'deferred';
+      if (this.mode === 'deferred') diag.note('corrección diferida', `${secs(ms)} s por frase (${partsText(this.parts)})`);
+      diag.gpuReady({ prueba_ms: Math.round(ms), modo: this.mode, desglose: this.parts || undefined });
       showEngineInfo();
     }).catch((e) => {
       console.warn('Corrección con la tarjeta gráfica no disponible:', e);
@@ -743,6 +766,9 @@ const corrector = {
     }
     showEngineInfo();
   },
+  // En modo diferido, una frase muy corta («Okay.», «Sí.») se queda con Kroko: la tarjeta gráfica se reserva para
+  // las frases largas, donde la corrección mejora más. Devuelve false si la frase no se envía.
+  wants(audio) { return this.mode !== 'deferred' || audio.length / 16000 >= DEFERRED_MIN_S; },
   submit(seg, audio, hint = {}) {
     const lang = hint.text && wordsOf(hint.text).length >= 3 ? hint.lang : undefined;
     pairs.set(seg.id, { at: performance.now(), live: hint.text || '', liveLang: lang });
@@ -763,7 +789,10 @@ const corrector = {
     if (this.lat.length > 8) this.lat.shift();
     if (TEST_MODE || this.lat.length < 6 || this.state !== 'ready') return;
     const median = this.lat.slice().sort((x, y) => x - y)[this.lat.length >> 1];
-    if (median > LATE_MS) this.pause();
+    if (median > this.lateLimit()) this.pause();
+    // En modo diferido, si las correcciones reales llegan pronto (la prueba salió lenta por algo pasajero), se
+    // pasa al modo normal.
+    else if (this.mode === 'deferred' && median < 2500) { this.mode = 'fast'; showEngineInfo(); }
   },
 };
 
@@ -793,7 +822,9 @@ function rememberedSlowGpu() {
     // Muy lenta (más de 5 veces el límite, como una gráfica integrada con 16 s por frase): no mejorará con el tiempo,
     // así que no se vuelve a cargar el modelo en un mes. Si no, se prueba otra vez a la semana (por ejemplo, tras
     // actualizar el controlador). Cada prueba carga 1,6 GB en la tarjeta gráfica y la deja ocupada varios segundos.
-    const days = g && g.ms > SLOW_GPU_MS * 5 ? 30 : 7;
+    // Resultados guardados por versiones anteriores con un límite de 1,5 s: lo que ahora sirve en modo diferido ya no cuenta.
+    if (g && g.ms <= DEFERRED_GPU_MS) return null;
+    const days = g && g.ms > DEFERRED_GPU_MS * 2 ? 30 : 7;
     if (g && g.key === gpuAdapterKey && Date.now() - g.at < days * 864e5) return g;
   } catch (e) { /* sin almacenamiento */ }
   return null;
@@ -905,6 +936,34 @@ const nativeOk = () => nativeAudio.available;
 const lcHybrid = new LcHybrid();
 let lcRunning = false;
 let lcFrame = 0;
+// De dónde sale el texto en vivo (Ajustes › Opciones avanzadas › Información técnica, y la línea de estado): en el
+// programa para Windows 11 debe verse si lo escriben las dos Live Captions o Interpreter Pro, y por qué.
+function lcInfoText() {
+  if (!lcBridge.available) return '';
+  const i = lcBridge.info;
+  if (!i) return 'Live Captions: comprobando…';
+  if (!i.liveCaptions) return 'Texto en vivo: Interpreter Pro. Este Windows no tiene Live Captions (necesita Windows 11).';
+  if (!settings.lcLive) return 'Texto en vivo: Interpreter Pro. Live Captions está desactivado en Opciones avanzadas.';
+  if (!streaming()) return 'Texto en vivo: Interpreter Pro. Live Captions solo se usa con el modelo Kroko.';
+  if (!running) return 'Live Captions: se abrirán dos (inglés y español) al pulsar Empezar.';
+  const st = lcBridge.state;
+  if (st === 'starting') return 'Live Captions: abriéndose (unos segundos). Mientras tanto, el texto en vivo lo escribe Interpreter Pro.';
+  if (st === 'error') return `Live Captions: no se pudieron abrir${lcBridge.detail ? ` (${lcBridge.detail})` : ''}. Texto en vivo: Interpreter Pro.`;
+  if (st === 'ready') {
+    if (lcActive()) return `Texto en vivo: Live Captions (${lcBridge.detail || 'inglés y español'}). La frase definitiva es de Interpreter Pro.`;
+    const last = lcHybrid.lastChange;
+    return `Live Captions abiertas (${lcBridge.detail || 'inglés y español'}), pero ${last > 0 ? `sin escribir desde hace ${Math.round((performance.now() - last) / 1000)} s` : 'aún no han escrito nada'}: el texto en vivo lo escribe Interpreter Pro.`;
+  }
+  return 'Texto en vivo: Interpreter Pro.';
+}
+function showLcInfo() {
+  const el = $('lc-info');
+  if (!el) return;
+  const t = lcInfoText();
+  el.hidden = !t;
+  if (el.textContent !== t) el.textContent = t;
+}
+setInterval(showLcInfo, 1000);
 const lcActive = () => lcRunning && streaming() && settings.live && performance.now() - lcHybrid.lastChange < LC_SILENT_MS;
 
 function lcRender() {
@@ -929,7 +988,8 @@ lcBridge.onText = (lang, text, now, baseline) => {
 };
 lcBridge.onStatus = (state, detail) => {
   diag.note('Live Captions', detail ? `${state}: ${detail}` : state);
-  if (state === 'ready') lcSince = performance.now();
+  if (state === 'ready') { lcSince = performance.now(); if (running) setStatus(listeningText(), 'on'); }
+  showLcInfo();
   if (state !== 'error' || !running || !lcRunning) return;
   // Se vuelven a abrir solas una vez (programa 0.7 o posterior); si fallan otra vez, se avisa con la solución.
   if (lcErrors++ === 0 && lcBridge.canFix) {
@@ -1500,7 +1560,8 @@ function syncToggle() {
 function listeningText() {
   const mic = (capture.micLabel ? `micrófono (${capture.micLabel})` : 'micrófono') + (capture.denoised ? ' con reducción de ruido' : '');
   const sys = (capture.sysLabel ? `sonido del equipo (${capture.sysLabel})` : 'sonido del equipo') + (capture.sysDenoised ? ' con reducción de ruido' : '');
-  return { mic: `Escuchando: ${mic}`, system: `Escuchando: ${sys}`, both: `Escuchando: ${mic} y ${sys}` }[settings.source];
+  const lc = lcRunning && lcBridge.state === 'ready' ? ' · texto en vivo de Live Captions' : '';
+  return { mic: `Escuchando: ${mic}`, system: `Escuchando: ${sys}`, both: `Escuchando: ${mic} y ${sys}` }[settings.source] + lc;
 }
 
 function friendlyError(err) {

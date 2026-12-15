@@ -116,7 +116,7 @@ const start = (page) => page.locator('#workspace [data-action="start"], [data-ac
   await page.locator('#foot-upd').click();
   await page.waitForFunction(() => /al día/.test(document.getElementById('upd-status').textContent) && /programa para Windows está al día/.test(document.getElementById('upd-status').textContent), null, { timeout: 15000 }).catch(() => {});
   const s1 = await page.evaluate(() => ({ text: document.getElementById('upd-status').textContent, versions: document.getElementById('upd-versions').textContent, apply: !document.getElementById('upd-apply').hidden }));
-  ok('actualizaciones: página y programa al día', /La aplicación está al día \(v1\.3\.1\)/.test(s1.text) && /programa para Windows está al día/.test(s1.text) && !s1.apply, `${s1.versions} · ${s1.text}`);
+  ok('actualizaciones: página y programa al día', /La aplicación está al día \(v1\.3\.\d+\)/.test(s1.text) && /programa para Windows está al día/.test(s1.text) && !s1.apply, `${s1.versions} · ${s1.text}`);
   await page.route('**/index.html?comprobar=*', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<a id="app-version">v9.9.9</a>' }));
   await page.locator('#upd-check').click();
   await page.waitForFunction(() => /9\.9\.9/.test(document.getElementById('upd-status').textContent), null, { timeout: 15000 }).catch(() => {});
@@ -156,7 +156,10 @@ const start = (page) => page.locator('#workspace [data-action="start"], [data-ac
 }
 
 // 5. Tarjeta gráfica simulada. speeds: lo que tarda cada prueba de velocidad (la de la carga y las repetidas).
-for (const [name, speeds, expectReady] of [['primera prueba lenta, segunda rápida', [3200, 800], true], ['las tres pruebas lentas', [3200, 2600, 2400], false]]) {
+for (const [name, speeds, expectReady] of [
+  ['4 s por frase (como la RX 9070 en el programa) → corrección diferida', [4100], 'diferida'],
+  ['primera prueba muy lenta, segunda rápida', [9500, 800], 'normal'],
+  ['las tres pruebas muy lentas', [12000, 9800, 9400], false]]) {
   const browser = await launch();
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
@@ -165,6 +168,8 @@ for (const [name, speeds, expectReady] of [['primera prueba lenta, segunda rápi
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.addInitScript(() => {
     localStorage.setItem('ip.settings.v1', JSON.stringify({ onboarded: true, source: 'mic', view: 'docked', settingsVersion: 8, historyMode: 'auto' }));
+    // Resultado «lenta: 4,1 s» guardado por la v1.3.0: ya no debe impedir la corrección.
+    if (!sessionStorage.getItem('gpu-sembrado')) { sessionStorage.setItem('gpu-sembrado', '1'); localStorage.setItem('ip.gpu.v1', JSON.stringify({ key: 'amd|rdna-4||prueba', ms: 4100, at: Date.now() })); }
     const adapter = { isFallbackAdapter: false, info: { vendor: 'amd', architecture: 'rdna-4', device: '', description: 'prueba' }, features: new Set(['shader-f16']) };
     Object.defineProperty(navigator, 'gpu', { value: { requestAdapter: async () => adapter }, configurable: true });
     Object.defineProperty(navigator, 'deviceMemory', { value: 16, configurable: true });
@@ -173,17 +178,18 @@ for (const [name, speeds, expectReady] of [['primera prueba lenta, segunda rápi
   await page.route('**/js/asr-worker.js', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', headers: { 'Cross-Origin-Embedder-Policy': 'require-corp', 'Cross-Origin-Resource-Policy': 'cross-origin' }, body: `
     const speeds = ${JSON.stringify(speeds)}; let n = 0;
     self.onmessage = (e) => { const m = e.data;
-      if (m.type === 'load') setTimeout(() => self.postMessage({ type: 'ready', device: 'webgpu', model: 'turbo', warmMs: speeds[n++] }), 300);
+      if (m.type === 'load') setTimeout(() => self.postMessage({ type: 'ready', device: 'webgpu', model: 'turbo', warmMs: speeds[n++], warmParts: { audio: 300, codificador: 2900, texto: 900 }, gpu: { name: 'amd rdna-4', f16: true } }), 300);
       else if (m.type === 'bench') setTimeout(() => self.postMessage({ type: 'bench', ms: speeds[Math.min(n++, speeds.length - 1)] }), 100);
       else if (m.type === 'transcribe') self.postMessage({ type: 'result', id: m.id, kind: m.kind, segment: m.segment, text: '', lang: '', ms: 10, seconds: m.audio.length / 16000 });
     };` }));
   await page.goto('http://127.0.0.1:8123/');
   await start(page);
   await page.waitForTimeout(expectReady ? 15000 : 45000);
-  const r = await page.evaluate(() => ({ info: document.getElementById('engine-info').textContent, slow: localStorage.getItem('ip.gpu.v1') }));
+  const r = await page.evaluate(() => ({ info: document.getElementById('engine-info').textContent, slow: JSON.parse(localStorage.getItem('ip.gpu.v1') || 'null') }));
   const n = await note(page);
-  if (expectReady) ok(`tarjeta gráfica: ${name} → se usa`, /corrección con/.test(r.info) && !/sin corrección/.test(r.info) && !r.slow && !n, `${r.info}${n ? ' · aviso: ' + n.text.slice(0, 80) : ''}`);
-  else ok(`tarjeta gráfica: ${name} → Kroko, aviso con «Volver a probar»`, /sin corrección/.test(r.info) && !!r.slow && !!(n && n.buttons.includes('Volver a probar la tarjeta gráfica')), `${r.info} · ${n ? n.text.slice(0, 160) : 'sin aviso'}`);
+  const remembered = r.slow && r.slow.ms > 8000;
+  if (expectReady) ok(`tarjeta gráfica: ${name}`, /corrección con/.test(r.info) && !/sin corrección/.test(r.info) && (expectReady === 'diferida') === /diferida/.test(r.info) && !remembered && !n, `${r.info}${n ? ' · aviso: ' + n.text.slice(0, 80) : ''}`);
+  else ok(`tarjeta gráfica: ${name} → Kroko, aviso con «Volver a probar»`, /sin corrección/.test(r.info) && remembered && !!(n && n.buttons.includes('Volver a probar la tarjeta gráfica')), `${r.info} · ${n ? n.text.slice(0, 160) : 'sin aviso'}`);
   ok(`sin errores de JavaScript (${name})`, errors.length === 0, errors.slice(0, 3).join(' | '));
   await browser.close();
 }

@@ -2,6 +2,17 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.3.2] - 2026-12-15
+
+### La tarjeta gráfica vuelve a corregir aunque tarde varios segundos
+- **Corrección diferida**: si la tarjeta gráfica tarda entre 1,5 y 8 s en revisar la frase de prueba, ya no se descarta. Kroko muestra cada frase al momento y Whisper large-v3-turbo la corrige en su sitio unos segundos después; las frases muy cortas (menos de 1,2 s) se quedan con Kroko para no llenar la cola. Si las correcciones reales llegan pronto, pasa sola a la corrección normal. Solo por encima de 8 s (por ejemplo, una gráfica integrada antigua) se usa únicamente Kroko. En el programa para Windows, la Radeon RX 9070 tardaba 4,0-4,1 s y se quedaba sin corrección.
+- Los resultados «tarjeta gráfica lenta» guardados por la v1.3.0 por debajo de 8 s se ignoran: la corrección vuelve al pulsar Empezar.
+- **Menos trabajo para la tarjeta gráfica**: cuando Kroko ya sabe el idioma de la frase (casi siempre), Whisper no lo vuelve a detectar; esa detección se descartaba igualmente y costaba una pasada más del modelo.
+- **Desglose de la prueba de velocidad** en Ajustes › Opciones avanzadas › Información técnica (preparación del audio, codificador y texto), junto con la tarjeta gráfica que usa el navegador y si admite fp16. Sirve para saber por qué el programa para Windows tarda 4 s donde Chrome tardaba 0,9 s.
+
+### De dónde sale el texto en vivo
+- En el programa para Windows 11, **Información técnica dice si el texto en vivo lo escriben las dos Live Captions o Interpreter Pro, y por qué** (abriéndose, no se pudieron abrir, abiertas pero sin escribir desde hace X s, desactivado en Opciones avanzadas…). La línea de estado añade «· texto en vivo de Live Captions» mientras están listas.
+
 ## [1.3.1] - 2026-12-15
 
 ### Corregido: los nombres de los micrófonos

@@ -2067,7 +2067,7 @@ if (MOBILE) {
   $('how-1-title').textContent = 'Acerque el equipo a quien habla';
   $('how-1').textContent = 'En teléfonos y tabletas, el navegador solo permite usar el micrófono.';
   $('how-download').textContent = 'La primera vez se descargan los modelos (unos 130 MB). Después funciona sin esperas.';
-  $('how-3').textContent = 'Mantenga pulsado el texto para seleccionarlo y copiarlo, por ejemplo, en un traductor.';
+  $('how-3').textContent = 'Pulse «Copiar texto» para copiarlo todo, o mantenga pulsado el texto para copiar una parte, por ejemplo, en un traductor.';
 }
 if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
   setStatus(window.isSecureContext ? 'Este navegador no permite capturar audio.' : 'La captura de audio requiere abrir la página con https://.', 'error');

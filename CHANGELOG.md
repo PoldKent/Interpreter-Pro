@@ -2,6 +2,13 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.2.2] - 2026-12-15
+
+### Nuevo: «Copiar texto»
+- **Un botón copia todo el texto de una vez**, junto a «Descargar texto», para pegarlo en un traductor, un correo o un documento. Copia lo que se está viendo: «Todo el texto» o la grabación elegida en la lista. Solo las frases, una por línea, sin las etiquetas de idioma ni las horas.
+- El botón confirma «Copiado ✓» con el número de frases. Si el navegador no deja usar el portapapeles, el texto queda seleccionado en pantalla para copiarlo con Ctrl+C (o con «Copiar» en el teléfono).
+- Funciona igual en el programa portable para Windows, que muestra la misma página; el programa no cambia.
+
 ## [1.2.1] - 2026-12-15
 
 ### Portada: un solo botón para empezar

@@ -7,6 +7,7 @@
 //
 // Cada frase reserva un hueco (.h-tr) para la traducción, que se añadirá aquí mismo en una próxima versión.
 
+import { copyText } from './clipboard.js';
 import { listSessions, getSession, getAudio, saveSession, deleteSession, storageInfo, fmtDuration, fmtBytes, sessionText, extOf } from './sessions.js';
 
 const ALL = 'all';
@@ -530,6 +531,31 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
   $('hist-dl-txt').addEventListener('click', () => {
     if (selected === ALL) download('subtitulos.txt', transcript.asText());
     else if (session) download(`${fileBase()}.txt`, `${session.name}\n\n${sessionText({ lines: linesOf() })}\n`);
+  });
+  // Copiar todo el texto de lo que se ve («Todo el texto» o la grabación elegida): solo las frases, una por línea,
+  // sin etiquetas de idioma ni horas, como «Descargar texto» en «Todo el texto».
+  const copyBtn = $('hist-copy');
+  let copyTimer = 0;
+  const copyMsg = (msg, ms = 2500) => {
+    copyBtn.textContent = msg;
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => { copyBtn.textContent = 'Copiar texto'; }, ms);
+  };
+  copyBtn.addEventListener('click', async () => {
+    const lines = linesOf().map((l) => (l.text || '').trim()).filter(Boolean);
+    if (!lines.length) { copyMsg('No hay texto que copiar'); return; }
+    if (await copyText(lines.join('\n'))) {
+      copyMsg(`Copiado ✓ (${lines.length} ${lines.length === 1 ? 'frase' : 'frases'})`);
+      return;
+    }
+    // Sin acceso al portapapeles: se selecciona el texto en pantalla para copiarlo a mano.
+    const view = selected === ALL ? capRoot : box;
+    const range = document.createRange();
+    range.selectNodeContents(view);
+    const sel = getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    copyMsg(matchMedia('(pointer: coarse)').matches ? 'Texto seleccionado: pulse Copiar' : 'Pulse Ctrl+C para copiar', 5000);
   });
   $('hist-dl-audio').addEventListener('click', async () => session && download(`${fileBase()}.${extOf(session.mime)}`, await getAudio(session)));
 

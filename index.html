@@ -77,7 +77,7 @@
     <ol class="how">
       <li><strong id="how-1-title">Elija qué escuchar</strong><span id="how-1">Una llamada, una reunión o un vídeo, su micrófono, o ambos.</span></li>
       <li><strong>Pulse Empezar</strong><span id="how-download">La primera vez se descargan los modelos (unos 225 MB). Después funciona sin esperas.</span></li>
-      <li><strong>Lea y copie el texto</strong><span id="how-3">Selecciónelo y cópielo con Ctrl+C para pegarlo, por ejemplo, en un traductor.</span></li>
+      <li><strong>Lea y copie el texto</strong><span id="how-3">Pulse «Copiar texto» para copiarlo todo, o seleccione una parte y cópiela con Ctrl+C, para pegarlo, por ejemplo, en un traductor.</span></li>
     </ol>
     <ul class="facts">
       <li>Inglés y español a la vez</li>
@@ -94,7 +94,7 @@
       <button type="button" class="foot-link win-only" data-open-cable="0">Configurar VB-Cable</button>
       <a href="https://github.com/PoldKent/Interpreter-Pro" target="_blank" rel="noopener">GitHub</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.2.1</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.2.2</a>
     </nav>
   </footer>
 </main>
@@ -137,6 +137,7 @@
           <div class="hist-actions">
             <input id="hist-search" class="hist-search" type="search" placeholder="Buscar en el texto" aria-label="Buscar en el texto">
             <button id="hist-translate" type="button" class="tool hist-soon" disabled title="La traducción de cada frase se añadirá aquí en una próxima versión">Traducción <span>próximamente</span></button>
+            <button id="hist-copy" type="button" class="tool" title="Copia todo el texto, sin etiquetas ni horas, para pegarlo en otra aplicación">Copiar texto</button>
             <button id="hist-dl-txt" type="button" class="tool">Descargar texto</button>
             <button id="hist-dl-audio" type="button" class="tool" hidden>Descargar audio</button>
             <button id="hist-delete" type="button" class="tool danger" data-confirm="false">Borrar historial</button>
@@ -293,7 +294,7 @@
         <label class="check lc-only"><input type="checkbox" data-setting="lcLive"> Texto provisional con los subtítulos en directo de Windows (aparece antes; la frase definitiva sigue siendo de Interpreter Pro)</label>
         <label class="check"><input type="checkbox" data-setting="showLangTags"> Mostrar la etiqueta de idioma (EN / ES)</label>
         <label class="check"><input type="checkbox" data-setting="showTimes"> Mostrar la hora de cada frase</label>
-        <p class="hint">Las etiquetas y la hora no se incluyen al copiar el texto.</p>
+        <p class="hint">Las etiquetas y la hora no se incluyen al copiar el texto, ni con Ctrl+C ni con «Copiar texto».</p>
       </section>
 
       <section class="card">

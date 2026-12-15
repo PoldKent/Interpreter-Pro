@@ -78,7 +78,7 @@ export function wer(refText, hypText) {
 // Corte de idioma experimental: vuelve a repartir por idioma las mismas piezas de Kroko de cada frase definitiva
 // (DualStream.log) con otras opciones de splitLang, sin volver a calcular Kroko. Sirve para comparar en la página de
 // prueba el corte actual con el corte por cambio de idioma (SPLIT_TURN) con varios márgenes.
-export const TURN_MARGINS = [0.5, 1, 1.5];
+export const TURN_MARGINS = [0.25, 0.5, 0.75];
 export function relangLines(log, opts) {
   const lines = []; let prev = null;
   for (const p of log) {
@@ -97,7 +97,7 @@ export function scoreLines(lines, segments) {
 export function turnVariants(log, segments) {
   if (!log || !log.length || !segments || !segments.length) return null;
   return {
-    base: scoreLines(relangLines(log), segments),
+    base: scoreLines(relangLines(log, { turn: 0 }), segments),
     variants: TURN_MARGINS.map((margin) => ({ margin, wer: scoreLines(relangLines(log, { turn: margin }), segments) })),
   };
 }

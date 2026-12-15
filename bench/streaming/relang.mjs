@@ -22,7 +22,7 @@ for (const f of fs.readdirSync(dir).filter((x) => /^[a-z0-9]+\.json$/.test(x))) 
       const lang = chooseLang(p.en, p.es, prev); const t = textOf(lang === 'en' ? p.en : p.es);
       if (t) prev = lang; lines.push(t); parts.push(t ? [{ text: t, lang }] : []);
     } else {
-      const r = splitLang(p.en, p.es, prev, { gap: GAP, minWords: Number(process.env.MINW || 3), turn: Number(process.env.TURN || 0) });
+      const r = splitLang(p.en, p.es, prev, { gap: GAP, minWords: Number(process.env.MINW || 3), turn: process.env.TURN === undefined ? undefined : Number(process.env.TURN) });
       if (r.text) prev = r.lang; lines.push(r.text); parts.push(r.parts);
     }
   }

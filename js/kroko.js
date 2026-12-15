@@ -271,8 +271,10 @@ function silenceCuts(quiet, talk, silence, minWords) {
 // de cada tramo, se busca el momento en que los dos lados eligen idiomas distintos con un margen claro (la misma
 // puntuación que chooseLang: palabras frecuentes de cada idioma y seguridad media de cada modelo), con al menos
 // `minWords` palabras a cada lado. Se aplica hasta dos veces (inglés-español-inglés en el mismo tramo).
-// `turn` = margen mínimo; 0 lo desactiva. En pruebas (v1.2.3): la página de prueba lo mide con varios márgenes.
-export const SPLIT_TURN = 0;
+// `turn` = margen mínimo; 0 lo desactiva. Activado en v1.2.6 con 0,5: con la consulta médica de 652 s (prueba en
+// tiempo real, v1.2.3) bajó el error de inglés de 25,4 % a 22,5 % y el de español de 31,2 % a 26,5 % (global 20,9 → 19,9 %);
+// margen 1: 24,1 / 29,3 %; margen 1,5: 25,4 / 31,0 %.
+export const SPLIT_TURN = 0.5;
 function langScore(en, es) {
   const we = wordsIn(textOf(en)), ws = wordsIn(textOf(es));
   if (!we.length && !ws.length) return 0;

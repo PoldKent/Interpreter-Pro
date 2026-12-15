@@ -10,7 +10,7 @@ const PRUEBAS = {
 };
 import { correctedWer } from './bench-core.js';
 import { runLive } from './bench-live.js';
-import { SPLIT_SILENCE } from './kroko.js';
+import { SPLIT_SILENCE, SPLIT_TURN } from './kroko.js';
 import { makeChooser } from './bench-choose.js';
 import { takeEngineLock } from './engine-lock.js';
 import { LcCapture, referenceSegments } from './bench-lc.js';
@@ -319,15 +319,15 @@ ${prec}  Retraso del texto: ${secs(c.latency.p50)} (p90 ${secs(c.latency.p90)}) 
 }
 
 // Corte de idioma experimental (SPLIT_TURN en js/kroko.js): las mismas frases de Kroko repartidas por idioma con el
-// corte por cambio de idioma, con varios márgenes. No cambia lo que hace la aplicación.
+// corte por cambio de idioma, con varios márgenes (la aplicación usa SPLIT_TURN). No cambia lo que hace la aplicación.
 function turnBlock() {
   const t = state.result.turn;
   if (!t || !t.base) return '';
   const row = (name, w) => `  ${name.padEnd(36)} global ${pct(w.global.rate)} · inglés ${pct(w.en.rate)} · español ${pct(w.es.rate)}`;
   return `
-CORTE DE IDIOMA EXPERIMENTAL (mismas frases de Kroko; solo cambia dónde se corta entre inglés y español)
-${row('Corte actual (recalculado):', t.base)}
-${t.variants.map((v) => row(`Corte por cambio de idioma, margen ${num(v.margin)}:`, v.wer)).join('\n')}
+CORTE DE IDIOMA POR CAMBIO DE IDIOMA (mismas frases de Kroko; solo cambia dónde se corta entre inglés y español)
+${row('Sin corte por cambio de idioma:', t.base)}
+${t.variants.map((v) => row(`Margen ${num(v.margin)}${v.margin === SPLIT_TURN ? ' (el de la app)' : ''}:`, v.wer)).join('\n')}
   (Pulse «Descargar datos del corte de idioma» y adjunte ese archivo en el chat para afinarlo con su audio.)
 `;
 }
@@ -377,7 +377,7 @@ Fecha: ${new Date().toISOString().slice(0, 16).replace('T', ' ')}
 Equipo: ${m.so}, ${m.navegador}, ${m.nucleos} procesadores lógicos, memoria ${m.memoria}
 Tarjeta gráfica útil (WebGPU): ${m.webgpu}${m.adaptador ? ' — ' + m.adaptador : ''}
 Prueba: ${own ? `audio propio (${state.audioName}, ${num(r.seconds)} s)${r.wer ? `, puntuado con el texto correcto pegado (${state.segments.length} tramos: ${state.segments.filter((x) => x.lang === 'en').length} en inglés, ${state.segments.filter((x) => x.lang === 'es').length} en español)` : ', sin texto correcto'}` : PRUEBAS[state.prueba].nombre}
-Motor web medido: Kroko inglés + español (texto en vivo), en la CPU\nVersión de la prueba: 6 (audio leído sin remuestrear; corte de idioma por silencio de un modelo: ${SPLIT_SILENCE ? String(SPLIT_SILENCE).replace('.', ',') + ' s' : 'no'}; Live Captions a la vez dentro del programa)
+Motor web medido: Kroko inglés + español (texto en vivo), en la CPU\nVersión de la prueba: 7 (audio leído sin remuestrear; corte de idioma por silencio de un modelo: ${SPLIT_SILENCE ? String(SPLIT_SILENCE).replace('.', ',') + ' s' : 'no'}; por cambio de idioma: ${SPLIT_TURN ? 'margen ' + String(SPLIT_TURN).replace('.', ',') : 'no'}; Live Captions a la vez dentro del programa)
 
 ${summaryBlock()}
 ${prec}

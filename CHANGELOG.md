@@ -2,6 +2,13 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.2.6] - 2026-12-15
+
+### Mejorado: el corte entre inglés y español
+- Cuando el idioma cambia sin pausa (por ejemplo, el médico en inglés y la intérprete en español justo después), la frase ya no sale entera en un solo idioma: se corta donde cambia el idioma. El modelo español escribe bastante bien el inglés común, así que no se callaba y antes no había silencio que marcara el corte.
+- Medido en tiempo real con una consulta médica bilingüe de 11 minutos: error en inglés de 25,4 % a 22,5 %, en español de 31,2 % a 26,5 % y global de 20,9 % a 19,9 %. El texto en vivo no cambia de velocidad: el corte se decide al cerrar cada frase.
+- La página de prueba compara ahora el corte sin cambio de idioma con los márgenes 0,25, 0,5 (el de la app) y 0,75.
+
 ## [1.2.5] - 2026-12-15
 
 ### Programa portable para Windows 0.5.1: menos carga en el equipo

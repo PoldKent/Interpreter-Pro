@@ -156,7 +156,7 @@ async function run() {
   // El búfer se usa durante la medición; se recarga al terminar para una segunda pasada.
   state.audio = null;
   try {
-    state.result = await runLive({ audio, segments: REFERENCIA.segments, onLoad, onProgress, collectAudio: gpu });
+    state.result = await runLive({ audio, segments: REFERENCIA.segments, onLoad, onProgress, collectAudio: gpu, idlePause: $('pausa').checked });
   } catch (err) {
     releaseLock();
     setStatus('Error: ' + (err && err.message || err));
@@ -296,6 +296,7 @@ VELOCIDAD DEL TEXTO EN VIVO (Kroko en la CPU, igual que la aplicación: dos mode
   Frase definitiva: ${secs(r.finalLat.p50)} (p90 ${secs(r.finalLat.p90)}) después de terminar la frase
   Carga de la CPU (factor de tiempo real de cada modelo; por debajo de 1 sigue el habla): inglés ${num(r.rtf.en)}, español ${num(r.rtf.es)}  (${cpuNote})
   Hilos: inglés ${(r.threads || {}).en || 1}, español ${(r.threads || {}).es || 1}
+  Pausa en silencios largos: ${r.idlePause && r.idlePause.on ? `activada (${r.idlePause.pauses} pausas, ${pct(r.idlePause.saved)} del audio sin procesar)` : 'desactivada'}
 ${state.shared ? '  AVISO: durante la medición había otra pestaña de Interpreter Pro trabajando. El retraso y la carga de la CPU\n  no son fiables; repita la prueba con esa pestaña detenida o cerrada.\n' : ''}${r.maxLag > 4 ? `  AVISO: en algún momento el motor llegó a ir ${secs(r.maxLag)} por detrás del audio.\n` : ''}${correctionBlock()}
 LIVE CAPTIONS (rellénelo el programa de Windows, sobre el MISMO audio)
   Precisión global:  ____ %

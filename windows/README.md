@@ -6,7 +6,7 @@ sigue siendo la interfaz principal y la versión para todos los demás equipos.
 
 | Carpeta | Contenido |
 | --- | --- |
-| `PruebaLiveCaptions/` | Programa de prueba. Por defecto mide la precisión de Live Captions sobre el audio de referencia (`referencia-prueba.wav`, el mismo que mide la página `prueba.html`), para compararla con el motor web. Con `--fase0` ejecuta la prueba técnica de la fase 0 (dos instancias, cambio de idioma, latencia). |
+| `PruebaLiveCaptions/` | Programa de prueba. Por defecto mide la precisión de Live Captions sobre el audio de referencia (`referencia-prueba.wav`, el mismo que mide la página `prueba.html`), para compararla con el motor web; desde la 0.6.0 pregunta si hacer la prueba estándar o la exigente (`prueba-exigente.wav`, o `--exigente`). Con `--fase0` ejecuta la prueba técnica de la fase 0 (dos instancias, cambio de idioma, latencia). |
 
 ## Compilación
 

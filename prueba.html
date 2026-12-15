@@ -42,8 +42,9 @@
 </style>
 </head>
 <body>
-<h1>Prueba de precisión de Interpreter Pro</h1>
-<p>Esta página mide en este equipo la <strong>precisión</strong> y la <strong>velocidad</strong> del motor de reconocimiento de la aplicación web, sobre un audio bilingüe (inglés y español) de una consulta médica. Sirve para compararla con Live Captions en el mismo equipo.</p>
+<p class="nota"><a href="./">← Volver a Interpreter Pro</a></p>
+<h1>Prueba de precisión y velocidad</h1>
+<p>Esta página mide en este equipo la <strong>precisión</strong> y la <strong>velocidad</strong> del motor de reconocimiento de Interpreter Pro, sobre un audio bilingüe (inglés y español) de una consulta médica o sobre <strong>su propio audio</strong>. Dentro del programa de Interpreter Pro para Windows 11 mide además <strong>Live Captions con el mismo audio y a la vez</strong>, y el informe compara los dos.</p>
 <p class="nota">Si el equipo tiene una tarjeta gráfica útil, se mide además el perfil con tarjeta gráfica, en el que Whisper large-v3-turbo corrige cada frase (como en la aplicación). En los equipos sin tarjeta gráfica (su Zenbook, la Acer) solo se mide Kroko en la CPU, que es lo que usa la app en esos equipos.</p>
 <p class="nota">La medición reproduce el audio en tiempo real, como en una llamada: la prueba estándar dura algo más de minuto y medio y la exigente, unos tres minutos y medio. Durante ese tiempo, mantenga esta pestaña a la vista y no use el equipo, para que el retraso medido sea el real.</p>
 <p class="nota">Todo ocurre dentro del navegador: el audio no sale del equipo. La primera vez se descargan los modelos de Kroko (unos 225 MB); en equipos con tarjeta gráfica, Whisper descarga además ~1,4 GB la primera vez. Todo queda guardado para las siguientes pruebas.</p>
@@ -59,7 +60,17 @@
   <button class="primario" id="empezar" disabled>Empezar la prueba</button>
   <button id="elegir" disabled>Usar mi propio audio…</button>
   <p class="nota"><label><input type="checkbox" id="pausa" checked> Pausar los modelos en los silencios largos (como la aplicación)</label></p>
-  <input type="file" id="archivo" accept="audio/*" hidden>
+  <input type="file" id="archivo" accept="audio/*,video/*" hidden>
+  <div id="propio" hidden>
+    <p><label for="referencia"><strong>Texto correcto de su audio</strong> (opcional, para medir la precisión)</label></p>
+    <textarea id="referencia" style="min-height:140px" placeholder="Pegue aquí lo que se dice en el audio, palabra por palabra. Una frase por línea ayuda a separar el inglés del español; puede empezar una línea con «EN:» o «ES:» para fijar su idioma."></textarea>
+    <p class="nota">Sin el texto correcto se mide solo la velocidad, y el informe incluye lo que escribió cada uno para que pueda compararlos.</p>
+  </div>
+  <div id="lc-caja" hidden>
+    <label><input type="checkbox" id="con-lc" checked> <strong>Medir también Live Captions</strong> con el mismo audio y al mismo tiempo</label>
+    <p class="nota">El audio sonará por los altavoces o auriculares predeterminados de Windows, que es lo que oye Live Captions. Mantenga el volumen audible y no reproduzca otros sonidos mientras dura la prueba.</p>
+  </div>
+  <p id="lc-fuera" class="nota">Para medir también Live Captions, abra esta prueba desde el programa de Interpreter Pro para Windows 11 (Ajustes › Opciones avanzadas › Prueba de precisión y velocidad).</p>
   <div id="ocupado" class="aviso" hidden>
     <p><strong>Hay otra pestaña de Interpreter Pro trabajando</strong> (escuchando o haciendo esta misma prueba). Las dos compartirían el procesador, así que el retraso y la carga medidos no serían fiables.</p>
     <p>Detenga o cierre la otra pestaña y pulse «Empezar la prueba» de nuevo. Si mide de todos modos, el informe lo indicará.</p>
@@ -74,7 +85,7 @@
 
 <div class="caja" id="informe-caja" hidden>
   <h2>Informe de este equipo</h2>
-  <p class="nota">Copie o descargue este informe. Si va a medir también Live Captions, hágalo con el programa de Windows y pegue sus números donde dice «LIVE CAPTIONS».</p>
+  <p class="nota">Copie o descargue este informe y envíelo por el chat del proyecto.</p>
   <textarea id="informe" readonly></textarea>
   <button id="copiar">Copiar el informe</button>
   <button id="descargar">Descargar</button>
@@ -82,11 +93,11 @@
 
 <h2>Cómo comparar con Live Captions</h2>
 <ol class="nota">
-  <li>Ejecute aquí la prueba y copie el informe.</li>
-  <li>Abra el programa de Windows «Prueba de Live Captions» (modo precisión). Reproduce el mismo audio y mide Live Captions.</li>
-  <li>Pegue los números de Live Captions en el informe y envíelo por el chat del proyecto.</li>
+  <li>Abra el programa de Interpreter Pro para Windows 11 y entre en Ajustes › Opciones avanzadas › Prueba de precisión y velocidad.</li>
+  <li>Elija la prueba estándar, la exigente o su propio audio (con su texto correcto, si lo tiene) y deje marcada «Medir también Live Captions».</li>
+  <li>Al terminar, el informe compara la precisión y la velocidad de Live Captions y de Interpreter Pro sobre el mismo audio.</li>
 </ol>
-<p class="nota">En equipos sin Windows 11 (por ejemplo, el Zenbook con Windows 7) solo se mide el motor web; Live Captions no existe ahí.</p>
+<p class="nota">En equipos sin Windows 11 solo se mide Interpreter Pro; Live Captions no existe ahí.</p>
 
 <script type="module" src="js/bench-run.js"></script>
 </body>

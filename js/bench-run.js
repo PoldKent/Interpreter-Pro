@@ -13,6 +13,7 @@ import { runLive } from './bench-live.js';
 import { SPLIT_SILENCE } from './kroko.js';
 import { makeChooser } from './bench-choose.js';
 import { takeEngineLock } from './engine-lock.js';
+import { LcCapture, referenceSegments } from './bench-lc.js';
 
 const $ = (id) => document.getElementById(id);
 const pct = (x) => (x * 100).toFixed(1).replace('.', ',') + ' %';
@@ -114,7 +115,11 @@ async function loadReferenceAudio() {
 // ---------- Ejecución ----------
 
 let state = { shared: false, machine: null, audio: null, audioName: 'referencia', prueba: 'estandar', langs: ['en', 'es'], result: null, corrected: null,
-  refSegments() { return PRUEBAS[this.prueba].ref.segments; } };
+  lcOk: false, lc: null, lcError: '',
+  // Con su propio audio, la referencia es el texto correcto que la persona pegue (si no pega nada, no se puntúa).
+  refSegments() { return this.audioName === 'referencia' ? PRUEBAS[this.prueba].ref.segments : referenceSegments($('referencia').value); } };
+// Live Captions dentro del programa de Windows 11 (ver js/bench-lc.js).
+const lc = new LcCapture();
 
 function setStatus(text) { $('estado').textContent = text; }
 function fileLabel(f) { return f.split('-').slice(1).join('-') || f; }
@@ -158,13 +163,26 @@ async function run() {
     setStatus(`Midiendo en tiempo real (${Math.round(frac * 100)} % del audio). Mantenga esta pestaña a la vista y no use el equipo mientras tanto.`);
     $('parcial').textContent = partial.slice(-400);
   };
-  setStatus('Descargando y preparando los modelos…');
   const audio = state.audio;
+  const segments = state.refSegments();
+  state.segments = segments;
+  state.lc = null; state.lcError = '';
+  // Dentro del programa de Windows 11: Live Captions oye el mismo audio, a la vez.
+  let withLc = state.lcOk && $('con-lc').checked;
+  if (withLc) {
+    setStatus('Abriendo las dos Live Captions de Windows (inglés y español)…');
+    lc.reset();
+    const err = await lc.start();
+    if (err) { state.lcError = err; withLc = false; }
+  }
+  setStatus('Descargando y preparando los modelos…');
   // El búfer se usa durante la medición; se recarga al terminar para una segunda pasada.
   state.audio = null;
   try {
-    state.result = await runLive({ audio, segments: state.refSegments(), onLoad, onProgress, collectAudio: gpu, idlePause: $('pausa').checked });
+    state.result = await runLive({ audio, segments, onLoad, onProgress, collectAudio: gpu && segments.length > 0, play: withLc, idlePause: $('pausa').checked });
+    if (withLc) state.lc = lc.analyze({ start: state.result.start, krokoWords: state.result.krokoWords, segments });
   } catch (err) {
+    if (withLc) lc.stop();
     releaseLock();
     setStatus('Error: ' + (err && err.message || err));
     $('empezar').disabled = false;
@@ -172,6 +190,7 @@ async function run() {
     state.audio = audio;
     return;
   }
+  if (withLc) lc.stop();
   bar.style.width = '100%';
   if (gpu && state.result.corr && state.result.corr.length) {
     try { await correctPass(state.result.corr); }
@@ -273,6 +292,47 @@ PRECISIÓN · CON tarjeta gráfica (Kroko en vivo + corrección de Whisper large
 ${nota ? nota + '\n' : ''}`;
 }
 
+// Bloque de Live Captions (solo dentro del programa de Windows 11).
+function lcBlock() {
+  if (!state.lcOk) return `
+LIVE CAPTIONS: se mide abriendo esta prueba desde el programa de Interpreter Pro para Windows 11 (Ajustes › Opciones
+  avanzadas › Prueba de precisión y velocidad); allí Live Captions oye el mismo audio a la vez que el motor.
+`;
+  if (state.lcError) return `\nLIVE CAPTIONS: no se pudo medir (${state.lcError}).\n`;
+  if (!state.lc) return `\nLIVE CAPTIONS: no se midió en esta pasada (casilla desmarcada).\n`;
+  const c = state.lc;
+  if (!c.words) return `
+LIVE CAPTIONS: no escribió nada. Live Captions oye la salida de sonido predeterminada de Windows: compruebe que el
+  volumen está activo y que el audio de la prueba suena por esos altavoces o auriculares.
+`;
+  const prec = c.wer ? `  Error global:  ${pct(c.wer.global.rate)}  (${c.wer.global.dist} errores en ${c.wer.global.refWords} palabras; cada instancia puntuada en su idioma)
+  Inglés:  ${c.wer.en ? pct(c.wer.en.rate) : '—'}
+  Español: ${c.wer.es ? pct(c.wer.es.rate) : '—'}
+` : '  Precisión: pegue el texto correcto de su audio para medirla.\n';
+  return `
+LIVE CAPTIONS (dos a la vez, inglés y español, sobre el MISMO audio y al mismo tiempo)
+${prec}  Retraso del texto: ${secs(c.latency.p50)} (p90 ${secs(c.latency.p90)})  — desde que se dice cada palabra hasta que aparece en pantalla, con el mismo
+  reloj que el texto en vivo de Interpreter Pro (${c.latency.n} palabras emparejadas)
+  (Cada instancia se puntúa sobre las frases de su idioma; lo que escribe mientras se habla el otro idioma cuenta como
+   palabras de más, igual que en la prueba del programa «Prueba de Live Captions».)
+`;
+}
+
+// Resumen comparativo al principio del informe.
+function summaryBlock() {
+  const r = state.result, c = state.lc, g = state.corrected;
+  const rows = [];
+  const p = (w) => (w ? pct(w.global.rate) : 'sin texto correcto');
+  rows.push(`  Interpreter Pro (Kroko, sin tarjeta gráfica): error ${p(r.wer)} · texto en vivo ${secs(r.screenLat.p50)} (en pantalla)`);
+  if (g && g.wer) rows.push(`  Interpreter Pro con tarjeta gráfica (Whisper): error ${pct(g.wer.global.rate)} · texto en vivo igual que Kroko`);
+  if (c && c.words) {
+    rows.push(`  Live Captions (dos a la vez):                 error ${c.wer ? pct(c.wer.global.rate) : 'sin texto correcto'} · texto en vivo ${secs(c.latency.p50)}`);
+    const best = g && g.wer && !g.slow ? g.wer : r.wer;
+    rows.push(`  Modo híbrido del programa: texto en vivo de Live Captions (${secs(c.latency.p50)}) y frase definitiva de Interpreter Pro (${best ? pct(best.global.rate) : 'sin texto correcto'})`);
+  }
+  return 'RESUMEN (menos es mejor en las dos cifras)\n' + rows.join('\n') + '\n';
+}
+
 function showReport() {
   $('progreso').hidden = true;
   const r = state.result, m = state.machine;
@@ -282,21 +342,31 @@ function showReport() {
     : x < 1 ? 'al límite: el texto se retrasa a ratos'
     : 'el equipo NO da abasto: el texto se va retrasando';
   const texto = (r.lines || []).map((l) => `  [${(l.lang || '?').toUpperCase()}] ${l.text}`).join('\n');
-  const report =
-`===== Interpreter Pro · prueba de precisión =====
-Fecha: ${new Date().toISOString().slice(0, 16).replace('T', ' ')}
-Equipo: ${m.so}, ${m.navegador}, ${m.nucleos} procesadores lógicos, memoria ${m.memoria}
-Tarjeta gráfica útil (WebGPU): ${m.webgpu}${m.adaptador ? ' — ' + m.adaptador : ''}
-Prueba: ${state.audioName === 'referencia' ? PRUEBAS[state.prueba].nombre : 'audio propio (' + state.audioName + '), puntuado contra la prueba ' + state.prueba}
-Motor web medido: Kroko inglés + español (texto en vivo), en la CPU\nVersión de la prueba: 4 (audio leído sin remuestrear; corte de idioma por silencio de un modelo: ${SPLIT_SILENCE ? String(SPLIT_SILENCE).replace('.', ',') + ' s' : 'no'})
-
-PRECISIÓN · SIN tarjeta gráfica (Kroko en la CPU — tasa de error de palabra, menos es mejor)
+  const own = state.audioName !== 'referencia';
+  const prec = r.wer ? `PRECISIÓN · SIN tarjeta gráfica (Kroko en la CPU — tasa de error de palabra, menos es mejor)
   Global:  ${pct(r.wer.global.rate)}  (${r.wer.global.dist} errores en ${r.wer.global.refWords} palabras)
   Inglés:  ${pct(r.wer.en.rate)}
   Español: ${pct(r.wer.es.rate)}
   (La cifra global cuenta las palabras sin mirar el idioma; las de inglés y español exigen además que cada frase
    quede en su idioma, así que pueden ser mayores que la global si alguna frase se asignó al idioma equivocado.)
+` : `PRECISIÓN: no se midió porque no se pegó el texto correcto del audio. Péguelo en la casilla «Texto correcto» y
+  repita la prueba para comparar la precisión.
+`;
+  const lcText = state.lc && state.lc.words ? `
+TEXTO DE LIVE CAPTIONS
+  [EN] ${state.lc.lang.en.text}
+  [ES] ${state.lc.lang.es.text}
+` : '';
+  const report =
+`===== Interpreter Pro · prueba de precisión y velocidad =====
+Fecha: ${new Date().toISOString().slice(0, 16).replace('T', ' ')}
+Equipo: ${m.so}, ${m.navegador}, ${m.nucleos} procesadores lógicos, memoria ${m.memoria}
+Tarjeta gráfica útil (WebGPU): ${m.webgpu}${m.adaptador ? ' — ' + m.adaptador : ''}
+Prueba: ${own ? `audio propio (${state.audioName}, ${num(r.seconds)} s)${r.wer ? `, puntuado con el texto correcto pegado (${state.segments.length} tramos: ${state.segments.filter((x) => x.lang === 'en').length} en inglés, ${state.segments.filter((x) => x.lang === 'es').length} en español)` : ', sin texto correcto'}` : PRUEBAS[state.prueba].nombre}
+Motor web medido: Kroko inglés + español (texto en vivo), en la CPU\nVersión de la prueba: 5 (audio leído sin remuestrear; corte de idioma por silencio de un modelo: ${SPLIT_SILENCE ? String(SPLIT_SILENCE).replace('.', ',') + ' s' : 'no'}; Live Captions a la vez dentro del programa)
 
+${summaryBlock()}
+${prec}
 VELOCIDAD DEL TEXTO EN VIVO (Kroko en la CPU, igual que la aplicación: dos modelos en paralelo, audio al ritmo real)
   Retraso del texto en vivo: ${secs(r.engineLat.p50)} (p90 ${secs(r.engineLat.p90)})  — desde que se dice cada palabra hasta que el motor la entrega
   Retraso visible en pantalla: ${secs(r.screenLat.p50)} (p90 ${secs(r.screenLat.p90)})  — estimado, con el efecto palabra a palabra de los subtítulos
@@ -304,19 +374,16 @@ VELOCIDAD DEL TEXTO EN VIVO (Kroko en la CPU, igual que la aplicación: dos mode
   Carga de la CPU (factor de tiempo real de cada modelo; por debajo de 1 sigue el habla): inglés ${num(r.rtf.en)}, español ${num(r.rtf.es)}  (${cpuNote})
   Hilos: inglés ${(r.threads || {}).en || 1}, español ${(r.threads || {}).es || 1}
   Pausa en silencios largos: ${r.idlePause && r.idlePause.on ? `activada (${r.idlePause.pauses} pausas, ${pct(r.idlePause.saved)} del audio sin procesar)` : 'desactivada'}
-${state.shared ? '  AVISO: durante la medición había otra pestaña de Interpreter Pro trabajando. El retraso y la carga de la CPU\n  no son fiables; repita la prueba con esa pestaña detenida o cerrada.\n' : ''}${r.maxLag > 4 ? `  AVISO: en algún momento el motor llegó a ir ${secs(r.maxLag)} por detrás del audio.\n` : ''}${r.incomplete ? '  AVISO: el motor no llegó a terminar el audio; falta texto del final y la precisión sale peor de lo real.\n' : ''}${correctionBlock()}
-LIVE CAPTIONS (rellénelo el programa de Windows, sobre el MISMO audio)
-  Precisión global:  ____ %
-  Latencia:          ____ s
-
-TEXTO RECONOCIDO (frases definitivas, con el idioma asignado)
+${state.shared ? '  AVISO: durante la medición había otra pestaña de Interpreter Pro trabajando. El retraso y la carga de la CPU\n  no son fiables; repita la prueba con esa pestaña detenida o cerrada.\n' : ''}${r.maxLag > 4 ? `  AVISO: en algún momento el motor llegó a ir ${secs(r.maxLag)} por detrás del audio.\n` : ''}${r.incomplete ? '  AVISO: el motor no llegó a terminar el audio; falta texto del final y la precisión sale peor de lo real.\n' : ''}${r.wer ? correctionBlock() : ''}${lcBlock()}
+TEXTO RECONOCIDO POR INTERPRETER PRO (frases definitivas, con el idioma asignado)
 ${texto}
-=================================================`;
+${lcText}=================================================`;
   $('informe').value = report;
   $('informe-caja').hidden = false;
   $('empezar').disabled = false;
   $('elegir').disabled = false;
-  loadReferenceAudio().then((a) => { state.audio = a; }).catch(() => {});
+  if (own) state.audio = state.ownAudio;
+  else loadReferenceAudio().then((a) => { state.audio = a; }).catch(() => {});
 }
 
 // ---------- Arranque ----------
@@ -326,6 +393,8 @@ ${texto}
   state.machine = await machineInfo();
   $('equipo').textContent = `${state.machine.so} · ${state.machine.navegador} · ${state.machine.nucleos} núcleos · WebGPU: ${state.machine.webgpu}${state.machine.adaptador ? ' (' + state.machine.adaptador + ')' : ''}`;
   $('elegir').disabled = false;
+  // Dentro del programa de Windows 11 se mide también Live Captions.
+  lc.available().then((ok) => { state.lcOk = ok; $('lc-caja').hidden = !ok; $('lc-fuera').hidden = ok; });
   try { state.audio = await loadReferenceAudio(); $('empezar').disabled = false; setStatus('Listo. Pulse «Empezar la prueba».'); }
   catch (e) { setStatus('No se pudo cargar el audio de referencia. Puede usar su propio audio: ' + e.message); }
 
@@ -334,7 +403,7 @@ ${texto}
   $('ocupado-cancelar').onclick = () => { $('ocupado').hidden = true; releaseLock(); setStatus('Listo. Pulse «Empezar la prueba».'); };
   for (const r of document.querySelectorAll('input[name=prueba]')) r.onchange = async () => {
     if (!r.checked) return;
-    state.prueba = r.value; state.audioName = 'referencia'; state.audio = null;
+    state.prueba = r.value; state.audioName = 'referencia'; state.audio = null; $('propio').hidden = true;
     $('empezar').disabled = true; setStatus('Cargando el audio de la prueba…');
     try { state.audio = await loadReferenceAudio(); $('empezar').disabled = false; setStatus('Listo. Pulse «Empezar la prueba».'); }
     catch (e) { setStatus('No se pudo cargar el audio de la prueba: ' + e.message); }
@@ -344,7 +413,14 @@ ${texto}
     const f = e.target.files[0];
     if (!f) return;
     setStatus('Cargando su audio…');
-    try { const fb = await f.arrayBuffer(); state.audio = readPcm16k(fb) || await decodeTo16k(fb); state.audioName = f.name; $('empezar').disabled = false; setStatus('Audio propio cargado: ' + f.name + '. Pulse «Empezar la prueba».'); }
+    try {
+      const fb = await f.arrayBuffer();
+      state.audio = readPcm16k(fb) || await decodeTo16k(fb);
+      state.ownAudio = state.audio; state.audioName = f.name;
+      $('propio').hidden = false;
+      $('empezar').disabled = false;
+      setStatus(`Audio propio cargado: ${f.name} (${Math.round(state.audio.length / 16000)} s). Si tiene el texto correcto, péguelo abajo para medir la precisión; después pulse «Empezar la prueba».`);
+    }
     catch (err) { setStatus('No se pudo leer el audio: ' + err.message); }
   };
   $('copiar').onclick = async () => { try { await navigator.clipboard.writeText($('informe').value); $('copiar').textContent = 'Copiado'; setTimeout(() => $('copiar').textContent = 'Copiar el informe', 1500); } catch (e) { $('informe').select(); } };
@@ -352,7 +428,7 @@ ${texto}
     const blob = new Blob([$('informe').value], { type: 'text/plain' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `InterpreterPro-precision-web-${new Date().toISOString().slice(0, 10)}.txt`;
+    a.download = `InterpreterPro-precision-${state.lc ? 'y-live-captions-' : 'web-'}${new Date().toISOString().slice(0, 10)}.txt`;
     a.click();
   };
 })();

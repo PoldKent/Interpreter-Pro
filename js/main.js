@@ -802,6 +802,10 @@ lcBridge.onStatus = (state, detail) => {
 };
 lcBridge.hello().then((info) => { document.body.dataset.lc = String(!!(info && info.liveCaptions)); });
 
+// Prueba de precisión y velocidad (Opciones avanzadas): se abre en esta misma ventana (dentro del programa de
+// Windows 11, así sigue conectada a Live Captions). Si se está escuchando, se detiene antes.
+$('open-test').addEventListener('click', () => { if (running) stop(); location.href = 'prueba.html'; });
+
 // Live Captions abierta pero sin escribir nada mientras nuestro motor ya escribió varias frases: no oye el mismo
 // audio. Se avisa una vez por sesión; el texto en vivo sigue siendo el de Kroko.
 let lcFinals = 0, lcWarned = false;

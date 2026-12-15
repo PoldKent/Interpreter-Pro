@@ -1,4 +1,4 @@
-Interpreter Pro para Windows 11 (versión de prueba 0.1)
+Interpreter Pro para Windows 11 (versión de prueba 0.2)
 =======================================================
 
 Este programa muestra la misma aplicación Interpreter Pro que la página web, con una diferencia: el texto
@@ -27,6 +27,12 @@ Cómo usarlo
      mientras tanto, el texto en vivo es el de Interpreter Pro.
   4. Para volver al texto en vivo de Interpreter Pro: Ajustes › Opciones avanzadas › desmarque
      «Texto provisional con los subtítulos en directo de Windows».
+
+Comparar Live Captions con Interpreter Pro
+  Ajustes › Opciones avanzadas › Prueba de precisión y velocidad › «Abrir la prueba». Elija la prueba estándar,
+  la exigente o su propio audio (con su texto correcto, si lo tiene, para medir la precisión) y deje marcada
+  «Medir también Live Captions». El audio suena por los altavoces predeterminados mientras los dos lo
+  transcriben, y el informe compara la precisión y el retraso de cada uno.
 
 Para ayudar a ajustarlo
   Abra el programa desde una ventana de comandos con:  InterpreterPro.exe --registro

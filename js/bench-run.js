@@ -228,11 +228,16 @@ ${nota ? nota + '\n' : ''}`;
 function showReport() {
   $('progreso').hidden = true;
   const r = state.result, m = state.machine;
-  const rtfOk = r.rtf.max < 1;
+  const x = r.rtf.max;
+  const cpuNote = x < 0.5 ? 'va sobrado'
+    : x < 0.8 ? 'va justo: con otros programas abiertos el texto puede retrasarse'
+    : x < 1 ? 'al límite: el texto se retrasa a ratos'
+    : 'el equipo NO da abasto: el texto se va retrasando';
+  const texto = (r.lines || []).map((l) => `  [${(l.lang || '?').toUpperCase()}] ${l.text}`).join('\n');
   const report =
 `===== Interpreter Pro · prueba de precisión =====
 Fecha: ${new Date().toISOString().slice(0, 16).replace('T', ' ')}
-Equipo: ${m.so}, ${m.navegador}, ${m.nucleos} núcleos, memoria ${m.memoria}
+Equipo: ${m.so}, ${m.navegador}, ${m.nucleos} procesadores lógicos, memoria ${m.memoria}
 Tarjeta gráfica útil (WebGPU): ${m.webgpu}${m.adaptador ? ' — ' + m.adaptador : ''}
 Audio: ${state.audioName === 'referencia' ? 'referencia (bilingüe, 89 s)' : 'propio (' + state.audioName + ')'}
 Motor web medido: Kroko inglés + español (texto en vivo), en la CPU\nVersión de la prueba: 2 (retraso medido con el reloj en este equipo)
@@ -241,16 +246,21 @@ PRECISIÓN · SIN tarjeta gráfica (Kroko en la CPU — tasa de error de palabra
   Global:  ${pct(r.wer.global.rate)}  (${r.wer.global.dist} errores en ${r.wer.global.refWords} palabras)
   Inglés:  ${pct(r.wer.en.rate)}
   Español: ${pct(r.wer.es.rate)}
+  (La cifra global cuenta las palabras sin mirar el idioma; las de inglés y español exigen además que cada frase
+   quede en su idioma, así que pueden ser mayores que la global si alguna frase se asignó al idioma equivocado.)
 
 VELOCIDAD DEL TEXTO EN VIVO (Kroko en la CPU, igual que la aplicación: dos modelos en paralelo, audio al ritmo real)
   Retraso del texto en vivo: ${secs(r.engineLat.p50)} (p90 ${secs(r.engineLat.p90)})  — desde que se dice cada palabra hasta que el motor la entrega
   Retraso visible en pantalla: ${secs(r.screenLat.p50)} (p90 ${secs(r.screenLat.p90)})  — estimado, con el efecto palabra a palabra de los subtítulos
   Frase definitiva: ${secs(r.finalLat.p50)} (p90 ${secs(r.finalLat.p90)}) después de terminar la frase
-  Carga de la CPU (factor de tiempo real por modelo, cada uno en su núcleo): inglés ${num(r.rtf.en)}, español ${num(r.rtf.es)}  (${rtfOk ? 'va sobrado' : 'el equipo NO da abasto: el texto se va retrasando'})
+  Carga de la CPU (factor de tiempo real por modelo, cada uno en su núcleo): inglés ${num(r.rtf.en)}, español ${num(r.rtf.es)}  (${cpuNote})
 ${r.maxLag > 4 ? `  AVISO: en algún momento el motor llegó a ir ${secs(r.maxLag)} por detrás del audio.\n` : ''}${correctionBlock()}
 LIVE CAPTIONS (rellénelo el programa de Windows, sobre el MISMO audio)
   Precisión global:  ____ %
   Latencia:          ____ s
+
+TEXTO RECONOCIDO (frases definitivas, con el idioma asignado)
+${texto}
 =================================================`;
   $('informe').value = report;
   $('informe-caja').hidden = false;

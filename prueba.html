@@ -35,6 +35,7 @@
   textarea { width: 100%; min-height: 320px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem; border-radius: 8px; padding: 10px; box-sizing: border-box; }
   ol { padding-left: 1.2em; }
   .nota { font-size: .9rem; opacity: .85; }
+  .aviso { border: 1px solid #d97706; background: rgba(217,119,6,.12); border-radius: 8px; padding: 4px 14px 10px; margin-top: 12px; }
 </style>
 </head>
 <body>
@@ -50,6 +51,12 @@
   <button class="primario" id="empezar" disabled>Empezar la prueba</button>
   <button id="elegir" disabled>Usar mi propio audio…</button>
   <input type="file" id="archivo" accept="audio/*" hidden>
+  <div id="ocupado" class="aviso" hidden>
+    <p><strong>Hay otra pestaña de Interpreter Pro trabajando</strong> (escuchando o haciendo esta misma prueba). Las dos compartirían el procesador, así que el retraso y la carga medidos no serían fiables.</p>
+    <p>Detenga o cierre la otra pestaña y pulse «Empezar la prueba» de nuevo. Si mide de todos modos, el informe lo indicará.</p>
+    <button id="ocupado-seguir">Medir de todos modos</button>
+    <button id="ocupado-cancelar">Cancelar</button>
+  </div>
   <div id="progreso" hidden>
     <div id="barra-fondo"><div id="barra"></div></div>
     <div id="parcial"></div>

@@ -2,6 +2,13 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.3.3] - 2026-12-15
+
+### Los silencios no son un fallo
+- **Información técnica ya no confunde un silencio con un problema de Live Captions**: mientras nadie habla, dice «Live Captions listas. Esperando a que alguien hable». Solo avisa de que Live Captions no escribe cuando Interpreter Pro sí oyó hablar después de lo último que escribió Live Captions (con 3 s de margen).
+- **La corrección automática de Live Captions cuenta solo las frases dichas después de lo último que escribió**, y necesita al menos 4 frases en 12 s sin respuesta de Live Captions. Antes las frases se acumulaban desde el principio de la sesión, de modo que, tras una pausa larga, la primera frase nueva podía tomarse por «Live Captions no oye».
+- Comprobado con un audio con 35 s de silencio en medio: ninguna falsa alarma.
+
 ## [1.3.2] - 2026-12-15
 
 ### La tarjeta gráfica vuelve a corregir aunque tarde varios segundos

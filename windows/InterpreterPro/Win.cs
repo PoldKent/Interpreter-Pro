@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace InterpreterPro;
 
 // Objetos con nombre de otro proceso: para abrir una segunda Live Captions se cierran en la primera los objetos con
-// los que comprueba que ya hay una abierta (copiado del programa de prueba, windows/PruebaLiveCaptions/Win.cs).
+// los que comprueba que ya hay una abierta (copiado del programa de prueba PruebaLiveCaptions, ya retirado).
 internal static class Win
 {
     [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);

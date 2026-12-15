@@ -8,7 +8,7 @@ namespace InterpreterPro;
 // Abrir, ocultar y leer Live Captions. Sigue el método de LiveCaptions-Translator (SakiRinn y colaboradores,
 // Apache-2.0): ventana de clase LiveCaptionsDesktopWindow, texto en el elemento con AutomationId «CaptionsTextBlock».
 // La segunda instancia se abre cerrando los objetos de instancia única de la primera (comprobado en la sonda 0.3 del
-// programa de prueba, windows/PruebaLiveCaptions).
+// programa de prueba PruebaLiveCaptions, ya retirado; véase el historial de git).
 internal sealed class LcWindow
 {
     public required AutomationElement El;

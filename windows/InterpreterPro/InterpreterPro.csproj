@@ -13,11 +13,29 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>InterpreterPro</AssemblyName>
     <RootNamespace>InterpreterPro</RootNamespace>
-    <Version>0.5.1</Version>
+    <Version>0.6.0</Version>
     <ApplicationIcon>InterpreterPro.ico</ApplicationIcon>
     <Product>Interpreter Pro</Product>
     <Copyright>Interpreter Pro</Copyright>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+  <!-- Publicación con pocos archivos: un único InterpreterPro.exe con .NET y las bibliotecas dentro, junto a las
+       pocas bibliotecas nativas que WPF y WebView2 necesitan como archivos sueltos (*_cor3.dll, WebView2Loader.dll).
+       Sin compresión ni extracción a una carpeta temporal: Chrome bloqueaba como «peligroso» el .exe comprimido que
+       se descomprime al abrirse. -->
+  <PropertyGroup>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <SatelliteResourceLanguages>es</SatelliteResourceLanguages>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+    <AllowedReferenceRelatedFileExtensions>.pdb</AllowedReferenceRelatedFileExtensions>
+    <!-- En .NET, WebView2 carga WebView2Loader.dll de la carpeta del programa; la copia en runtimes\ solo la usa
+         .NET Framework. -->
+    <WebView2NeverCopyLoaderDllToOutputDirectory>true</WebView2NeverCopyLoaderDllToOutputDirectory>
+    <DebugType>none</DebugType>
   </PropertyGroup>
 
   <ItemGroup>

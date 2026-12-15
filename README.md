@@ -6,7 +6,7 @@
 
 Sin costo, sin anuncios y sin registro. El reconocimiento de voz se realiza en su propio equipo.
 
-**Versión 1.2.7** · [Cambios](CHANGELOG.md) · Programa para Windows 0.5
+**Versión 1.2.8** · [Cambios](CHANGELOG.md) · Programa para Windows 0.6
 
 [**▶ Abrir Interpreter Pro**](https://poldkent.github.io/Interpreter-Pro/) · [**⬇ Programa para Windows**](https://github.com/PoldKent/Interpreter-Pro/releases/latest) · [**♥ Apoyar el proyecto**](SUPPORT.md) · [Reportar un problema](https://github.com/PoldKent/Interpreter-Pro/issues)
 
@@ -81,7 +81,7 @@ El programa muestra la misma aplicación que la página web y añade dos cosas:
 Cómo usarlo:
 
 1. Descargue **InterpreterPro-Windows.zip** del [último release](https://github.com/PoldKent/Interpreter-Pro/releases/latest).
-2. Descomprímalo y abra `InterpreterPro.exe`, dentro de la carpeta InterpreterPro. No se instala nada.
+2. Descomprímalo y abra `InterpreterPro.exe`, dentro de la carpeta InterpreterPro. No se instala nada: la carpeta solo contiene el programa, seis bibliotecas de Windows que necesita a su lado y las instrucciones.
 3. Pulse Empezar como en la página web.
 
 El historial, los ajustes y los modelos se guardan en la carpeta «datos», junto al programa, así que la carpeta puede copiarse a otro equipo o a una memoria USB. El programa comprueba al abrirse, y cada 6 horas, si hay una versión nueva; la descarga en segundo plano y ofrece «Reiniciar y actualizar», nunca en medio de una transcripción. Para usar Live Captions, configúrelo antes con el inglés y el español descargados (Live Captions → Ajustes → Cambiar idioma). Más detalles en [`windows/InterpreterPro/LEEME.txt`](windows/InterpreterPro/LEEME.txt).
@@ -234,9 +234,9 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 | `js/captions-view.js` | Representa los subtítulos sin interrumpir la selección |
 | `js/transcript.js` | Historial continuo guardado en el navegador y exportación .txt |
 | `vendor/noise-suppressor/` | RNNoise en WebAssembly (licencias en su README) |
-| `bench/` | Banco de pruebas reproducible de precisión y velocidad |
-| `windows/` | Programa portable para Windows (`InterpreterPro/`) y programa de prueba de Live Captions (`PruebaLiveCaptions/`); ver [`windows/README.md`](windows/README.md) |
-| `.github/workflows/` | Compilación de los programas de Windows y publicación de cada versión como release con el programa adjunto |
+| `bench/` | Herramientas de medición de precisión y velocidad (texto en vivo, modo híbrido, ruido, altavoces) |
+| `windows/` | Programa portable para Windows (`InterpreterPro/`); ver [`windows/README.md`](windows/README.md) |
+| `.github/workflows/` | Compilación del programa de Windows y publicación de cada versión como release con el programa adjunto |
 | `css/` | Estilos de la portada, el modo acoplado, los ajustes, las guías y la ventana flotante |
 
 ### Hoja de ruta

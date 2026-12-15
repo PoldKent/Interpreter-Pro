@@ -170,34 +170,90 @@ internal sealed class Updater : IDisposable
         Process.Start(psi);
     }
 
-    // Al abrirse: los archivos «.anterior» de la última actualización pasan a «version-anterior» y se borra lo
-    // que quedó de descargas a medias.
+    // Al abrirse: los archivos «.anterior» de la última actualización pasan a «version-anterior», junto con los que
+    // ya no forman parte del programa (las bibliotecas sueltas de las versiones 0.5 y anteriores), y se borra lo que
+    // quedó de descargas a medias.
     public static void CleanUp()
     {
         try
         {
             var olds = Directory.GetFiles(Portable.AppDir, "*" + Suffix, SearchOption.AllDirectories)
                 .Where(f => !IsReserved(Path.GetRelativePath(Portable.AppDir, f))).ToList();
-            if (olds.Count > 0)
+            var oldDirs = SingleFile ? CultureDirs().Append("runtimes").ToList() : new List<string>();
+            var obsolete = Obsolete(oldDirs);
+            if (olds.Count > 0 || obsolete.Count > 0)
             {
                 var backup = Path.Combine(Portable.AppDir, "version-anterior");
                 if (Directory.Exists(backup)) Directory.Delete(backup, true);
                 foreach (var f in olds)
                 {
                     var rel = Path.GetRelativePath(Portable.AppDir, f);
-                    var dest = Path.Combine(backup, rel[..^Suffix.Length]);
-                    try
-                    {
-                        Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-                        File.Move(f, dest);
-                    }
-                    catch { /* todavía en uso: se moverá la próxima vez */ }
+                    MoveInto(backup, f, rel[..^Suffix.Length]);
+                }
+                foreach (var f in obsolete) MoveInto(backup, f, Path.GetRelativePath(Portable.AppDir, f));
+                foreach (var d in oldDirs)
+                {
+                    var dir = Path.Combine(Portable.AppDir, d);
+                    try { if (Directory.Exists(dir) && !Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Any()) Directory.Delete(dir, true); }
+                    catch { /* */ }
                 }
             }
         }
         catch { /* carpeta de solo lectura */ }
         try { if (Directory.Exists(WorkDir)) Directory.Delete(WorkDir, true); } catch { /* */ }
     }
+
+    static void MoveInto(string backup, string file, string rel)
+    {
+        var dest = Path.Combine(backup, rel);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            File.Move(file, dest);
+        }
+        catch { /* todavía en uso: se moverá la próxima vez */ }
+    }
+
+    // Desde la versión 0.6 el programa es un único InterpreterPro.exe con .NET dentro, más las bibliotecas nativas
+    // de WPF (*_cor3.dll) y WebView2Loader.dll. Al actualizar desde la 0.5, la versión anterior solo sustituye los
+    // archivos que trae el ZIP nuevo, así que quedan unos 400 archivos suyos (bibliotecas de .NET, carpetas de idiomas
+    // y runtimes). Solo se retiran esos tipos de archivo y solo cuando este programa es el .exe único.
+#pragma warning disable IL3000 // precisamente: vacío solo dentro del .exe único
+    static bool SingleFile => string.IsNullOrEmpty(typeof(Updater).Assembly.Location); // false en una compilación de desarrollo
+#pragma warning restore IL3000
+
+    static List<string> Obsolete(List<string> oldDirs)
+    {
+        var list = new List<string>();
+        if (!SingleFile) return list;
+        foreach (var f in Directory.GetFiles(Portable.AppDir))
+        {
+            var name = Path.GetFileName(f);
+            var ext = Path.GetExtension(name).ToLowerInvariant();
+            if (ext is not (".dll" or ".json" or ".xml" or ".pdb")) continue;
+            if (name.EndsWith("_cor3.dll", StringComparison.OrdinalIgnoreCase)) continue;
+            if (name.Equals("WebView2Loader.dll", StringComparison.OrdinalIgnoreCase)) continue;
+            list.Add(f);
+        }
+        foreach (var d in oldDirs)
+        {
+            var dir = Path.Combine(Portable.AppDir, d);
+            if (Directory.Exists(dir)) list.AddRange(Directory.GetFiles(dir, "*.dll", SearchOption.AllDirectories));
+        }
+        return list;
+    }
+
+    // Carpetas de idiomas de .NET y WPF (cs, de, es, pt-BR, zh-Hans…): solo contienen archivos *.resources.dll.
+    static IEnumerable<string> CultureDirs() =>
+        Directory.GetDirectories(Portable.AppDir)
+            .Where(d => !IsReserved(Path.GetFileName(d)))
+            .Where(d =>
+            {
+                var files = Directory.GetFiles(d);
+                return files.Length > 0 && Directory.GetDirectories(d).Length == 0
+                    && files.All(f => f.EndsWith(".resources.dll", StringComparison.OrdinalIgnoreCase));
+            })
+            .Select(d => Path.GetFileName(d));
 
     static bool IsReserved(string rel)
     {

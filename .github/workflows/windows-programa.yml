@@ -20,14 +20,18 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      # Carpeta autocontenida, no un único .exe comprimido: Chrome bloquea ese formato como «peligroso».
+      # Un único InterpreterPro.exe, sin comprimir, y las bibliotecas nativas de WPF y WebView2 a su lado (opciones en
+      # InterpreterPro.csproj). No se usa el .exe comprimido que se descomprime al abrirse: Chrome lo bloquea.
       - name: Compilar
-        run: >
-          dotnet publish windows/InterpreterPro/InterpreterPro.csproj -c Release -r win-x64
-          --self-contained true -p:PublishSingleFile=false -p:DebugType=none -o publicar/InterpreterPro
+        run: dotnet publish windows/InterpreterPro/InterpreterPro.csproj -c Release -o publicar/InterpreterPro
 
-      - name: Añadir instrucciones
-        run: Copy-Item windows/InterpreterPro/LEEME.txt publicar/InterpreterPro/
+      - name: Añadir instrucciones y comprobar que hay pocos archivos
+        shell: pwsh
+        run: |
+          Copy-Item windows/InterpreterPro/LEEME.txt publicar/InterpreterPro/
+          $files = Get-ChildItem publicar/InterpreterPro -Recurse -File
+          $files | ForEach-Object { "{0,12:N0}  {1}" -f $_.Length, $_.FullName.Substring((Resolve-Path publicar/InterpreterPro).Path.Length + 1) }
+          if ($files.Count -gt 10) { throw "El programa tiene $($files.Count) archivos; deberían ser 10 como máximo." }
 
       - name: Leer la versión
         id: version

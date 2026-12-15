@@ -951,8 +951,11 @@ function lcInfoText() {
   if (st === 'error') return `Live Captions: no se pudieron abrir${lcBridge.detail ? ` (${lcBridge.detail})` : ''}. Texto en vivo: Interpreter Pro.`;
   if (st === 'ready') {
     if (lcActive()) return `Texto en vivo: Live Captions (${lcBridge.detail || 'inglés y español'}). La frase definitiva es de Interpreter Pro.`;
-    const last = lcHybrid.lastChange;
-    return `Live Captions abiertas (${lcBridge.detail || 'inglés y español'}), pero ${last > 0 ? `sin escribir desde hace ${Math.round((performance.now() - last) / 1000)} s` : 'aún no han escrito nada'}: el texto en vivo lo escribe Interpreter Pro.`;
+    // Que Live Captions no escriba durante un silencio es lo normal: solo es un problema si Interpreter Pro sí oyó
+    // hablar después de lo último que escribió Live Captions.
+    const last = Math.max(lcHybrid.lastChange, lcSince);
+    if (lcOurTextAt <= last + 3000) return `Live Captions listas (${lcBridge.detail || 'inglés y español'}). Esperando a que alguien hable; entonces escribirán el texto en vivo.`;
+    return `Live Captions abiertas (${lcBridge.detail || 'inglés y español'}), pero no escribieron lo último que se dijo: el texto en vivo lo escribe Interpreter Pro.${lcWarned || lcFixes ? '' : ' Si sigue así, la aplicación lo corregirá sola.'}`;
   }
   return 'Texto en vivo: Interpreter Pro.';
 }
@@ -1072,10 +1075,19 @@ $('open-test').addEventListener('click', () => { if (running) stop(); location.h
 // para Windows es un micrófono). Desde la v1.3.0 (programa 0.7) se corrige solo: la primera vez, el programa activa
 // en Live Captions el sonido del equipo y el micrófono y la vuelve a abrir. Si sigue sin oír, se explica por qué con
 // un enlace a la ayuda. Mientras tanto, el texto en vivo lo escribe Kroko.
+// Último momento en que Interpreter Pro escribió una frase: sin frases nuevas, nadie está hablando.
+let lcOurTextAt = -Infinity;
+// Primera frase de Interpreter Pro sin que Live Captions escribiera nada desde entonces.
+let lcDeafFrom = -Infinity;
 let lcFinals = 0, lcWarned = false, lcFixes = 0, lcSince = 0, lcErrors = 0, lcRetry = 0;
 function lcCheckDeaf(m) {
+  if (clean(m.text)) lcOurTextAt = performance.now();
   if (!lcRunning || lcBridge.state !== 'ready' || lcWarned || !clean(m.text)) return;
-  if (++lcFinals < 4 || performance.now() - Math.max(lcHybrid.lastChange, lcSince) <= 20000) return;
+  // Solo cuentan las frases dichas DESPUÉS de lo último que escribió Live Captions: un silencio largo (nadie habla)
+  // no es un fallo. Antes, tras una pausa de más de 20 s, la primera frase nueva ya parecía «no oye».
+  const now = performance.now(), since = Math.max(lcHybrid.lastChange, lcSince);
+  if (lcDeafFrom <= since) { lcDeafFrom = now; lcFinals = 0; }
+  if (++lcFinals < 4 || now - lcDeafFrom < 12000) return;
   diag.note('Live Captions', 'no oye el audio');
   if (lcFixes === 0 && lcBridge.fix()) {
     // Se recuerda: las próximas veces Live Captions se abre ya oyendo el sonido del equipo y el micrófono.
@@ -1104,7 +1116,7 @@ function lcMode() {
 }
 
 function lcStart() {
-  lcRunning = false; lcFinals = 0; lcWarned = false; lcFixes = 0; lcErrors = 0; lcSince = performance.now();
+  lcRunning = false; lcFinals = 0; lcWarned = false; lcOurTextAt = -Infinity; lcDeafFrom = -Infinity; lcFixes = 0; lcErrors = 0; lcSince = performance.now();
   if (!lcBridge.usable || !settings.lcLive || !streaming()) return;
   // Solo cuentan las palabras dichas desde ahora: el texto que Live Captions ya mostraba es de antes.
   lcHybrid.reset(performance.now());

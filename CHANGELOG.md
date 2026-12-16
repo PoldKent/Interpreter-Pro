@@ -2,7 +2,7 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [1.4.3] - 2026-12-16
+## [1.4.5] - 2026-12-16
 
 ### Ruta del audio: dónde suena la llamada y qué oye Live Captions
 - **El informe de la prueba de precisión incluye la «Ruta del audio»**: qué se eligió en Ajustes (qué escuchar, micrófono, sonido del equipo), las salidas y los micrófonos de Windows con cuáles son los predeterminados (multimedia y comunicaciones), el volumen con el que sonaba cada salida durante la prueba, qué oye Live Captions (su ajuste de sonido del equipo y micrófono) y los dispositivos virtuales detectados (VB-Cable, VoiceMeeter, NoiseClear). Una casilla nueva, «Cómo llegan las llamadas», añade al informe lo que usted escriba (por ejemplo, «llamadas de Zendesk en los auriculares»).
@@ -11,6 +11,19 @@ Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](http
 
 ### Programa para Windows 0.8
 - Mensajes nuevos `audio-info` (dispositivos, predeterminados, pico de volumen de cada salida y modo de Live Captions) y `audio-default` (hacer de una salida la predeterminada de Windows).
+
+## [1.4.4] - 2026-12-16
+
+### Información técnica a la vista
+- **La información técnica se muestra debajo de los subtítulos**, sin abrir los Ajustes: el motor en uso, el estado de la corrección con la tarjeta gráfica (incluida la descarga del modelo), el texto en vivo de Live Captions en el programa para Windows 11 y el tiempo de la última frase. Se actualiza sola.
+- Se oculta con ✕ y se vuelve a mostrar en Ajustes › Opciones avanzadas › Información técnica («Mostrar la información técnica debajo de los subtítulos»). Está activada de forma predeterminada.
+
+## [1.4.3] - 2026-12-16
+
+### Textos más claros en Ajustes
+- **«Qué escuchar» dice ahora «Micrófono y sonido del equipo»** en lugar de «Los dos». En el panel lateral y en pantallas estrechas, las tres opciones se muestran una debajo de otra para que se lean completas.
+- **Estilo de la ventana flotante**: «Discreta» y «Con barra de controles» (antes «Solo el texto», que se confundía con la opción del Historial, y «Con barra»).
+- «Borrar el historial» y «Borrar la grabación», con artículo, como el resto de la aplicación.
 
 ## [1.4.2] - 2026-12-16
 

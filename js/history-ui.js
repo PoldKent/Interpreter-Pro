@@ -109,7 +109,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     $('hist-heading').hidden = !!rec;
     $('hist-name').hidden = !rec;
     $('hist-dl-audio').hidden = !(rec && session.hasAudio);
-    $('hist-delete').textContent = rec ? 'Borrar grabación' : 'Borrar historial';
+    $('hist-delete').textContent = rec ? 'Borrar la grabación' : 'Borrar el historial';
     if (rec) {
       $('hist-name').value = session.name;
       const d = new Date(session.start);
@@ -561,7 +561,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
   $('hist-dl-audio').addEventListener('click', async () => session && download(`${fileBase()}.${extOf(session.mime)}`, await getAudio(session)));
 
   const del = $('hist-delete');
-  const delLabel = () => (selected === ALL ? 'Borrar historial' : 'Borrar grabación');
+  const delLabel = () => (selected === ALL ? 'Borrar el historial' : 'Borrar la grabación');
   del.addEventListener('click', async () => {
     if (del.dataset.confirm !== 'true') {
       del.dataset.confirm = 'true';

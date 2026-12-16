@@ -245,6 +245,9 @@ button.info-btn:hover, button.info-btn[aria-expanded="true"] { color: var(--acce
 .seg.themes .t-light, .seg.themes .t-light:hover { background: #f6f6f1; color: #111418; }
 .seg.themes button[aria-pressed="true"] { font-weight: 700; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
 .seg + .seg { margin-top: 8px; }
+/* Qué escuchar: tres opciones largas; en espacios estrechos, una debajo de otra. */
+.ws-side .seg[data-choice="source"] { flex-direction: column; }
+@media (max-width: 600px) { .seg[data-choice="source"] { flex-direction: column; } }
 
 /* Estado del sonido del equipo (VB-Cable, compartir la pantalla…), como una fila más del grupo. */
 .sys-box { display: grid; grid-template-columns: 30px 1fr; gap: 2px 12px; align-items: start; padding: 12px 16px; }
@@ -377,6 +380,13 @@ button.h-at:disabled { opacity: 1; cursor: default; }
 .h-empty { color: var(--muted); font-size: 15px; margin: 18px 0; }
 .hist-tip { flex: none; margin: 0; padding: 8px 18px; font-size: 13px; line-height: 1.4; color: var(--muted); border-top: 1px solid var(--line); }
 .hist-tip:empty { display: none; }
+/* Información técnica debajo de los subtítulos. */
+.tech-bar { flex: none; display: flex; align-items: center; gap: 4px 10px; padding: 6px 8px 6px 18px; border-top: 1px solid var(--line); background: var(--panel); font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.tb-label { flex: none; font-weight: 700; color: #b7c3d2; }
+.tb-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+button.tb-close { flex: none; width: 28px; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-weight: 400; font-size: 13px; }
+button.tb-close:hover { background: var(--hover); color: var(--ink); }
+@media (max-width: 640px) { .tech-bar { flex-wrap: wrap; padding-left: 12px; } .tb-label { display: none; } }
 button.hist-listen { position: absolute; z-index: 5; min-height: 34px; padding: 6px 12px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font-size: 13.5px; box-shadow: 0 6px 18px rgba(0, 0, 0, .28); white-space: nowrap; user-select: none; -webkit-user-select: none; }
 
 /* Pantallas medianas y teléfonos: la lista pasa a una fila desplazable encima del texto. */

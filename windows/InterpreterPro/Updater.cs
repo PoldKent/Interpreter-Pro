@@ -147,7 +147,7 @@ internal sealed class Updater : IDisposable
     {
         var staged = stagedDir;
         if (staged == null || !Directory.Exists(staged)) return false;
-        var done = new List<(string dest, bool hadOld)>();
+        var done = new List<(string src, string dest, bool hadOld)>();
         try
         {
             foreach (var src in Directory.GetFiles(staged, "*", SearchOption.AllDirectories))
@@ -160,17 +160,20 @@ internal sealed class Updater : IDisposable
                 if (File.Exists(old)) File.Delete(old);
                 var hadOld = File.Exists(dest);
                 if (hadOld) File.Move(dest, old);
-                done.Add((dest, hadOld));
+                done.Add((src, dest, hadOld));
                 File.Move(src, dest);
             }
         }
         catch
         {
-            foreach (var (dest, hadOld) in Enumerable.Reverse(done))
+            // El archivo nuevo vuelve a la carpeta descargada (no se borra) para que un nuevo intento pueda usarlo,
+            // y el anterior vuelve a su sitio.
+            foreach (var (src, dest, hadOld) in Enumerable.Reverse(done))
             {
                 try
                 {
-                    if (File.Exists(dest)) File.Delete(dest);
+                    if (File.Exists(dest) && !File.Exists(src)) File.Move(dest, src);
+                    else if (File.Exists(dest) && hadOld) File.Delete(dest);
                     if (hadOld) File.Move(dest + Suffix, dest);
                 }
                 catch { /* se intenta con el resto */ }

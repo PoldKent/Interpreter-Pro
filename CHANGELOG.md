@@ -2,6 +2,21 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.4.7] - 2026-12-16
+
+### Arreglos de la revisión de código
+- **Altavoces de Windows**: cambiar de salida de audio mientras se escucha ya no se ignora; empezar y detener se hacen en el orden en que se piden, y tras detener no llega audio suelto ni un aviso de «escuchando» tardío. Si se cierra la captura mientras se abría, la apertura termina enseguida en vez de esperar 8 s.
+- **Modo de Windows 11 (Live Captions)**: si Live Captions vuelve a escribir el final de la frase anterior con un guion o un signo delante, también se quita del texto en vivo; y se quitan las palabras repetidas por su contenido, no por cuántas eran.
+- **Historial**: «Ayer» es correcto también el día del cambio de hora; con una búsqueda activa, un día nuevo sin coincidencias no aparece vacío; una frase en el borde entre dos grabaciones seguidas se enlaza con la grabación correcta; el resaltado de la frase que suena se mantiene al llegar frases nuevas.
+- **Prueba de precisión**: no se puede cambiar de prueba mientras se mide; la corrección se puntúa con el texto de la medición en curso; Live Captions se espera de nuevo si se había cerrado; el error global cuenta lo que escribió la Live Captions de un idioma sin texto correcto; las palabras de Kroko separadas solo por un espacio ya no se unen.
+
+### Programa para Windows 0.8.1
+- La ventana flotante de subtítulos no se queda vacía si falla al abrirse.
+- Los enlaces solo abren páginas web (http y https) en el navegador.
+- Si una actualización falla a medias, los archivos nuevos vuelven a la carpeta descargada en vez de borrarse.
+- Al cerrar el programa mientras se abrían las Live Captions ocultas, también se cierran; si la apertura falla, se devuelve el idioma de Live Captions de la persona; al cerrar una Live Captions se comprueba que ese proceso sigue siendo Live Captions.
+- Se libera el dispositivo de audio al detener la captura de los altavoces.
+
 ## [1.4.6] - 2026-12-16
 
 ### Cambios de idioma sin pausa: la palabra del borde va a su línea

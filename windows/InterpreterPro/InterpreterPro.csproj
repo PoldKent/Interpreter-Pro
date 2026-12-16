@@ -13,7 +13,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>InterpreterPro</AssemblyName>
     <RootNamespace>InterpreterPro</RootNamespace>
-    <Version>0.8.0</Version>
+    <Version>0.8.1</Version>
     <ApplicationIcon>InterpreterPro.ico</ApplicationIcon>
     <Product>Interpreter Pro</Product>
     <Copyright>Interpreter Pro</Copyright>

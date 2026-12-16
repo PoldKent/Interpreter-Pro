@@ -24,7 +24,12 @@ export async function serve(ROOT, MODELS, ORT, port = 8123) {
     }
     head['Content-Length'] = fs.statSync(file).size;
     res.writeHead(200, head);
-    fs.createReadStream(file).pipe(res);
+    // Si el archivo falla a medias, se corta la respuesta (sin esto el error tumbaría el servidor); si el navegador
+    // corta, se cierra el archivo.
+    const stream = fs.createReadStream(file);
+    stream.on('error', () => res.destroy());
+    res.on('close', () => stream.destroy());
+    stream.pipe(res);
   });
   await new Promise((r) => server.listen(port, '127.0.0.1', r));
   return server;

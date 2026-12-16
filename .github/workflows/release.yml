@@ -37,11 +37,16 @@ jobs:
           web=$(grep -oP 'id="app-version">v\K[0-9]+\.[0-9]+\.[0-9]+' index.html | head -1)
           test -n "$web" || { echo "No se encontró la versión en index.html"; exit 1; }
           echo "web=$web" >> "$GITHUB_OUTPUT"
-          if gh release view "v$web" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+          # Solo «no existe» crea el release; otro fallo (red, permisos, límite de GitHub) detiene el trabajo en vez de
+          # intentar publicar otra vez una versión que quizá ya existe.
+          if out=$(gh release view "v$web" --repo "$GITHUB_REPOSITORY" 2>&1 > /dev/null); then
             echo "Ya existe el release v$web."
             echo "crear=false" >> "$GITHUB_OUTPUT"
-          else
+          elif echo "$out" | grep -qi "release not found"; then
             echo "crear=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No se pudo comprobar si existe el release v$web: $out"
+            exit 1
           fi
 
   publicar:

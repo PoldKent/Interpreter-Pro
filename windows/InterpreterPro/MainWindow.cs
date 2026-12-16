@@ -36,6 +36,10 @@ internal sealed class MainWindow : Window
     NAudio.CoreAudioApi.MMDeviceNotificationClient? devWatch;
     System.Threading.Timer? devTimer;
     System.Threading.Timer? followTimer;
+    // Empezar y detener los altavoces se hacen fuera del hilo de la ventana, pero en el orden en que los pide la
+    // página: con dos Task.Run sueltos, un «detener» seguido de «empezar» (al cambiar de salida) podía ejecutarse al revés.
+    Task speakerQueue = Task.CompletedTask;
+    readonly object speakerQueueGate = new();
 
     public MainWindow(string url, string? logPath, string[] args)
     {
@@ -107,11 +111,12 @@ internal sealed class MainWindow : Window
             if (e.Name == "ip-subtitulos" && e.Uri == "about:blank" && env != null)
             {
                 var deferral = e.GetDeferral();
+                FloatWindow? fw = null;
                 try
                 {
                     floatWin?.Close();
                     var f = e.WindowFeatures;
-                    var fw = new FloatWindow(f.HasSize ? f.Width : 640, f.HasSize ? f.Height : 220) { Owner = null };
+                    fw = new FloatWindow(f.HasSize ? f.Width : 640, f.HasSize ? f.Height : 220) { Owner = null };
                     fw.Show();
                     await fw.Init(env);
                     e.NewWindow = fw.Core;
@@ -123,14 +128,22 @@ internal sealed class MainWindow : Window
                         Post(new { type = "float-closed" });
                     };
                 }
-                catch { /* se abre como ventana normal */ }
+                catch
+                {
+                    // Se abre como ventana normal; la propia, si llegó a mostrarse vacía, se cierra.
+                    if (fw != null && floatWin != fw) { try { fw.Close(); } catch { /* */ } }
+                }
                 finally { deferral.Complete(); }
                 return;
             }
             if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var u) && u.Host != home.Host && u.Scheme != "about")
             {
                 e.Handled = true;
-                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri) { UseShellExecute = true }); } catch { /* sin navegador */ }
+                // Solo páginas web: otro tipo de enlace (file:, ms-settings:…) abriría programas o archivos del equipo.
+                if (u.Scheme is "http" or "https")
+                {
+                    try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true }); } catch { /* sin navegador */ }
+                }
             }
         };
         core.WebMessageReceived += (_, e) => OnMessage(e);
@@ -163,9 +176,9 @@ internal sealed class MainWindow : Window
                 if (updater.ReadyVersion != null) Post(new { type = "upd", state = "ready", version = updater.ReadyVersion, url = updater.ManualUrl });
                 else if (updater.ManualVersion != null) Post(new { type = "upd", state = "manual", version = updater.ManualVersion, url = updater.ManualUrl });
                 break;
-            case "sys-start": Task.Run(() => speakers.Start(device)); break;
+            case "sys-start": Speakers(() => speakers.Start(device)); break;
             case "sys-list": PostOutputs(); break;
-            case "sys-stop": Task.Run(speakers.Stop); break;
+            case "sys-stop": Speakers(speakers.Stop); break;
             case "upd-apply": ApplyUpdate(); break;
             case "upd-check": _ = updater.CheckNow(); break;
             case "float-drag": floatWin?.BeginDrag(); break;
@@ -185,6 +198,12 @@ internal sealed class MainWindow : Window
                 });
                 break;
         }
+    }
+
+    void Speakers(Action action)
+    {
+        lock (speakerQueueGate)
+            speakerQueue = speakerQueue.ContinueWith(_ => { try { action(); } catch { /* el estado lo avisa la captura */ } }, TaskScheduler.Default);
     }
 
     void ApplyUpdate()

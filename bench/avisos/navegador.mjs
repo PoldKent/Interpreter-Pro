@@ -113,7 +113,10 @@ const start = (page) => page.locator('#workspace [data-action="start"], [data-ac
 {
   const browser = await launch();
   const { page, errors } = await newPage(browser, { lc: 'sorda' });
-  await page.locator('#foot-upd').click();
+  // Ajustes › Versión y actualizaciones (fila plegada) › Buscar actualizaciones.
+  await page.locator('#open-settings').click();
+  await page.locator('#update-section > summary').click();
+  await page.locator('#upd-check').click();
   await page.waitForFunction(() => /al día/.test(document.getElementById('upd-status').textContent) && /programa para Windows está al día/.test(document.getElementById('upd-status').textContent), null, { timeout: 15000 }).catch(() => {});
   const s1 = await page.evaluate(() => ({ text: document.getElementById('upd-status').textContent, versions: document.getElementById('upd-versions').textContent, apply: !document.getElementById('upd-apply').hidden }));
   ok('actualizaciones: página y programa al día', /La aplicación está al día \(v1\.3\.\d+\)/.test(s1.text) && /programa para Windows está al día/.test(s1.text) && !s1.apply, `${s1.versions} · ${s1.text}`);

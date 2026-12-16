@@ -1,4 +1,4 @@
-// Precisión de la versión final con la corrección por tramos (v1.3.4) frente a la de antes, con el mismo evaluador
+// Precisión de la versión final con la corrección por tramos (v1.4.1) frente a la de antes, con el mismo evaluador
 // (score.py, lang 'mix', y langsplit.py). Necesita: kroko-phrases.mjs con TOKENS=1, turbo-phrases.py (Whisper de la
 // frase entera), split-pieces.mjs y turbo-pieces.py.
 // Uso: node split-whisper.mjs carpeta/<llamada>.json referencia.txt

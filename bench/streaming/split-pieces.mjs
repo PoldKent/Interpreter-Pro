@@ -1,4 +1,4 @@
-// Corrección por tramos de las frases con dos idiomas (v1.3.4): a partir de las frases y piezas que guardó
+// Corrección por tramos de las frases con dos idiomas (v1.4.1): a partir de las frases y piezas que guardó
 // kroko-phrases.mjs (con TOKENS=1), escribe los tramos de audio que la aplicación envía a Whisper (partPieces de
 // js/kroko.js, el mismo corte adelantado SPLIT_SHIFT) en <llamada>.pieces-req.json.
 // Uso: node split-pieces.mjs carpeta/<llamada>.json [desplazamiento en segundos]

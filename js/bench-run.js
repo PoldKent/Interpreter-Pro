@@ -283,7 +283,7 @@ async function correctPass(corr) {
       };
       asr.postMessage(msg, [msg.audio.buffer]);
     });
-    // Frase con dos idiomas: como en la aplicación (v1.3.4), Whisper transcribe cada tramo con su idioma.
+    // Frase con dos idiomas: como en la aplicación (v1.4.1), Whisper transcribe cada tramo con su idioma.
     const r = ph.pieces
       ? await run({ type: 'transcribe', kind: 'parts', segment: ph.id, audio: audio.slice(), pieces: ph.pieces })
       : await run({ type: 'transcribe', kind: 'final', segment: ph.id, audio, lang: 'auto', hint });

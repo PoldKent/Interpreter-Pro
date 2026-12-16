@@ -118,7 +118,7 @@ Tiempo real (`GATE=on node realtime.mjs pausas-r1.wav 0 400`, 311 s, 55 % en sil
 
 Reproducir: `python3 gate-cases.py casos`, `GATE=off|on|reset KROKO=... ORT_PATH=... node gate-sim.mjs salida casos/*.wav llamada.wav ...`, `python3 gate-score.py carpeta-de-referencias casos salida-off salida-reset`.
 
-## Corrección por tramos y final de turno (v1.3.4)
+## Corrección por tramos y final de turno (v1.4.1)
 
 Dos cambios para los cambios de idioma sin pausa de una consulta con intérprete:
 
@@ -128,9 +128,9 @@ Dos cambios para los cambios de idioma sin pausa de una consulta con intérprete
 | Error por palabra (global / inglés / español) | Kroko | Kroko + Whisper (frase entera) | Kroko + Whisper por tramos |
 | --- | --- | --- | --- |
 | Prueba exigente, v1.3.3 | 11,6 % | 8,7 % (8,0 / 9,5) | — |
-| Prueba exigente, v1.3.4 (con final de turno) | 11,5 % | 8,5 % (8,0 / 9,2) | **8,0 %** (7,1 / 9,2) |
+| Prueba exigente, v1.4.1 (con final de turno) | 11,5 % | 8,5 % (8,0 / 9,2) | **8,0 %** (7,1 / 9,2) |
 | Consulta médica, v1.3.3 | 17,8 % | 15,6 % (13,8 / 17,9) | — |
-| Consulta médica, v1.3.4 (con final de turno) | 17,8 % | 15,5 % (13,8 / 17,7) | **14,1 %** (11,3 / 17,7) |
+| Consulta médica, v1.4.1 (con final de turno) | 17,8 % | 15,5 % (13,8 / 17,7) | **14,1 %** (11,3 / 17,7) |
 | Llamada 70 s / español 13 min / inglés 3 min / inglés con acento (solo Kroko) | 11,2 / 18,6 / 14,0 / 30,9 % → 11,2 / 18,6 / 14,0 / 30,7 % | — | — |
 
 - Corte sin adelantar: consulta 14,5 %, exigente 8,0 %; adelantado 0,15 s: 14,3 %; 0,25 s: 14,0 % (medido con el final de turno en los dos sentidos). Cortar en el punto de menos energía cercano no mejoró (exigente 8,5 %).

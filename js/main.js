@@ -1055,17 +1055,13 @@ nativeAudio.onRecovered = (name) => {
   if (running) showNote(`La salida de audio de Windows cambió o dejó de responder; Interpreter Pro volvió a conectarse automáticamente y sigue escuchando ${name || 'los altavoces predeterminados'}.`, { help: 'altavoces' });
 };
 setupProgramUpdate(lcBridge, () => running || starting);
-// «Buscar actualizaciones»: en Ajustes y en el pie de la portada (este abre los Ajustes en esa tarjeta).
-const updateCheck = setupUpdateCheck({
+// «Buscar actualizaciones»: en Ajustes › Versión y actualizaciones.
+setupUpdateCheck({
   $, bridge: lcBridge, busy: () => running || starting,
   current: (($('app-version') || {}).textContent || '').trim().replace(/^v/, ''),
 });
-$('foot-upd').addEventListener('click', () => {
-  openDialog('settings-dlg');
-  const card = $('update-section');
-  if (card) card.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  updateCheck.check();
-});
+// La versión, también en la fila plegada de Ajustes («Versión y actualizaciones»).
+if ($('upd-summary') && $('app-version')) $('upd-summary').textContent = $('app-version').textContent.trim();
 // Una grabación del Historial que se escucha también sale por los altavoces: mientras suena, no se transcribe.
 {
   const hp = document.getElementById('hp-audio');
@@ -1240,12 +1236,12 @@ function chooseFinal(base, wh, count = true) {
   return whisperTrusted && (sim >= AGREE || contained) ? wh : base;
 }
 
-// Frase con dos idiomas (v1.3.4): Whisper escribe cada frase en un solo idioma, así que en una frase con inglés y
+// Frase con dos idiomas (v1.4.1): Whisper escribe cada frase en un solo idioma, así que en una frase con inglés y
 // español omitía o traducía la parte del otro idioma y se descartaba entera (se quedaba la versión de Kroko, que es
 // la que más falla precisamente en los cambios de turno). Ahora, cuando la versión de Kroko llega partida por
 // idiomas, el audio de la frase se corta donde Kroko vio el cambio y Whisper transcribe cada tramo con su idioma;
 // cada tramo de Whisper sustituye al mismo tramo de Kroko solo si coincide con él (chooseParts).
-// El corte se adelanta SPLIT_SHIFT (ver partPieces en js/kroko.js). Medido con bench/streaming/split-whisper.mjs: consulta médica 15,6 → 14,1 %, prueba exigente 8,7 → 8,0 % (CHANGELOG 1.3.4).
+// El corte se adelanta SPLIT_SHIFT (ver partPieces en js/kroko.js). Medido con bench/streaming/split-whisper.mjs: consulta médica 15,6 → 14,1 %, prueba exigente 8,7 → 8,0 % (CHANGELOG 1.4.1).
 function splitPieces(pair, m) {
   if (!pair.audio || !corrector.active() || engines.whisper.queue.length >= MAX_WAITING) return null;
   return partPieces(m.parts, pair.start, pair.audio.length);
@@ -2405,7 +2401,7 @@ $('cover-show').addEventListener('click', () => {
 });
 $('ws-undock').addEventListener('click', () => undock());
 $('ws-recs').addEventListener('click', () => setNav($('hist').dataset.nav !== 'open'));
-// «Grabar el audio» en la portada: el mismo ajuste que Historial y grabaciones → Manual con grabación.
+// «Grabar el audio» en la portada: el mismo ajuste que Ajustes › Historial › «El texto y el audio» (modo Manual).
 $('cover-rec').addEventListener('click', () => {
   const on = settings.historyMode !== 'manual';
   setSetting('historyMode', on ? 'manual' : 'auto');
@@ -2420,6 +2416,26 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && isWorkspace() && workspace.dataset.side === 'open' && !WIDE() && !document.querySelector('dialog[open]')) setSide(false);
 });
 $('settings-dlg').addEventListener('close', placeSettings);
+
+// Ajustes: el botón «i» de cada sección muestra u oculta sus explicaciones (ocultas mientras no se buscan).
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-more]');
+  if (!b) return;
+  const sec = b.closest('.set-sec');
+  const on = sec.classList.toggle('show-more');
+  b.setAttribute('aria-expanded', String(on));
+});
+// Menús desplegables (Más opciones del texto): se cierran al hacer clic fuera, con Escape o al elegir una acción
+// (salvo «Borrar», que pide confirmación con un segundo clic).
+document.addEventListener('click', (e) => {
+  for (const m of document.querySelectorAll('details.menu[open]')) {
+    const item = e.target.closest('.menu-item');
+    if (!m.contains(e.target) || (item && m.contains(item) && !item.classList.contains('danger'))) m.open = false;
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') for (const m of document.querySelectorAll('details.menu[open]')) m.open = false;
+});
 
 // Menús de Historial y Ajustes.
 function openDialog(id) {
@@ -2441,11 +2457,11 @@ const historyUI = initHistoryUI({
   $, transcript, captions: dockView, download, settings,
   isRecording: () => !!recording, active: () => activeRecording(),
   isVisible: () => isWorkspace(),
-  // Enlace a los ajustes de grabación: el panel lateral (o los ajustes a pantalla completa) en la tarjeta 4.
+  // Enlace a los ajustes de grabación: el panel lateral, en la sección Historial.
   openSettings() {
     setSide(true);
     const card = document.querySelector('[data-choice="historyMode"]');
-    if (card) card.closest('.card').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (card) card.closest('.set-sec').scrollIntoView({ block: 'start', behavior: 'smooth' });
   },
 });
 purgeOlderThan(Number(settings.recDays)).catch(() => {});

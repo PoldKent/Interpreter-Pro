@@ -1,4 +1,4 @@
-// Corrección por tramos de las frases con dos idiomas (v1.3.4) en la aplicación real (index.html en Chromium), con
+// Corrección por tramos de las frases con dos idiomas (v1.4.1) en la aplicación real (index.html en Chromium), con
 // la tarjeta gráfica y Whisper simulados y el audio de la prueba exigente por un micrófono falso. Comprueba:
 //   1. Las frases en las que Kroko oye inglés y español se envían a Whisper por tramos (kind 'parts'): tramos
 //      seguidos, sin huecos, que cubren todo el audio de la frase, con idiomas alternos.

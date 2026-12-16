@@ -6,7 +6,7 @@
 
 Sin costo, sin anuncios y sin registro. El reconocimiento de voz se realiza en su propio equipo.
 
-**Versión 1.3.4** · [Cambios](CHANGELOG.md) · Programa para Windows 0.7 · [Ayuda y soluciones](https://poldkent.github.io/Interpreter-Pro/ayuda.html)
+**Versión 1.4.1** · [Cambios](CHANGELOG.md) · Programa para Windows 0.7 · [Ayuda y soluciones](https://poldkent.github.io/Interpreter-Pro/ayuda.html)
 
 [**▶ Abrir Interpreter Pro**](https://poldkent.github.io/Interpreter-Pro/) · [**⬇ Programa para Windows**](https://github.com/PoldKent/Interpreter-Pro/releases/latest) · [**♥ Apoyar el proyecto**](SUPPORT.md) · [Reportar un problema](https://github.com/PoldKent/Interpreter-Pro/issues)
 
@@ -26,7 +26,7 @@ El botón «Copiar texto» copia todo el texto de una vez, sin etiquetas ni hora
 | ⚡ **Texto mientras se habla, con o sin tarjeta gráfica** | Las palabras aparecen aproximadamente un segundo después de decirlas, también en un portátil de 2012 con 4 GB (Intel Core i5/i7 de 3.ª generación). Con una tarjeta gráfica rápida, Whisper large-v3-turbo corrige cada frase sin detener el texto en vivo. |
 | 🪟 **En esta ventana o flotante** | Los subtítulos se muestran junto a los ajustes o en una ventana flotante siempre visible; se cambia con un clic, también mientras se escucha. |
 | 📋 **Texto fácil de copiar** | «Copiar texto» lo copia todo de una vez; una parte se selecciona y se copia con Ctrl+C. El texto nuevo no interrumpe una selección activa. |
-| 💾 **Historial** | Automático (un historial continuo) o Manual con grabación (cada llamada por separado, con su texto y una copia del audio, que se escucha desde la frase elegida). |
+| 💾 **Historial** | «Solo el texto» (un historial continuo) o «El texto y el audio» (cada llamada por separado, con su texto y una copia del audio, que se escucha desde la frase elegida). |
 | 🔇 **Reducción de ruido** | RNNoise limpia el micrófono dentro de la aplicación, sin instalar nada. Opcionalmente limpia también el sonido del equipo, para escuchar con música de fondo. |
 | 🔒 **Privacidad** | El audio, el texto y las grabaciones no salen del equipo. Compartir información técnica para el desarrollo es opcional y anónimo, y todo lo guardado se borra con un botón. |
 | 🖥️ **Programa para Windows (opcional)** | Portable, sin instalar: escucha los altavoces sin compartir la pantalla ni instalar VB-Cable y, en Windows 11, usa Live Captions para que el texto en vivo aparezca antes. Se actualiza solo. |
@@ -53,14 +53,14 @@ El botón «Copiar texto» copia todo el texto de una vez, sin etiquetas ni hora
 ## Uso
 
 1. Abra **[poldkent.github.io/Interpreter-Pro](https://poldkent.github.io/Interpreter-Pro/)** en Chrome o Edge.
-2. En la portada, elija dónde ver los subtítulos: **En esta ventana** (junto a los ajustes) o **En una ventana flotante** (siempre visible sobre las demás aplicaciones). Se puede cambiar en cualquier momento, también mientras se escucha, con los botones «Ventana flotante» y «Acoplar».
-3. Pulse **Empezar**. Para guardar también el audio, active antes «Grabar el audio», debajo del botón. La primera vez, la aplicación pregunta qué desea subtitular: el sonido del equipo, el micrófono o ambos. Puede cambiarse después con «Cambiar» en la portada o en Ajustes → Qué escuchar.
+2. En la portada, elija dónde ver los subtítulos: **En esta ventana** (junto a los ajustes) o **Ventana flotante** (siempre visible sobre las demás aplicaciones). Se puede cambiar en cualquier momento, también mientras se escucha, con los botones «Ventana flotante» y «Acoplar».
+3. Pulse **Empezar**. Para guardar también el audio, active antes «Grabar el audio», debajo del botón. La primera vez, la aplicación pregunta qué desea subtitular: el sonido del equipo, el micrófono o ambos. Puede cambiarse después con «Cambiar» en la portada o en Ajustes → Audio.
 4. Si eligió el sonido del equipo en el navegador, una guía ilustrada indica cómo compartirlo: pulse **Compartir el sonido**, elija **«Toda la pantalla»**, active **«Compartir también el audio del sistema»** (viene desactivado) y pulse **«Compartir»**. Si falta un paso, la guía señala cuál.
 5. La primera vez se descargan los modelos; las siguientes veces se cargan desde el equipo.
 
-> **Dispositivos predeterminados:** se utiliza el micrófono configurado en Windows como *predeterminado para comunicaciones*. Puede cambiarse en Ajustes → Qué escuchar.
+> **Dispositivos predeterminados:** se utiliza el micrófono configurado en Windows como *predeterminado para comunicaciones*. Puede cambiarse en Ajustes → Audio.
 >
-> **Sonido del equipo sin compartir la pantalla (Windows):** la forma más sencilla es el [programa para Windows](#programa-para-windows), que escucha directamente los altavoces. En el navegador, instale [VB-Cable](https://vb-audio.com/Cable/) (gratuito) con la guía ilustrada de la aplicación: Ajustes → Qué escuchar → «Instalar VB-Cable», o «Configurar VB-Cable» en el pie de la portada. Son cuatro pasos con el dibujo de cada ventana de Windows; el último comprueba que todo funciona. En resumen:
+> **Sonido del equipo sin compartir la pantalla (Windows):** la forma más sencilla es el [programa para Windows](#programa-para-windows), que escucha directamente los altavoces. En el navegador, instale [VB-Cable](https://vb-audio.com/Cable/) (gratuito) con la guía ilustrada de la aplicación: Ajustes → Audio → «Instalar VB-Cable». Son cuatro pasos con el dibujo de cada ventana de Windows; el último comprueba que todo funciona. En resumen:
 >
 > 1. Instale VB-Cable como administrador («Install Driver») y reinicie el equipo.
 > 2. En `mmsys.cpl` → **Reproducción**, seleccione **CABLE Input** y pulse **Predeterminar**.
@@ -86,13 +86,13 @@ Cómo usarlo:
 
 El historial, los ajustes y los modelos se guardan en la carpeta «datos», junto al programa, así que la carpeta puede copiarse a otro equipo o a una memoria USB. El programa comprueba al abrirse, y cada 6 horas, si hay una versión nueva; la descarga en segundo plano y ofrece «Reiniciar y actualizar», nunca en medio de una transcripción. Para usar Live Captions, configúrelo antes con el inglés y el español descargados (Live Captions → Ajustes → Cambiar idioma). Más detalles en [`windows/InterpreterPro/LEEME.txt`](windows/InterpreterPro/LEEME.txt).
 
-### Historial: Automático o Manual con grabación
+### Historial: solo el texto, o el texto y el audio
 
-El Historial es una pestaña junto a «Subtítulos» (y un botón en la portada). Muestra «Todo el texto», agrupado por día, y cada grabación por separado, con búsqueda en el texto. El modo se elige en Ajustes → Historial y grabaciones.
+Los subtítulos y el Historial son una sola vista (y un botón «Historial» en la portada): debajo del texto en vivo sigue «Todo el texto», agrupado por día, con búsqueda; el botón «Grabaciones» muestra cada grabación por separado. Lo que se guarda se elige en Ajustes → Historial.
 
-- **Automático** (predeterminado): todo el texto se agrega a un único historial continuo, que puede descargarse en formato .txt.
-- **Manual con grabación** (o «Grabar el audio» en la portada): al pulsar *Empezar* se graba también el audio. Cada grabación, por ejemplo cada llamada, se guarda por separado con su texto y una copia del audio original en Opus: unos 11 MB por hora con una fuente y 14 MB por hora con dos (estéreo, con el micrófono a la izquierda y el sistema a la derecha).
-  - En la pestaña **Historial** puede escucharla: seleccione una frase y pulse «Escuchar desde aquí», o pulse su hora. La frase que suena queda resaltada. También puede cambiarle el nombre, descargar el texto y el audio, o borrarla.
+- **Solo el texto** (predeterminado): todo el texto se agrega a un único historial continuo, que puede descargarse en formato .txt.
+- **El texto y el audio** (o «Grabar el audio» en la portada): al pulsar *Empezar* se graba también el audio. Cada grabación, por ejemplo cada llamada, se guarda por separado con su texto y una copia del audio original en Opus: unos 11 MB por hora con una fuente y 14 MB por hora con dos (estéreo, con el micrófono a la izquierda y el sistema a la derecha).
+  - En el **Historial** puede escucharla: seleccione una frase y pulse «Escuchar desde aquí», o pulse su hora. La frase que suena queda resaltada. También puede cambiarle el nombre, descargar el texto y, en el menú «⋯», el audio o borrarla.
   - Puede activar el borrado automático de las grabaciones con más de 7, 30, 90 o 365 días.
 - Todo se guarda solo en este equipo (almacenamiento del navegador). Si borra los datos de navegación, también se borran las grabaciones: exporte las importantes.
 - Antes de grabar una llamada, informe a los participantes y obtenga su consentimiento cuando la ley lo exija.
@@ -112,7 +112,7 @@ Se configura en Ajustes → Privacidad y datos.
 
 ### Teléfonos y tabletas
 
-En Chrome para Android y Safari para iPhone y iPad, los subtítulos se muestran a pantalla completa (el botón ⚙ abre los ajustes y ‹ vuelve a la portada) y la pantalla permanece encendida mientras se transcribe. Los navegadores móviles solo permiten capturar el micrófono: el audio de otras aplicaciones y de las llamadas no está disponible.
+En Chrome para Android y Safari para iPhone y iPad, los subtítulos se muestran a pantalla completa (el botón de Ajustes los abre y ‹ vuelve a la portada) y la pantalla permanece encendida mientras se transcribe. Los navegadores móviles solo permiten capturar el micrófono: el audio de otras aplicaciones y de las llamadas no está disponible.
 
 ### Precisión medida
 
@@ -146,7 +146,7 @@ Las mediciones de versiones anteriores (Moonshine, Parakeet v3, audio sintético
 
 | Problema | Solución |
 | --- | --- |
-| No aparece texto del sonido del equipo | Abra la guía de VB-Cable (Ajustes → Qué escuchar → «Comprobar VB-Cable») y siga el paso 4: indica si VB-Cable está instalado y muestra una barra que se mueve con el sonido que llega. Si no se mueve, repita el paso 2 («CABLE Input» como dispositivo predeterminado). |
+| No aparece texto del sonido del equipo | Abra la guía de VB-Cable (Ajustes → Audio → «Comprobar VB-Cable») y siga el paso 4: indica si VB-Cable está instalado y muestra una barra que se mueve con el sonido que llega. Si no se mueve, repita el paso 2 («CABLE Input» como dispositivo predeterminado). |
 | Al compartir la pantalla no llega ningún sonido | En la ventana del navegador, elija «Toda la pantalla» y active «Compartir también el audio del sistema», que viene desactivado. La guía integrada señala el paso que falta. En macOS se necesita macOS 14.2 y Chrome 142 o posteriores. |
 | Chrome bloquea la descarga del programa («este archivo es peligroso») | Es una falsa alarma: el programa no está firmado digitalmente. En `chrome://downloads`, pulse los tres puntos del archivo y elija «Conservar», o descárguelo con Microsoft Edge. |
 | «Windows protegió su PC» al abrir el programa | Pulse «Más información» y luego «Ejecutar de todas formas». |
@@ -202,7 +202,7 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 
 | Archivo | Qué hace |
 | --- | --- |
-| `index.html` | Portada, modo acoplado (subtítulos con los ajustes al lado, también en teléfonos), pestaña Historial, Ajustes, guías y plantilla de la ventana flotante |
+| `index.html` | Portada, modo acoplado (subtítulos e historial con los ajustes al lado, también en teléfonos), Ajustes, guías y plantilla de la ventana flotante |
 | `js/main.js` | Ajustes, dispositivos, inicio y detención, motores, modo acoplado y ventana flotante, guías y modo Manual |
 | `prueba.html` | Prueba de precisión y velocidad (estándar, exigente o audio propio) |
 | `js/bench-*.js` | Prueba de precisión: motor, referencias, medición del texto en vivo, decisión Kroko o Whisper y Live Captions |

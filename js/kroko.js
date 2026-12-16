@@ -308,7 +308,7 @@ function turnCuts(en, es, margin, minWords, depth = 2) {
 // dos palabras («…or your back? ¿Cuándo empezó»). Con menos de `minWords` palabras ese tramo conservaba el idioma
 // anterior y, como su modelo no había escrito nada, las primeras palabras del turno se perdían. Si el modelo de
 // inglés calla al menos `tail` segundos al final mientras el de español escribe `tailWords` palabras o más, se corta
-// ahí y el tramo se queda en español. Medido (v1.3.4, solo Kroko): prueba exigente 11,6 → 11,5 %, consulta médica
+// ahí y el tramo se queda en español. Medido (v1.4.1, solo Kroko): prueba exigente 11,6 → 11,5 %, consulta médica
 // 17,8 → 17,8 % (español 20,6 → 20,5), inglés con acento 30,9 → 30,7 %, las otras tres llamadas igual. En el sentido
 // contrario (el modelo de español calla y el de inglés escribe) mejoraba la consulta (17,6 %) pero empeoraba la
 // llamada en español de 13 min (18,6 → 19,0 %): el modelo de inglés escribe palabras sueltas sobre el español.
@@ -387,7 +387,7 @@ export function splitLang(en, es, prev, { gap = SPLIT_GAP, minWords = 3, silence
   return { text: parts.map((g) => g.text).join(' '), lang: lang || 'en', parts };
 }
 
-// Tramos de audio de una frase con dos idiomas, para que Whisper transcriba cada uno con su idioma (v1.3.4).
+// Tramos de audio de una frase con dos idiomas, para que Whisper transcriba cada uno con su idioma (v1.4.1).
 // parts: partes de splitLang (con `at`); start: segundos (en la escala de las piezas) en que empieza el audio de la
 // frase; samples: muestras de ese audio. Kroko escribe cada palabra unos 0,25 s después de oírla (medido con la
 // prueba exigente: mediana 0,24 s), así que el corte se adelanta `shift` segundos. Devuelve [{ from, to, lang }]

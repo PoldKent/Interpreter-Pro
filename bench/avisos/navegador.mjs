@@ -111,7 +111,7 @@ const start = (page) => page.locator('#workspace [data-action="start"], [data-ac
   await page.waitForFunction(() => !document.getElementById('route-info').hidden, null, { timeout: 15000 }).catch(() => {});
   const info = await page.evaluate(() => document.getElementById('route-info').textContent);
   const n0 = await note(page);
-  ok('«Comprobar la ruta del audio»: salidas, micrófonos, qué oye Live Captions y el aviso', /Auriculares \(Jabra Evolve2 30\): 0,31/.test(info) && /CABLE Output.*predeterminada/.test(info) && /Live Captions oye: el sonido del equipo y el micrófono predeterminado/.test(info) && /AVISO: Suena audio en «Auriculares/.test(info) && /VB-Cable/.test(info)
+  ok('«Comprobar la ruta del audio»: salidas, micrófonos, qué oye Live Captions y el aviso', /Auriculares \(Jabra Evolve2 30\): 31 %/.test(info) && /CABLE Output.*predeterminada/.test(info) && /Live Captions oye: el sonido del equipo y el micrófono predeterminado/.test(info) && /AVISO: Suena audio en «Auriculares/.test(info) && /VB-Cable/.test(info)
     && !!(n0 && n0.buttons.some((b) => /Usar «Auriculares/.test(b))), info.replace(/\n/g, ' | ').slice(0, 400));
   await page.evaluate(() => { const n = document.querySelector('#workspace [data-note]'); if (n) n.hidden = true; });
   await start(page);

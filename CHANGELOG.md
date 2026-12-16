@@ -2,6 +2,17 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.4.6] - 2026-12-16
+
+### Cambios de idioma sin pausa: la palabra del borde va a su línea
+- En los cambios de idioma sin pausa, la palabra que quedaba junto al corte acababa en la línea del otro idioma o repetida («…have a seat on the» + «[ES] bed. Señor Ramírez»; «[ES] a todos. Thank» + «[EN] Thank you»). Ahora, si la palabra del borde en el lado español es la misma que escribió el modelo de inglés junto al corte, se queda en la línea inglesa. Prueba exigente sin música: español 13,1 → 11,9 %; consulta médica con intérprete: inglés 20,9 → 20,4 %, español 25,7 → 25,2 %; las llamadas en un solo idioma, sin cambios.
+
+### Prueba de precisión: informes más fiables
+- **Música de fondo con su propio audio**: el informe avisa de que la música se mezcló también con su audio (si la canción tiene letra, los dos motores la transcriben y esas palabras cuentan como errores), y la página lo advierte al cargar el audio.
+- **Corrección con la tarjeta gráfica**: la prueba reproduce ahora lo que hace la aplicación cuando Whisper no coincide con Kroko (deja de usarlo unos minutos y vuelve a probar a los 3 minutos; solo si vuelve a fallar lo desactiva hasta el final), y el informe muestra además el error que se obtendría sin esa regla.
+- **Ruta del audio**: el volumen de cada salida se muestra en porcentaje (100 % = al máximo) y se avisa si Interpreter Pro escucha una salida distinta de la predeterminada que oye Live Captions.
+- El informe distingue Windows 10 de Windows 11 en Chrome y Edge.
+
 ## [1.4.5] - 2026-12-16
 
 ### Ruta del audio: dónde suena la llamada y qué oye Live Captions

@@ -189,7 +189,7 @@ export function correctedWer({ corr, chooser, whisper, segments }) {
   for (const ph of corr) {
     const wh = whisper.get(ph.id) || { text: '', lang: '' };
     chooser.note(ph.kroko.parts && ph.kroko.parts.length ? ph.kroko.parts : [{ lang: ph.kroko.lang }]);
-    const chosen = chooser.choose(ph.kroko, wh);
+    const chosen = chooser.choose(ph.kroko, wh, true, ph.end != null ? ph.end : null);
     const parts = chosen.parts && chosen.parts.length ? chosen.parts : [{ text: (chosen.parts && chosen.parts.length > 1 ? chosen.parts.map((p) => p.text).join(' ') : chosen.text) || '', lang: chosen.lang }];
     for (const part of parts) if (part.text) lines.push({ text: spellNumbers(part.text, part.lang), lang: part.lang });
   }
@@ -197,5 +197,5 @@ export function correctedWer({ corr, chooser, whisper, segments }) {
   const hypBy = { en: lines.filter((l) => l.lang === 'en').map((l) => l.text).join(' '), es: lines.filter((l) => l.lang === 'es').map((l) => l.text).join(' ') };
   const refAll = segments.map((s) => s.text).join(' ');
   const refBy = { en: segments.filter((s) => s.lang === 'en').map((s) => s.text).join(' '), es: segments.filter((s) => s.lang === 'es').map((s) => s.text).join(' ') };
-  return { text: hypAll, wer: { global: wer(refAll, hypAll), en: wer(refBy.en, hypBy.en), es: wer(refBy.es, hypBy.es) }, trusted: chooser.trusted };
+  return { text: hypAll, wer: { global: wer(refAll, hypAll), en: wer(refBy.en, hypBy.en), es: wer(refBy.es, hypBy.es) }, trusted: chooser.trusted, offs: chooser.offs || 0 };
 }

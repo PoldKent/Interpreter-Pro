@@ -1,4 +1,4 @@
-Interpreter Pro para Windows (versión 0.7, portable)
+Interpreter Pro para Windows (versión 0.8, portable)
 ====================================================
 
 Este programa muestra la misma aplicación Interpreter Pro que la página web, con estas ventajas:

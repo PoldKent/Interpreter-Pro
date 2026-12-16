@@ -31,7 +31,8 @@ const results = [];
 const ok = (name, pass, detail = '') => { results.push({ name, pass, detail }); console.log(`${pass ? 'BIEN ' : 'FALLO'} ${name}${detail ? ` — ${detail}` : ''}`); };
 
 // Sustituto del programa 0.7. lc: 'sorda' (Live Captions abierta, nunca escribe) o 'error' (la primera apertura falla).
-function hostMock({ lc }) {
+// route: programa 0.8 con la llamada sonando en unos auriculares que no son la salida predeterminada.
+function hostMock({ lc, route }) {
   const listeners = [];
   const send = (data) => listeners.forEach((fn) => fn({ data }));
   window.__sent = [];
@@ -41,7 +42,14 @@ function hostMock({ lc }) {
     addEventListener: (type, fn) => { if (type === 'message') listeners.push(fn); },
     postMessage: (m) => {
       window.__sent.push(m);
-      if (m.type === 'lc-hello') setTimeout(() => send({ type: 'lc-hello', version: '0.7.0', liveCaptions: true, loopback: true, floating: true, outputs: true }), 10);
+      if (m.type === 'lc-hello') setTimeout(() => send({ type: 'lc-hello', version: route ? '0.8.0' : '0.7.0', liveCaptions: true, loopback: true, floating: true, outputs: true, audioInfo: !!route }), 10);
+      if (m.type === 'audio-info') {
+        const def = window.__def || 'alt';
+        setTimeout(() => send({ type: 'audio-info', lcMode: 3,
+          outputs: [{ id: 'alt', name: 'Altavoces (Realtek(R) Audio)', def: def === 'alt', com: def === 'alt', peak: 0 }, { id: 'aur', name: 'Auriculares (Jabra Evolve2 30)', def: def === 'aur', com: def === 'aur', peak: 0.31 }],
+          inputs: [{ id: 'cab', name: 'CABLE Output (VB-Audio Virtual Cable)', def: true, com: true, peak: 0 }, { id: 'jab', name: 'Micrófono (Jabra Evolve2 30)', def: false, com: false, peak: 0 }] }), Math.min(m.ms || 0, 300));
+      }
+      if (m.type === 'audio-default') { window.__def = m.device; setTimeout(() => send({ type: 'audio-default', ok: true }), 50); }
       if (m.type === 'lc-start' || m.type === 'lc-fix' || m.type === 'lc-restart') {
         opens++;
         send({ type: 'lc-status', state: 'starting', detail: '' });
@@ -95,6 +103,28 @@ const start = (page) => page.locator('#workspace [data-action="start"], [data-ac
   await browser.close();
 }
 
+// 1b. Live Captions sorda porque la llamada suena en unos auriculares que no son la salida predeterminada (programa 0.8).
+{
+  const browser = await launch();
+  const { page, errors } = await newPage(browser, { lc: 'sorda', route: true });
+  await page.evaluate(() => document.getElementById('route-check').click());
+  await page.waitForFunction(() => !document.getElementById('route-info').hidden, null, { timeout: 15000 }).catch(() => {});
+  const info = await page.evaluate(() => document.getElementById('route-info').textContent);
+  const n0 = await note(page);
+  ok('«Comprobar la ruta del audio»: salidas, micrófonos, qué oye Live Captions y el aviso', /Auriculares \(Jabra Evolve2 30\): 0,31/.test(info) && /CABLE Output.*predeterminada/.test(info) && /Live Captions oye: el sonido del equipo y el micrófono predeterminado/.test(info) && /AVISO: Suena audio en «Auriculares/.test(info) && /VB-Cable/.test(info)
+    && !!(n0 && n0.buttons.some((b) => /Usar «Auriculares/.test(b))), info.replace(/\n/g, ' | ').slice(0, 400));
+  await page.evaluate(() => { const n = document.querySelector('#workspace [data-note]'); if (n) n.hidden = true; });
+  await start(page);
+  await page.waitForFunction(() => window.__sent.some((m) => m.type === 'audio-default'), null, { timeout: 150000 }).catch(() => {});
+  await page.waitForTimeout(800);
+  const r = await page.evaluate(() => ({ def: window.__sent.find((m) => m.type === 'audio-default'), restart: window.__sent.some((m) => m.type === 'lc-restart'), fix: window.__sent.some((m) => m.type === 'lc-fix') }));
+  const n1 = await note(page);
+  ok('Live Captions sorda por la salida: pasa sola los auriculares a predeterminada y vuelve a abrir Live Captions', !!(r.def && r.def.device === 'aur' && r.restart && !r.fix), JSON.stringify(r));
+  ok('el aviso explica la salida y permite volver a la anterior', !!(n1 && /suena en «Auriculares/.test(n1.text) && n1.buttons.some((b) => /Volver a «Altavoces/.test(b)) && n1.links.includes('ayuda.html#live-captions')), n1 && n1.text.slice(0, 160));
+  ok('sin errores de JavaScript (salida de la llamada)', errors.length === 0, errors.slice(0, 3).join(' | '));
+  await browser.close();
+}
+
 // 2. Live Captions no se abre la primera vez.
 {
   const browser = await launch();
@@ -119,7 +149,7 @@ const start = (page) => page.locator('#workspace [data-action="start"], [data-ac
   await page.locator('#upd-check').click();
   await page.waitForFunction(() => /al día/.test(document.getElementById('upd-status').textContent) && /programa para Windows está al día/.test(document.getElementById('upd-status').textContent), null, { timeout: 15000 }).catch(() => {});
   const s1 = await page.evaluate(() => ({ text: document.getElementById('upd-status').textContent, versions: document.getElementById('upd-versions').textContent, apply: !document.getElementById('upd-apply').hidden }));
-  ok('actualizaciones: página y programa al día', /La aplicación está al día \(v1\.3\.\d+\)/.test(s1.text) && /programa para Windows está al día/.test(s1.text) && !s1.apply, `${s1.versions} · ${s1.text}`);
+  ok('actualizaciones: página y programa al día', /La aplicación está al día \(v1\.\d+\.\d+\)/.test(s1.text) && /programa para Windows está al día/.test(s1.text) && !s1.apply, `${s1.versions} · ${s1.text}`);
   await page.route('**/index.html?comprobar=*', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<a id="app-version">v9.9.9</a>' }));
   await page.locator('#upd-check').click();
   await page.waitForFunction(() => /9\.9\.9/.test(document.getElementById('upd-status').textContent), null, { timeout: 15000 }).catch(() => {});

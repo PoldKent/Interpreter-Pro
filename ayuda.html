@@ -48,7 +48,8 @@
   <h3>Qué hace la aplicación sola</h3>
   <ul class="auto">
     <li>Al pulsar Empezar, configura Live Captions para que oiga lo mismo que Interpreter Pro: el sonido del equipo, el micrófono o los dos.</li>
-    <li>Si aun así Live Captions no escribe nada mientras Interpreter Pro sí lo hace, activa en Live Captions «Incluir audio del micrófono» y el sonido del equipo, y vuelve a abrir las dos ventanas ocultas de Live Captions. Lo recuerda para las próximas veces.</li>
+    <li>Si Live Captions no escribe nada mientras Interpreter Pro sí lo hace, mira primero dónde suena el audio (programa 0.8 o posterior). Si la llamada suena en una salida que no es la predeterminada de Windows (por ejemplo, la aplicación de llamadas envía el sonido a unos auriculares y la salida predeterminada son los altavoces), hace de esa salida la predeterminada y vuelve a abrir Live Captions. El aviso tiene un botón para volver a la salida anterior.</li>
+    <li>Si no es eso, activa en Live Captions «Incluir audio del micrófono» y el sonido del equipo, y vuelve a abrir las dos ventanas ocultas de Live Captions. Lo recuerda para las próximas veces.</li>
     <li>Si Live Captions no se puede abrir, lo vuelve a intentar sola una vez.</li>
     <li>Mientras tanto, el texto en vivo lo escribe Interpreter Pro, con la misma precisión: la transcripción nunca se detiene.</li>
   </ul>
@@ -56,6 +57,7 @@
   <ol>
     <li>Abra <strong>Configuración de Windows › Sistema › Sonido</strong> y compruebe que, en «Entrada», el dispositivo predeterminado es el mismo micrófono que eligió en los Ajustes de Interpreter Pro. Si usa VB-Cable para la llamada, elija <strong>CABLE Output</strong> como dispositivo de entrada predeterminado.</li>
     <li>Si la llamada suena por unos auriculares o altavoces concretos, compruebe que son la salida predeterminada de Windows.</li>
+    <li>En Ajustes › Opciones avanzadas › Información técnica, pulse «Comprobar la ruta del audio» durante una llamada: muestra la salida y el micrófono predeterminados de Windows, cuánto suena cada salida y qué oye Live Captions.</li>
     <li>Pulse el botón «Volver a abrir Live Captions» del aviso.</li>
     <li>Si prefiere comprobarlo a mano: abra Live Captions con <kbd>Win</kbd> + <kbd>Ctrl</kbd> + <kbd>L</kbd>, pulse el engranaje › Preferencias y active «Incluir audio del micrófono» (en las versiones más recientes de Windows 11: «Sonido del sistema y micrófono»).</li>
   </ol>

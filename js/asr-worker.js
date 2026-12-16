@@ -247,6 +247,9 @@ async function transcribeOnce(audio, lang, kind, hint, t) {
   return r;
 }
 
+// Tramo más corto que se envía a Whisper (0,3 s): con menos, inventa texto.
+const MIN_PIECE = 4800;
+
 self.onmessage = async (e) => {
   const msg = e.data;
   try {
@@ -260,6 +263,17 @@ self.onmessage = async (e) => {
     } else if (msg.type === 'download') {
       await download(msg);
       self.postMessage({ type: 'downloaded' });
+    } else if (msg.type === 'transcribe' && msg.kind === 'parts') {
+      // Frase con dos idiomas: cada tramo (cortado donde Kroko vio el cambio de idioma) se transcribe con su idioma.
+      if (!model) return;
+      const t0 = performance.now();
+      const parts = [];
+      for (const p of msg.pieces) {
+        const a = msg.audio.slice(p.from, p.to);
+        const r = a.length >= MIN_PIECE ? await transcribeOnce(a, 'auto', 'final', p.lang) : { text: '' };
+        parts.push({ text: r.text || '', lang: p.lang });
+      }
+      self.postMessage({ type: 'result', id: msg.id, kind: 'parts', segment: msg.segment, text: parts.map((p) => p.text).join(' '), lang: parts[0] ? parts[0].lang : '', parts, ms: Math.round(performance.now() - t0), seconds: msg.audio.length / 16000 });
     } else if (msg.type === 'transcribe') {
       if (!model) return;
       const t0 = performance.now();

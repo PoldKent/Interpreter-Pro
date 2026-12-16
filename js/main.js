@@ -5,7 +5,7 @@ import { Transcript } from './transcript.js';
 import { CaptionsView, hexToRgba } from './captions-view.js';
 import { Recording, purgeOlderThan } from './sessions.js';
 import { initHistoryUI } from './history-ui.js';
-import { DualStream } from './kroko.js';
+import { DualStream, partPieces } from './kroko.js';
 import { krokoThreads } from './kroko-models.js';
 import { diag } from './diagnostics.js';
 import { takeEngineLock } from './engine-lock.js';
@@ -345,7 +345,7 @@ class Engine {
             // Un error de la corrección con la tarjeta gráfica no detiene nada: esa frase se queda con Kroko.
             if (this.kind === 'whisper') { if (!pairs.has(m.segment)) showNote('Error en la corrección con la tarjeta gráfica: ' + m.message + '. La frase se queda con el texto de Kroko.', { help: 'tarjeta-grafica' }); }
             else transcriptionError(m.message);
-            if (m.kind === 'final') onResult({ ...m, type: 'result', text: '', lang: '', failed: true }, this.kind);
+            if (m.kind === 'final' || m.kind === 'parts') onResult({ ...m, type: 'result', text: '', lang: '', failed: true }, this.kind);
           } else onResult(m, this.kind);
           this.pump();
         }
@@ -369,6 +369,12 @@ class Engine {
     this.queue.push({ kind: 'final', segment: seg.id, audio, hint, light });
     this.pump();
   }
+  // Frase con dos idiomas: Whisper transcribe cada tramo con su idioma (ver splitPieces). Va delante de las frases
+  // en espera, porque su frase ya tiene la versión de Kroko y solo espera esto.
+  submitParts(id, audio, pieces) {
+    this.queue.unshift({ kind: 'parts', segment: id, audio, pieces });
+    this.pump();
+  }
   // Segundos de audio de frases finales que esperan o se están procesando.
   backlog() {
     return this.queue.reduce((t, j) => t + (j.kind === 'final' ? j.audio.length / 16000 : 0), 0) + (this.busyFinal || 0);
@@ -386,7 +392,7 @@ class Engine {
     this.busyFinal = job.kind === 'final' ? job.audio.length / 16000 : 0;
     // Una frase que ya esperaba en la cola pasa a modo ligero si la cola sigue llena.
     const light = job.light || (job.kind === 'final' && this.backlog() - this.busyFinal > LIGHT_BACKLOG);
-    this.worker.postMessage({ type: 'transcribe', kind: job.kind, segment: job.segment, audio: job.audio, lang: settings.lang, hint: job.hint, light }, [job.audio.buffer]);
+    this.worker.postMessage({ type: 'transcribe', kind: job.kind, segment: job.segment, audio: job.audio, lang: settings.lang, hint: job.hint, pieces: job.pieces, light }, [job.audio.buffer]);
   }
 }
 
@@ -470,6 +476,9 @@ class StreamEngine {
     this.gate.enabled = on;
     if (!on) this.resumed(this.gate.resume());
   }
+  // Segundos (en el tiempo de los modelos) en que empieza el audio de una frase: sirve para cortar ese audio donde
+  // Kroko vio un cambio de idioma.
+  phraseStart(seg) { return this.dual ? (seg.start - this.base) / 16000 : null; }
   // Frase cerrada por el detector de voz.
   endPhrase(seg) {
     if (!this.dual) return;
@@ -724,7 +733,7 @@ const corrector = {
   },
   // Las frases que esperaban la corrección se quedan con la versión de Kroko.
   flush() {
-    for (const [id, pair] of pairs) if (!pair.whisper) pairResult({ type: 'result', kind: 'final', segment: id, text: '', lang: '', skipped: true }, 'whisper');
+    for (const [id, pair] of pairs) if (!pair.whisper) pairResult({ type: 'result', kind: 'final', segment: id, text: '', lang: '', skipped: true, split: !!pair.split }, 'whisper');
   },
   // Atasco pasajero: el modelo sigue cargado, pero las frases no se le envían durante PAUSE_MS.
   pause() {
@@ -771,7 +780,8 @@ const corrector = {
   wants(audio) { return this.mode !== 'deferred' || audio.length / 16000 >= DEFERRED_MIN_S; },
   submit(seg, audio, hint = {}) {
     const lang = hint.text && wordsOf(hint.text).length >= 3 ? hint.lang : undefined;
-    pairs.set(seg.id, { at: performance.now(), live: hint.text || '', liveLang: lang });
+    // Se guarda una copia del audio (el original pasa al proceso de Whisper) por si Kroko oye dos idiomas en la frase.
+    pairs.set(seg.id, { at: performance.now(), live: hint.text || '', liveLang: lang, audio: audio.slice(), start: engines.kroko.phraseStart(seg) });
     // La tarjeta gráfica no da abasto en este momento: la frase más antigua en espera se queda con Kroko.
     const waiting = engines.whisper.queue.filter((j) => j.kind === 'final');
     if (waiting.length >= MAX_WAITING) {
@@ -1230,29 +1240,79 @@ function chooseFinal(base, wh, count = true) {
   return whisperTrusted && (sim >= AGREE || contained) ? wh : base;
 }
 
+// Frase con dos idiomas (v1.3.4): Whisper escribe cada frase en un solo idioma, así que en una frase con inglés y
+// español omitía o traducía la parte del otro idioma y se descartaba entera (se quedaba la versión de Kroko, que es
+// la que más falla precisamente en los cambios de turno). Ahora, cuando la versión de Kroko llega partida por
+// idiomas, el audio de la frase se corta donde Kroko vio el cambio y Whisper transcribe cada tramo con su idioma;
+// cada tramo de Whisper sustituye al mismo tramo de Kroko solo si coincide con él (chooseParts).
+// El corte se adelanta SPLIT_SHIFT (ver partPieces en js/kroko.js). Medido con bench/streaming/split-whisper.mjs: consulta médica 15,6 → 14,1 %, prueba exigente 8,7 → 8,0 % (CHANGELOG 1.3.4).
+function splitPieces(pair, m) {
+  if (!pair.audio || !corrector.active() || engines.whisper.queue.length >= MAX_WAITING) return null;
+  return partPieces(m.parts, pair.start, pair.audio.length);
+}
+// Versión final de una frase corregida por tramos: cada tramo de Whisper frente al mismo tramo de Kroko, con las
+// mismas reglas que chooseFinal (sin contar para decidir si Whisper funciona en este equipo).
+function chooseParts(base, wh) {
+  const kp = base.parts || [];
+  if (wh.failed || wh.skipped || !wh.parts || wh.parts.length !== kp.length) return base;
+  let changed = false;
+  const parts = kp.map((k, i) => {
+    const w = { text: wh.parts[i].text, lang: k.lang };
+    // Un tramo de Whisper más corto que el de Kroko suele haber omitido algo (por ejemplo, el final de la frase
+    // anterior que cayó en el mismo tramo): se conserva Kroko.
+    if (wordsOf(k.text).length >= 4 && spokenLength(w.text) < SHORTER * spokenLength(k.text)) return k;
+    const pick = chooseFinal({ text: k.text, lang: k.lang }, w, false);
+    if (pick === w) { changed = true; return w; }
+    return k;
+  });
+  if (!changed) return base;
+  return { ...base, text: parts.map((x) => x.text).join(' '), lang: parts[0].lang, parts };
+}
+
 // Versión de Kroko o corrección de Whisper de una frase con corrección pendiente (perfil con GPU).
 // - Kroko primero (lo normal con una GPU lenta): su texto se ve enseguida, aún atenuado; si la corrección no
 //   llega en CORRECTION_WAIT_MS, la frase se da por definitiva y la corrección, si llega, se aplica en su sitio.
 // - Whisper primero (lo normal con una GPU rápida): se compara con el texto en vivo y, si coincide, la frase es
 //   definitiva al momento, antes que la de Kroko; si no, se espera a la versión de Kroko.
+// - Si la versión de Kroko trae dos idiomas, la corrección que cuenta es la de Whisper por tramos (split).
 function pairResult(m, kind) {
   const id = m.segment, pair = pairs.get(id);
   if (!pair) return;
-  if (kind === 'kroko') pair.kroko = m;
-  else {
+  if (kind === 'kroko') {
+    pair.kroko = m;
+    const pieces = splitPieces(pair, m);
+    if (pieces) {
+      pair.split = true;
+      // La corrección de la frase entera ya no sirve: si aún no ha empezado, se quita de la cola.
+      const q = engines.whisper.queue, j = q.findIndex((x) => x.kind === 'final' && x.segment === id);
+      if (j >= 0) q.splice(j, 1);
+      pair.whisper = null;
+      engines.whisper.submitParts(id, pair.audio, pieces);
+    }
+    pair.audio = null;
+  } else {
+    // Corrección de la frase entera cuando ya se espera la de por tramos: no cuenta.
+    if (pair.split && !m.split) return;
     pair.whisper = m;
-    if (!m.skipped && !m.failed) { pair.corrMs = performance.now() - pair.at; corrector.measure(pair.corrMs); }
+    // La corrección por tramos espera a Kroko: su tiempo no cuenta para saber si la tarjeta gráfica da abasto.
+    if (!m.skipped && !m.failed) { pair.corrMs = performance.now() - pair.at; if (!m.split) corrector.measure(pair.corrMs); }
   }
+  const choose = (k, w, count) => (w && w.split ? chooseParts(k, w) : chooseFinal(k, w, count));
   if (pair.lines) {
-    // La frase ya se mostró como definitiva. Si fue con la versión de Kroko, llega ahora la corrección.
+    // La frase ya se mostró como definitiva. Si fue con la versión de Kroko, llega ahora la corrección; si fue con la
+    // de Whisper (frase entera) y Kroko oyó dos idiomas, la corrección por tramos la sustituye.
     if (pair.kroko && pair.whisper) pairs.delete(id);
-    if (kind === 'whisper' && pair.shown === 'kroko' && chooseFinal(pair.kroko, m) === m) correctLines(pair.lines, m);
+    if (kind !== 'whisper') return;
+    if (m.split) {
+      const best = choose(pair.kroko, m);
+      if (best !== pair.kroko || pair.shown === 'whisper') correctLines(pair.lines, best);
+    } else if (pair.shown === 'kroko' && chooseFinal(pair.kroko, m) === m) correctLines(pair.lines, m);
     return;
   }
   if (pair.kroko && pair.whisper) {
     clearTimeout(pair.timer);
     pairs.delete(id);
-    commitFinal({ ...chooseFinal(pair.kroko, pair.whisper), ms: pair.kroko.ms, seconds: pair.kroko.seconds, stream: true, corrMs: pair.corrMs });
+    commitFinal({ ...choose(pair.kroko, pair.whisper), ms: pair.kroko.ms, seconds: pair.kroko.seconds, stream: true, corrMs: pair.corrMs });
     return;
   }
   if (kind === 'kroko') {
@@ -1344,6 +1404,8 @@ function onResult(m, kind) {
     if (lcActive()) requestAnimationFrame(lcRender);
   }
   if (m.kind === 'final' && kind === 'kroko') lcCheckDeaf(m);
+  // Corrección por tramos de una frase con dos idiomas (ver splitPieces).
+  if (m.kind === 'parts') { if (pairs.has(m.segment)) pairResult({ ...m, kind: 'final', split: true }, kind); return; }
   if (m.kind === 'final' && pairs.has(m.segment)) { pairResult(m, kind); return; }
   // Corrección de una frase que ya no la espera (se cerró sin texto de Kroko): no se añade sin comparar.
   if (kind === 'whisper' && streaming()) return;

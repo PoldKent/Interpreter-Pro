@@ -275,15 +275,19 @@ async function correctPass(corr) {
     bar.style.width = (i / corr.length * 100).toFixed(0) + '%';
     const hint = ph.hint && ph.hint.text && ph.hint.text.trim().split(/\s+/).length >= 3 ? ph.hint.lang : undefined;
     const audio = ph.audio instanceof Float32Array ? ph.audio : new Float32Array(ph.audio);
-    const r = await new Promise((resolve, reject) => {
+    const run = (msg) => new Promise((resolve, reject) => {
       asr.onmessage = (e) => {
         const m = e.data;
         if (m.type === 'result' && m.segment === ph.id) resolve(m);
         else if (m.type === 'error' && m.segment === ph.id) reject(new Error(m.message));
       };
-      asr.postMessage({ type: 'transcribe', kind: 'final', segment: ph.id, audio, lang: 'auto', hint }, [audio.buffer]);
+      asr.postMessage(msg, [msg.audio.buffer]);
     });
-    whisper.set(ph.id, { text: r.text, lang: r.lang, parts: r.parts });
+    // Frase con dos idiomas: como en la aplicación (v1.3.4), Whisper transcribe cada tramo con su idioma.
+    const r = ph.pieces
+      ? await run({ type: 'transcribe', kind: 'parts', segment: ph.id, audio: audio.slice(), pieces: ph.pieces })
+      : await run({ type: 'transcribe', kind: 'final', segment: ph.id, audio, lang: 'auto', hint });
+    whisper.set(ph.id, { text: r.text, lang: r.lang, parts: r.parts, split: !!ph.pieces });
     if (r.ms) compute.push(r.ms);
   }
   asr.terminate();

@@ -97,5 +97,21 @@ export function makeChooser() {
     return whisperTrusted && (sim >= AGREE || contained) ? wh : base;
   }
 
-  return { choose, note, get trusted() { return whisperTrusted; } };
+  // Corrección por tramos de una frase con dos idiomas (chooseParts en main.js).
+  function chooseParts(base, wh) {
+    const kp = base.parts || [];
+    if (wh.failed || wh.skipped || !wh.parts || wh.parts.length !== kp.length) return base;
+    let changed = false;
+    const parts = kp.map((k, i) => {
+      const w = { text: wh.parts[i].text, lang: k.lang };
+      if (wordsOf(k.text).length >= 4 && spokenLength(w.text) < SHORTER * spokenLength(k.text)) return k;
+      if (choose({ text: k.text, lang: k.lang }, w, false) === w) { changed = true; return w; }
+      return k;
+    });
+    if (!changed) return base;
+    return { ...base, text: parts.map((x) => x.text).join(' '), lang: parts[0].lang, parts };
+  }
+  const pick = (base, wh, count = true) => (wh && wh.split ? chooseParts(base, wh) : choose(base, wh, count));
+
+  return { choose: pick, note, get trusted() { return whisperTrusted; } };
 }

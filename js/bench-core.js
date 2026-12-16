@@ -3,7 +3,7 @@
 // detección de frases y elección de idioma que main.js) y lo compara con la transcripción de referencia.
 // No toca el DOM ni la red: recibe ya cargados ort, los modelos y el audio.
 import { Segmenter } from './audio.js';
-import { KrokoStream, DualStream, splitLang } from './kroko.js';
+import { KrokoStream, DualStream, splitLang, partPieces } from './kroko.js';
 
 export const SEGMENTATION = { sensitivity: 6, silenceMs: 400, minSeconds: 1.5, longPauseMs: 900, maxSeconds: 6 };
 const MIN_VOICED = 15;
@@ -125,7 +125,7 @@ export async function runProfile({ models, audio, segments, langs = ['en', 'es']
       if (collectAudio) {
         segAudio.set(ev.seg.id, Segmenter.audioOf(ev.seg));
         const lv = dual.live();
-        segHint.set(ev.seg.id, { lang: lv.lang, text: lv.text });
+        segHint.set(ev.seg.id, { lang: lv.lang, text: lv.text, start: ev.seg.start / SR });
       }
       dual.endPhrase(ev.seg.id, ev.seg.end / SR);
     }
@@ -141,7 +141,11 @@ export async function runProfile({ models, audio, segments, langs = ['en', 'es']
       if (p.text) {
         for (const part of (p.parts.length ? p.parts : [{ text: p.text, lang: p.lang }])) lines.push(part);
         finalLat.push(t - p.end);
-        if (collectAudio && segAudio.has(p.id)) corr.push({ id: p.id, kroko: { text: p.text, lang: p.lang, parts: p.parts }, audio: segAudio.get(p.id), hint: segHint.get(p.id) });
+        // pieces: tramos por idioma para la corrección de Whisper por tramos (como main.js), si la frase cambia de idioma.
+        if (collectAudio && segAudio.has(p.id)) {
+          const a = segAudio.get(p.id), h = segHint.get(p.id);
+          corr.push({ id: p.id, kroko: { text: p.text, lang: p.lang, parts: p.parts }, audio: a, hint: h, pieces: partPieces(p.parts, h.start, a.length) });
+        }
       }
       if (collectAudio) { segAudio.delete(p.id); segHint.delete(p.id); }
     }

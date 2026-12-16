@@ -2,6 +2,12 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.4.4] - 2026-12-16
+
+### Información técnica a la vista
+- **La información técnica se muestra debajo de los subtítulos**, sin abrir los Ajustes: el motor en uso, el estado de la corrección con la tarjeta gráfica (incluida la descarga del modelo), el texto en vivo de Live Captions en el programa para Windows 11 y el tiempo de la última frase. Se actualiza sola.
+- Se oculta con ✕ y se vuelve a mostrar en Ajustes › Opciones avanzadas › Información técnica («Mostrar la información técnica debajo de los subtítulos»). Está activada de forma predeterminada.
+
 ## [1.4.3] - 2026-12-16
 
 ### Textos más claros en Ajustes

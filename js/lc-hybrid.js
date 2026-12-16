@@ -94,6 +94,11 @@ export class LcHybrid {
     this.liveFrom = -Infinity; // las palabras dichas después de este momento son de la frase en curso
     this.prevLang = null;  // idioma de la última frase definitiva
     this.hint = null;      // idioma que nuestro motor ve en la frase en curso (llega ~1,3 s tarde, pero es fiable)
+    // Tramos por idioma que nuestro motor ve en la frase en curso: [{ lang, at }], at = momento (reloj de la página)
+    // en que empieza el tramo (null en el primero). Con un cambio de turno sin pausa, cada tramo se muestra con la
+    // instancia de su idioma; antes toda la frase iba con la del último idioma y la parte anterior salía como texto
+    // sin sentido (la instancia española escribiendo inglés).
+    this.hintParts = null;
     this.trim = null;      // { lang, n }: primeras palabras en vivo que ya están en la frase final anterior
   }
 
@@ -117,27 +122,42 @@ export class LcHybrid {
     return score > 0 ? 'en' : 'es';
   }
 
-  span(from, to, hint, trim = null) {
+  span(from, to, hint, trim = null, parts = null) {
     let en = this.streams.en.between(from, to, this.lat), es = this.streams.es.between(from, to, this.lat);
     if (trim && trim.lang === 'en') en = en.slice(trim.n);
     if (trim && trim.lang === 'es') es = es.slice(trim.n);
+    // Tramos por idioma dentro del intervalo: cada uno con su instancia.
+    const cuts = parts ? parts.filter((p, i) => i > 0 && p.at > from && p.at < to) : [];
+    if (cuts.length) {
+      const segs = [{ lang: parts[0].lang, at: from }];
+      for (const p of parts.slice(1)) if (p.at > from && p.at < to) segs.push({ lang: p.lang, at: p.at }); else if (p.at <= from) segs[0].lang = p.lang;
+      const words = [];
+      segs.forEach((g, i) => {
+        const hi = i + 1 < segs.length ? segs[i + 1].at : Infinity;
+        const src = g.lang === 'en' ? en : es;
+        words.push(...src.filter((x) => x.t - this.lat > g.at && x.t - this.lat <= hi));
+      });
+      const lang = segs[segs.length - 1].lang;
+      return { lang, text: words.map((x) => x.w).join(' '), words };
+    }
     const lang = this.pick(en, es, hint);
     const words = lang === 'en' ? en : es;
     return { lang, text: words.map((x) => x.w).join(' '), words };
   }
 
   // Texto en vivo de la frase en curso.
-  live() { return this.span(this.liveFrom, Infinity, this.hint, this.trim); }
+  live() { return this.span(this.liveFrom, Infinity, this.hint, this.trim, this.hintParts); }
 
   // El detector de voz cerró una frase; `end` = momento (reloj de la página) del final de su audio.
   close(id, end) {
     const from = this.liveFrom;
     const to = Math.max(end, from);
     const trim = this.trim;
-    const { lang } = this.span(from, to, this.hint, trim);
-    this.closed.push({ id, from, to, lang, trim });
+    const parts = this.hintParts;
+    const { lang } = this.span(from, to, this.hint, trim, parts);
+    this.closed.push({ id, from, to, lang, trim, parts });
     this.liveFrom = to;
-    this.hint = null; this.trim = null;
+    this.hint = null; this.trim = null; this.hintParts = null;
   }
 
   // Texto de Live Captions de una frase cerrada que aún espera su versión final (crece con las palabras que llegan
@@ -145,7 +165,7 @@ export class LcHybrid {
   pending(id) {
     const p = this.closed.find((x) => x.id === id);
     if (!p) return null;
-    return this.span(p.from, p.to, p.lang, p.trim);
+    return this.span(p.from, p.to, p.lang, p.trim, p.parts);
   }
 
   // Llegó la versión final de una frase: su texto de Live Captions ya no se usa. Si las primeras palabras en vivo
@@ -171,6 +191,6 @@ export class LcHybrid {
   // Nueva sesión que empieza en `now`: solo cuenta lo que se diga desde entonces.
   reset(now = -Infinity) {
     this.streams = { en: new LcStream(), es: new LcStream() };
-    this.closed = []; this.liveFrom = now - this.lat; this.prevLang = null; this.hint = null; this.trim = null;
+    this.closed = []; this.liveFrom = now - this.lat; this.prevLang = null; this.hint = null; this.trim = null; this.hintParts = null;
   }
 }

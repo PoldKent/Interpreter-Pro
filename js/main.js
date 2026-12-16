@@ -5,7 +5,7 @@ import { Transcript } from './transcript.js';
 import { CaptionsView, hexToRgba } from './captions-view.js';
 import { Recording, purgeOlderThan } from './sessions.js';
 import { initHistoryUI } from './history-ui.js';
-import { DualStream, partPieces } from './kroko.js';
+import { DualStream, partPieces, SPLIT_SHIFT } from './kroko.js';
 import { krokoThreads } from './kroko-models.js';
 import { diag } from './diagnostics.js';
 import { takeEngineLock } from './engine-lock.js';
@@ -479,6 +479,8 @@ class StreamEngine {
   // Segundos (en el tiempo de los modelos) en que empieza el audio de una frase: sirve para cortar ese audio donde
   // Kroko vio un cambio de idioma.
   phraseStart(seg) { return this.dual ? (seg.start - this.base) / 16000 : null; }
+  // Momento (reloj de la página, ms) en que se oyó el segundo t de los modelos: el mismo reloj que Live Captions.
+  pageTime(t) { return segClock.now - (segClock.head - (this.base + t * 16000)) / 16; }
   // Frase cerrada por el detector de voz.
   endPhrase(seg) {
     if (!this.dual) return;
@@ -500,7 +502,14 @@ class StreamEngine {
     if (settings.live && segmenter.seg) {
       const live = this.dual.live();
       // Con Live Captions escribiendo el texto en vivo, nuestro motor solo indica el idioma de la frase en curso.
-      if (lcActive()) { if (wordsOf(live.text).length >= 3) lcHybrid.hint = live.lang; lcRender(); return; }
+      if (lcActive()) {
+        if (wordsOf(live.text).length >= 3) lcHybrid.hint = live.lang;
+        // Cambio de idioma dentro de la frase en curso: cada tramo con la instancia de Live Captions de su idioma.
+        const ps = settings.lang === 'auto' && live.parts && live.parts.length > 1 && live.parts.every((x, i) => !i || typeof x.at === 'number') ? live.parts : null;
+        lcHybrid.hintParts = ps && ps.map((x, i) => ({ lang: x.lang, at: i ? this.pageTime(x.at - SPLIT_SHIFT) : null }));
+        lcRender();
+        return;
+      }
       const text = clean(live.text);
       liveSeg = segmenter.seg.id;
       // Con un solo idioma elegido, el texto en el otro idioma no se muestra (ni queda el anterior).
@@ -1430,8 +1439,11 @@ function onSamples(samples) {
   if (stream && running) engines.kroko.watch(samples);
 }
 
+// Última muestra analizada y su momento: sitúa en el reloj de la página lo que dicen los modelos (ver pageTime).
+const segClock = { head: 0, now: 0 };
 function onSegmenterEvents(samples, stream) {
   const now = performance.now(), head = segmenter.total + segmenter.pending.length + samples.length;
+  segClock.head = head; segClock.now = now;
   for (const ev of segmenter.push(samples)) {
     if (ev.type === 'start') lastLiveLen = 0;
     // Con Live Captions: la frase se cierra en el momento en que terminó su audio (siempre, para que cada palabra de

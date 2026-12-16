@@ -245,6 +245,9 @@ button.info-btn:hover, button.info-btn[aria-expanded="true"] { color: var(--acce
 .seg.themes .t-light, .seg.themes .t-light:hover { background: #f6f6f1; color: #111418; }
 .seg.themes button[aria-pressed="true"] { font-weight: 700; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
 .seg + .seg { margin-top: 8px; }
+/* Qué escuchar: tres opciones largas; en espacios estrechos, una debajo de otra. */
+.ws-side .seg[data-choice="source"] { flex-direction: column; }
+@media (max-width: 600px) { .seg[data-choice="source"] { flex-direction: column; } }
 
 /* Estado del sonido del equipo (VB-Cable, compartir la pantalla…), como una fila más del grupo. */
 .sys-box { display: grid; grid-template-columns: 30px 1fr; gap: 2px 12px; align-items: start; padding: 12px 16px; }

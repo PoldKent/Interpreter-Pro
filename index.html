@@ -95,7 +95,7 @@
       <a href="ayuda.html" target="_blank" rel="noopener">Ayuda</a>
       <a href="https://github.com/PoldKent/Interpreter-Pro#readme" target="_blank" rel="noopener">Guía de uso</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.4.2</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.4.3</a>
     </nav>
   </footer>
 </main>
@@ -144,7 +144,7 @@
               <summary class="tool icon-only" title="Más opciones" aria-label="Más opciones"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></summary>
               <div class="menu-pop">
                 <button id="hist-dl-audio" type="button" class="menu-item" hidden>Descargar el audio</button>
-                <button id="hist-delete" type="button" class="menu-item danger" data-confirm="false">Borrar historial</button>
+                <button id="hist-delete" type="button" class="menu-item danger" data-confirm="false">Borrar el historial</button>
               </div>
             </details>
           </div>
@@ -199,7 +199,7 @@
           <div class="seg" data-choice="source">
             <button type="button" data-value="mic">Micrófono</button>
             <button type="button" data-value="system">Sonido del equipo</button>
-            <button type="button" data-value="both">Los dos</button>
+            <button type="button" data-value="both">Micrófono y sonido del equipo</button>
           </div>
         </div>
         <label class="set-row" data-when-source="mic both"><span class="set-label">Micrófono</span>
@@ -216,7 +216,7 @@
       </div>
       <p class="hint mobile-only">En teléfonos y tabletas, el navegador solo permite usar el micrófono.</p>
       <div class="more">
-        <p class="hint">Sin elegir nada se usan los dispositivos predeterminados de Windows para comunicaciones.</p>
+        <p class="hint">De forma predeterminada se usan los dispositivos de comunicaciones configurados en Windows.</p>
         <p class="hint desktop-only">La reducción de ruido del sonido del equipo quita el ruido constante (ventilador, aire acondicionado, murmullo) y baja algo la música instrumental. La música con canto se oye como voz y no se quita. Usa un poco más de procesador.</p>
         <p class="hint"><a href="ayuda.html" target="_blank" rel="noopener">Ayuda y soluciones</a></p>
       </div>
@@ -267,10 +267,10 @@
           </div>
         </div>
         <div class="set-row stack desktop-only" data-when-view="floating">
-          <span class="set-label">Ventana flotante</span>
+          <span class="set-label">Estilo de la ventana flotante</span>
           <div class="seg" data-choice="floatCompact" aria-label="Estilo de la ventana flotante">
-            <button type="button" data-value="true" title="Solo se muestra el texto; los controles aparecen al pasar el puntero">Solo el texto</button>
-            <button type="button" data-value="false" title="Controles e indicadores siempre visibles">Con barra</button>
+            <button type="button" data-value="true" title="Solo se muestra el texto; los controles aparecen al pasar el puntero">Discreta</button>
+            <button type="button" data-value="false" title="Controles e indicadores siempre visibles">Con barra de controles</button>
           </div>
         </div>
         <label class="set-row stack nf-only" data-when-view="floating"><span class="set-label">Transparencia del fondo <span class="set-val"><span data-out="floatAlpha"></span> %</span></span>
@@ -339,9 +339,9 @@
 
         <!-- Versión y actualizaciones (js/update-check.js): comprobar ahora, sin esperar al aviso automático. -->
         <details id="update-section" class="set-more">
-          <summary><span>Versión y actualizaciones</span><span class="set-val" id="upd-summary">v1.4.2</span></summary>
+          <summary><span>Versión y actualizaciones</span><span class="set-val" id="upd-summary">v1.4.3</span></summary>
           <div class="set-more-body">
-            <p id="upd-versions" class="hint">Interpreter Pro v1.4.2</p>
+            <p id="upd-versions" class="hint">Interpreter Pro v1.4.3</p>
             <div class="row">
               <button id="upd-check" type="button" class="secondary small-btn">Buscar actualizaciones</button>
               <button id="upd-apply" type="button" class="primary small-btn" hidden>Actualizar ahora</button>

@@ -45,7 +45,7 @@ function run(ref, name) {
       if (x.lang !== lang && rnd() > 0.8) continue;
       const lat = Math.min(1100, Math.max(450, LC_LATENCY_MS + 130 * gauss()));
       const other = own ? vocab[lang][Math.floor(rnd() * vocab[lang].length)] : fold(x.w).toLowerCase();
-      lc[lang].push({ w: x.lang === lang ? x.w : other, tt: x.t, lang: x.lang, at: x.t + lat, typo: rnd() < 0.2 });
+      lc[lang].push({ w: x.lang === lang ? x.w : other, tt: x.t, lang: x.lang, inst: lang, at: x.t + lat, typo: rnd() < 0.2 });
     }
   }
   for (const lang of ['en', 'es']) lc[lang].sort((a, b) => a.at - b.at);
@@ -82,7 +82,9 @@ function run(ref, name) {
   };
   const tag = (lang, snap) => { h.streams[lang].words.forEach((w, i) => { w.src = snap[i].x; }); };
 
-  const stats = { phrases: 0, extra: 0, missing: 0, truth: 0, dup: 0, liveTicks: 0, langOk: 0, langOkFirst: 0, langFirst: 0 };
+  const stats = { phrases: 0, extra: 0, missing: 0, truth: 0, dup: 0, liveTicks: 0, langOk: 0, langOkFirst: 0, langFirst: 0, shownWords: 0, shownOk: 0, liveWords: 0, liveOk: 0 };
+  // --sin-tramos: como antes de la v1.3.4, sin los tramos por idioma de nuestro motor.
+  const useParts = !args.includes('--sin-tramos');
   const finals = [];
   const end = Math.max(...vad.map((p) => p.closeAt)) + 4000;
   let vi = 0;
@@ -101,11 +103,19 @@ function run(ref, name) {
     // Idioma que ve nuestro motor en la frase en curso.
     const open = vad[vi];
     if (open && now >= open.start + 1300 && now < open.closeAt) {
-      const last = spoken.filter((x) => x.t <= now - 1300 + 1280 && x.t >= open.start).pop();
+      const heard = spoken.filter((x) => x.t <= now - 1300 + 1280 && x.t >= open.start);
+      const last = heard[heard.length - 1];
       if (last) h.hint = last.lang;
+      // Tramos por idioma de nuestro motor (como DualStream.live): cambio de idioma visto con un error de ±150 ms.
+      if (useParts && heard.length) {
+        const parts = [{ lang: heard[0].lang, at: null }];
+        for (let i = 1; i < heard.length; i++) if (heard[i].lang !== heard[i - 1].lang) parts.push({ lang: heard[i].lang, at: (heard[i].t + heard[i - 1].t) / 2 + 150 * gauss() });
+        h.hintParts = parts.length > 1 ? parts : null;
+      }
     }
     // Cierre de frase.
     while (vi < vad.length && now >= vad[vi].closeAt) {
+      vad[vi].parts = !!h.hintParts;
       h.close(vad[vi].id, vad[vi].end);
       finals.push({ p: vad[vi], at: vad[vi].closeAt + 1300 });
       vi++;
@@ -118,8 +128,12 @@ function run(ref, name) {
       const pend = h.pending(p.id);
       const truthAll = spoken.filter((x) => x.t > lo && x.t <= p.end);
       const lang = pend.lang;
-      const inst = lc[lang].filter((x) => x.tt > lo && x.tt <= p.end && x.at <= now);
+      // Palabras que debían verse: las de la instancia mostrada (sin tramos) o, con tramos por idioma, las de la
+      // instancia del idioma en que se dijo cada una.
+      const inst = (useParts && p.parts ? [...lc.en, ...lc.es].filter((x) => x.inst === x.lang) : lc[lang]).filter((x) => x.tt > lo && x.tt <= p.end && x.at <= now);
       const got = new Set(pend.words.map((w) => w.src));
+      // Palabras de la línea provisional que vienen de la instancia de su idioma.
+      stats.shownWords += pend.words.length; stats.shownOk += pend.words.filter((w) => w.src.inst === w.src.lang).length;
       stats.phrases++;
       stats.truth += inst.length;
       stats.missing += inst.filter((x) => !got.has(x)).length;
@@ -133,6 +147,7 @@ function run(ref, name) {
     // Instancia mostrada en vivo frente al idioma que se está hablando.
     const live = h.live();
     if (live.words.length) {
+      stats.liveWords += live.words.length; stats.liveOk += live.words.filter((w) => w.src.inst === w.src.lang).length;
       const newest = live.words[live.words.length - 1].src;
       stats.liveTicks++;
       if (live.lang === newest.lang) stats.langOk++;
@@ -146,6 +161,7 @@ function run(ref, name) {
   console.log(`  Palabras de Live Captions que faltaban en su frase al llegar la final: ${stats.missing} (${pct(stats.missing, stats.truth)})`);
   console.log(`  Palabras repetidas en vivo tras la frase final: ${stats.dup}`);
   console.log(`  Instancia del idioma correcto en vivo: ${pct(stats.langOk, stats.liveTicks)} del tiempo; en el primer 1,3 s de cada frase: ${pct(stats.langOkFirst, stats.langFirst)}`);
+  console.log(`  Palabras mostradas con la instancia de su idioma: en vivo ${pct(stats.liveOk, stats.liveWords)}; en la línea provisional al llegar la final ${pct(stats.shownOk, stats.shownWords)}`);
   return stats;
 }
 

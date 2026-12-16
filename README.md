@@ -6,7 +6,7 @@
 
 Sin costo, sin anuncios y sin registro. El reconocimiento de voz se realiza en su propio equipo.
 
-**Versión 1.4.1** · [Cambios](CHANGELOG.md) · Programa para Windows 0.7 · [Ayuda y soluciones](https://poldkent.github.io/Interpreter-Pro/ayuda.html)
+**Versión 1.4.2** · [Cambios](CHANGELOG.md) · Programa para Windows 0.7 · [Ayuda y soluciones](https://poldkent.github.io/Interpreter-Pro/ayuda.html)
 
 [**▶ Abrir Interpreter Pro**](https://poldkent.github.io/Interpreter-Pro/) · [**⬇ Programa para Windows**](https://github.com/PoldKent/Interpreter-Pro/releases/latest) · [**♥ Apoyar el proyecto**](SUPPORT.md) · [Reportar un problema](https://github.com/PoldKent/Interpreter-Pro/issues)
 

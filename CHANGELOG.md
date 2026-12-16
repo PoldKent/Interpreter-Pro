@@ -2,6 +2,13 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.4.2] - 2026-12-16
+
+### Texto en vivo de Live Captions en el idioma correcto
+- En el programa para Windows 11, **cada parte de la frase en curso se muestra con la Live Captions de su idioma**. Antes, toda la frase en vivo se mostraba con la instancia del último idioma que oía Interpreter Pro; en un cambio de turno sin pausa, la parte anterior salía con la otra instancia, que escribe sin sentido lo que oye en el otro idioma (la Live Captions en español escribiendo inglés: 51,9 % de error en la prueba exigente). Ahora se usan los tramos por idioma que ya ve Kroko, situados en el tiempo de Live Captions. Lo mismo para la línea provisional de cada frase hasta que llega su versión definitiva.
+- Medido con la simulación de `bench/lc-hybrid/sim.mjs` (prueba exigente): palabras mostradas con la instancia de su idioma, en vivo 72,9 → 98,9 %; en la línea provisional 69,7 → 99,3 %. La prueba estándar ya estaba en 99 %. Las cifras reales dependen de lo que escriba cada Live Captions en Windows.
+- Las últimas palabras de un turno nuevo (antes de que Kroko lo detecte, ~1,3 s) siguen saliendo con la instancia anterior unos instantes.
+
 ## [1.4.1] - 2026-12-16
 
 ### Menos errores en los cambios de idioma (consulta con intérprete)

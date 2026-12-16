@@ -5,7 +5,10 @@
 //
 // Reproduce el perfil con tarjeta gráfica: Whisper large-v3-turbo vuelve a transcribir cada frase y sustituye a
 // Kroko solo si coincide razonablemente; además, si Whisper no coincide con Kroko en demasiadas frases, se deja de
-// usar durante el resto de la medición (igual que en la app). Así el WER corregido es el que vería el usuario.
+// usar como en la app: la primera vez se vuelve a probar a los 3 minutos (MISMATCH_RETRY_MS en main.js) y, si vuelve a
+// fallar, durante el resto de la medición. Así el WER corregido es el que vería el usuario.
+// makeChooser({ distrust: false }) nunca deja de usar Whisper: el informe lo muestra aparte, para saber cuánto se
+// gana o se pierde con esa regla en el audio medido.
 
 const HALLUCINATIONS = [
   'gracias por ver el video', 'gracias por ver', 'subtitulos realizados por la comunidad de amaraorg',
@@ -68,10 +71,13 @@ const AGREE = 0.25;
 const SHORTER = 0.9;
 
 // Decisor con estado (idiomas recientes, acuerdo, confianza en Whisper), uno por medición.
-export function makeChooser() {
+const RETRY_SECS = 180;
+
+export function makeChooser({ distrust = true } = {}) {
   const recentLangs = [];
   const agreement = [];
   let whisperTrusted = true;
+  let offAt = null, retried = false, offCount = 0; // momento (s de audio) en que se dejó de usar y si ya se reintentó
   const bilingual = () => recentLangs.filter((l) => l === 'en').length >= 3 && recentLangs.filter((l) => l === 'es').length >= 3;
 
   function note(parts) {
@@ -79,7 +85,11 @@ export function makeChooser() {
     recentLangs.splice(0, Math.max(0, recentLangs.length - 10));
   }
 
-  function choose(base, wh, count = true) {
+  // at: segundos de audio al terminar la frase (para el reintento a los 3 minutos, como en la app).
+  function choose(base, wh, count = true, at = null) {
+    if (!whisperTrusted && !retried && offAt != null && at != null && at - offAt >= RETRY_SECS) {
+      retried = true; agreement.length = 0; whisperTrusted = true;
+    }
     const mixed = !!(base.parts && new Set(base.parts.map((x) => x.lang)).size > 1);
     const p = clean(textOf(base)), w = clean(textOf(wh));
     if (!w) return base;
@@ -92,7 +102,9 @@ export function makeChooser() {
       agreement.push(sim >= AGREE);
       if (agreement.length > 10) agreement.shift();
       const bad = agreement.filter((x) => !x).length;
-      if (whisperTrusted && agreement.length >= 6 && bad / agreement.length >= 0.6) whisperTrusted = false;
+      if (distrust && whisperTrusted && agreement.length >= 6 && bad / agreement.length >= 0.6) {
+        whisperTrusted = false; offAt = at; offCount++;
+      }
     }
     return whisperTrusted && (sim >= AGREE || contained) ? wh : base;
   }
@@ -111,7 +123,8 @@ export function makeChooser() {
     if (!changed) return base;
     return { ...base, text: parts.map((x) => x.text).join(' '), lang: parts[0].lang, parts };
   }
-  const pick = (base, wh, count = true) => (wh && wh.split ? chooseParts(base, wh) : choose(base, wh, count));
+  const pick = (base, wh, count = true, at = null) => (wh && wh.split ? chooseParts(base, wh) : choose(base, wh, count, at));
 
-  return { choose: pick, note, get trusted() { return whisperTrusted; } };
+  // offs: veces que se dejó de usar Whisper (1 = se reintentó a los 3 minutos; 2 = desactivado hasta el final).
+  return { choose: pick, note, get trusted() { return whisperTrusted; }, get offs() { return offCount; }, get offAt() { return offAt; } };
 }

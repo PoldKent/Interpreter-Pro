@@ -34,7 +34,7 @@ async function machineInfo() {
     navegador: browserName(ua),
     nucleos: navigator.hardwareConcurrency || '?',
     memoria: navigator.deviceMemory ? navigator.deviceMemory + ' GB o más' : 'desconocida',
-    so: osName(ua),
+    so: await osVersion(ua),
     webgpu: 'no',
     adaptador: '',
   };
@@ -57,6 +57,20 @@ function browserName(ua) {
   if (/Firefox\//.test(ua)) return 'Firefox ' + (ua.match(/Firefox\/(\d+)/) || [])[1];
   if (/Version\/.*Safari/.test(ua)) return 'Safari ' + (ua.match(/Version\/(\d+)/) || [])[1];
   return 'navegador desconocido';
+}
+// Windows 11 se presenta como «Windows NT 10» en el agente de usuario; Chrome y Edge dan la versión real
+// (platformVersion 13 o más en Windows 11).
+async function osVersion(ua) {
+  const name = osName(ua);
+  try {
+    if (name === 'Windows 10 u 11' && navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+      const v = await navigator.userAgentData.getHighEntropyValues(['platformVersion']);
+      const major = parseInt(v.platformVersion, 10);
+      if (major >= 13) return 'Windows 11';
+      if (major > 0) return 'Windows 10';
+    }
+  } catch (e) { /* sin datos */ }
+  return name;
 }
 function osName(ua) {
   if (/Windows NT 10/.test(ua)) return 'Windows 10 u 11';
@@ -301,11 +315,15 @@ async function correctPass(corr) {
   const audioSecs = state.result.seconds || PRUEBAS[state.prueba].ref.segundos || 1;
   const chooser = makeChooser();
   const cw = correctedWer({ corr, chooser, whisper, segments: state.refSegments() });
+  // La misma corrección sin la regla que deja de usar Whisper cuando no coincide con Kroko, para ver qué aporta.
+  const always = cw.offs ? correctedWer({ corr, chooser: makeChooser({ distrust: false }), whisper, segments: state.refSegments() }) : null;
   const totalMs = compute.reduce((a, b) => a + b, 0);
   const sorted = compute.slice().sort((a, b) => a - b);
   state.corrected = {
     wer: cw.wer,
     trusted: cw.trusted,
+    offs: cw.offs,
+    always: always && always.wer,
     warmMs: ready.warmMs,
     slow: ready.warmMs > DEFERRED_GPU_MS,
     deferred: ready.warmMs > SLOW_GPU_MS && ready.warmMs <= DEFERRED_GPU_MS,
@@ -330,7 +348,7 @@ function correctionBlock() {
   const nota = c.slow
     ? `  NOTA: la tarjeta gráfica tardó ${warm} en una frase de prueba (más de 8 s), así que en uso real la app NO la usaría; estas cifras son solo de referencia.`
     : c.deferred ? `  NOTA: la tarjeta gráfica tardó ${warm} en una frase de prueba (entre 1,5 y 8 s): en uso real corrige en modo diferido (la corrección llega unos segundos después de la frase y las frases muy cortas se quedan con Kroko).`
-    : (!c.trusted ? '  NOTA: Whisper no coincidió con Kroko en suficientes frases; la app lo habría desactivado a media sesión (aquí ya se refleja).' : '');
+    : c.offs ? `  NOTA: Whisper no coincidió con Kroko en la mayoría de las frases recientes (6 de cada 10 o más), así que la app lo habría dejado de usar ${c.offs > 1 ? 'dos veces: unos minutos y, al volver a fallar, hasta el final' : 'unos minutos (se vuelve a probar solo a los 3 minutos)'}; las cifras de arriba ya lo reflejan.${c.always ? `\n  Sin esa regla (Whisper corrigiendo siempre): global ${pct(c.always.global.rate)} · inglés ${pct(c.always.en.rate)} · español ${pct(c.always.es.rate)}.` : ''}` : '';
   return `
 PRECISIÓN · CON tarjeta gráfica (Kroko en vivo + corrección de Whisper large-v3-turbo)
   Global:  ${pct(c.wer.global.rate)}  (${c.wer.global.dist} errores en ${c.wer.global.refWords} palabras)
@@ -440,7 +458,7 @@ Equipo: ${m.so}, ${m.navegador}, ${m.nucleos} procesadores lógicos, memoria ${m
 Tarjeta gráfica útil (WebGPU): ${m.webgpu}${m.adaptador ? ' — ' + m.adaptador : ''}
 Prueba: ${own ? `audio propio (${state.audioName}, ${num(r.seconds)} s)${r.wer ? `, puntuado con el texto correcto pegado (${state.segments.length} tramos: ${state.segments.filter((x) => x.lang === 'en').length} en inglés, ${state.segments.filter((x) => x.lang === 'es').length} en español)` : ', sin texto correcto'}` : PRUEBAS[state.prueba].nombre}
 Motor web medido: Kroko inglés + español (texto en vivo), en la CPU
-Música de fondo: ${state.mix && state.mix.music ? state.mix.music : 'no'} · Reducción de ruido (RNNoise) antes de transcribir: ${state.mix && state.mix.clean ? 'sí' : 'no'}\nVersión de la prueba: 9 (audio leído sin remuestrear; corte de idioma por silencio de un modelo: ${SPLIT_SILENCE ? String(SPLIT_SILENCE).replace('.', ',') + ' s' : 'no'}; por cambio de idioma: ${SPLIT_TURN ? 'margen ' + String(SPLIT_TURN).replace('.', ',') : 'no'}; Live Captions a la vez dentro del programa)
+Música de fondo: ${state.mix && state.mix.music ? state.mix.music : 'no'} · Reducción de ruido (RNNoise) antes de transcribir: ${state.mix && state.mix.clean ? 'sí' : 'no'}${own && state.mix && state.mix.music ? '\n  AVISO: la música se mezcló también con su propio audio. Si la canción tiene letra, los dos motores la\n  transcriben y esas palabras cuentan como errores (palabras de más). Para medir su audio tal como es, elija\n  «sin música» y repita la prueba.' : ''}\nVersión de la prueba: 9 (audio leído sin remuestrear; corte de idioma por silencio de un modelo: ${SPLIT_SILENCE ? String(SPLIT_SILENCE).replace('.', ',') + ' s' : 'no'}; por cambio de idioma: ${SPLIT_TURN ? 'margen ' + String(SPLIT_TURN).replace('.', ',') : 'no'}; Live Captions a la vez dentro del programa)
 
 ${summaryBlock()}
 ${prec}
@@ -509,7 +527,7 @@ ${lcText}=================================================`;
       state.ownAudio = state.audio; state.audioName = f.name;
       $('propio').hidden = false;
       $('empezar').disabled = false;
-      setStatus(`Audio propio cargado: ${f.name} (${Math.round(state.audio.length / 16000)} s). Si tiene el texto correcto, péguelo abajo para medir la precisión; después pulse «Empezar la prueba».`);
+      setStatus(`Audio propio cargado: ${f.name} (${Math.round(state.audio.length / 16000)} s). Si tiene el texto correcto, péguelo abajo para medir la precisión; después pulse «Empezar la prueba».${state.music && MUSIC_LEVELS[$('musica-nivel').value] != null ? ' Atención: la música de fondo elegida también se mezclará con su audio; para medirlo tal como es, elija «sin música».' : ''}`);
     }
     catch (err) { setStatus('No se pudo leer el audio: ' + err.message); }
   };

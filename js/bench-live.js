@@ -125,7 +125,7 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
       if (p.text) {
         for (const part of (p.parts.length ? p.parts : [{ text: p.text, lang: p.lang }])) lines.push(part);
         finalLat.push(wall() - toReal(p.end));
-        if (collectAudio && segAudio.has(p.id)) corr.push({ id: p.id, kroko: { text: p.text, lang: p.lang, parts: p.parts }, audio: segAudio.get(p.id), hint: segHint.get(p.id) });
+        if (collectAudio && segAudio.has(p.id)) corr.push({ id: p.id, end: toReal(p.end), kroko: { text: p.text, lang: p.lang, parts: p.parts }, audio: segAudio.get(p.id), hint: segHint.get(p.id) });
       }
       segAudio.delete(p.id); segHint.delete(p.id);
     }

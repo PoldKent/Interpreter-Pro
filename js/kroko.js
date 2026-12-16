@@ -323,7 +323,49 @@ function tailCut(quiet, talk, tail, tailWords) {
   if (words.length < tailWords || after[after.length - 1].t - last < tail) return null;
   return (last + words[0].t) / 2;
 }
-export function splitLang(en, es, prev, { gap = SPLIT_GAP, minWords = 3, silence = SPLIT_SILENCE, turn = SPLIT_TURN, tail = SPLIT_TAIL, tailWords = 1, tailLangs = SPLIT_TAIL_LANGS } = {}) {
+// Palabra del borde en un cambio de idioma (v1.4.6). Visto en las pruebas exigentes del usuario (16-12-2026): en los
+// cambios de idioma sin pausa, la palabra que queda junto al corte acababa en la línea equivocada o repetida:
+// «…have a seat on the» + «[ES] bed. Señor Ramírez», «[ES] …dos veces al día. Yes,» + «[EN] I have had…»,
+// «[ES] a todos. Thank» + «[EN] Thank you, doctor». El modelo de español escribe bien el inglés corriente; el de
+// inglés casi nunca escribe una palabra española correcta. Por eso, si la palabra del borde en el lado español es la
+// misma que escribió el modelo de inglés junto al corte (a un lado u otro), es inglés: se quita del tramo español y,
+// si el tramo inglés no la tiene, se pasa a él. Hasta EDGE_WORDS palabras por borde.
+export const EDGE_WORDS = 2;
+const normWord = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9']/g, '');
+// Palabras de una lista de piezas: [{ from, to, w }] (índices de pieza; la puntuación va con la palabra anterior).
+function tokWords(toks) {
+  const out = [];
+  toks.forEach((x, i) => {
+    const starts = /^\s/.test(x.tok) && !/^\s*[.,;:!?¿¡]+\s*$/.test(x.tok);
+    if (starts || !out.length) out.push({ from: i, to: i + 1, w: normWord(x.tok) });
+    else { const o = out[out.length - 1]; o.to = i + 1; o.w += normWord(x.tok); }
+  });
+  return out.filter((o) => o.w);
+}
+function fixEdges(pe, ps, langs) {
+  const idx = langs.map((l, k) => (l ? k : -1)).filter((k) => k >= 0);
+  for (let j = 1; j < idx.length; j++) {
+    const k = idx[j - 1], n = idx[j];
+    if (langs[k] === langs[n]) continue;
+    const esLeft = langs[k] === 'es';
+    for (let step = 0; step < EDGE_WORDS; step++) {
+      const sw = tokWords(esLeft ? ps[k] : ps[n]);
+      const s = esLeft ? sw[sw.length - 1] : sw[0];
+      if (!s || sw.length < 2) break; // el tramo español no se queda vacío por esto
+      const left = tokWords(pe[k]), right = tokWords(pe[n]);
+      const eL = left[left.length - 1], eR = right[0];
+      const own = esLeft ? eR : eL, other = esLeft ? eL : eR; // en el tramo inglés / en el tramo descartado
+      if (own && own.w === s.w) { /* el tramo inglés ya la tiene */ }
+      else if (other && other.w === s.w) {
+        if (esLeft) pe[n] = [...pe[k].splice(other.from), ...pe[n]];
+        else pe[k] = [...pe[k], ...pe[n].splice(0, other.to)];
+      } else break;
+      if (esLeft) ps[k] = ps[k].slice(0, s.from); else ps[n] = dropLeadingPunct(ps[n].slice(s.to));
+    }
+  }
+}
+
+export function splitLang(en, es, prev, { gap = SPLIT_GAP, minWords = 3, silence = SPLIT_SILENCE, turn = SPLIT_TURN, tail = SPLIT_TAIL, tailWords = 1, tailLangs = SPLIT_TAIL_LANGS, edge = EDGE_WORDS > 0 } = {}) {
   const all = [...en, ...es].map((x) => x.t).sort((a, b) => a - b);
   let cuts = [];
   for (let i = 1; i < all.length; i++) if (all[i] - all[i - 1] >= gap) cuts.push((all[i] + all[i - 1]) / 2);
@@ -367,15 +409,24 @@ export function splitLang(en, es, prev, { gap = SPLIT_GAP, minWords = 3, silence
     }
     return out;
   };
-  const pe = pieces(en), ps = pieces(es);
-  const groups = []; let lang = prev;
+  const pe = pieces(en).map(dropLeadingPunct), ps = pieces(es).map(dropLeadingPunct);
+  // Idioma de cada tramo.
+  const langs = []; let lang = prev;
   for (let k = 0; k < pe.length; k++) {
-    const a = dropLeadingPunct(pe[k]), b = dropLeadingPunct(ps[k]);
-    if (!a.length && !b.length) continue;
+    const a = pe[k], b = ps[k];
+    if (!a.length && !b.length) { langs.push(null); continue; }
     // Tramo final de un turno nuevo (ver SPLIT_TAIL): solo un modelo escribe y se queda con su idioma.
     const isTail = k && tails.includes(cuts[k - 1]);
     const l = isTail && !a.some(isWord) ? 'es' : isTail && !b.some(isWord) ? 'en' : chooseLang(a, b, lang, minWords);
-    const t = l === 'en' ? a : b;
+    langs.push(l);
+    if ((l === 'en' ? a : b).length) lang = l;
+  }
+  if (edge) fixEdges(pe, ps, langs);
+  const groups = []; lang = prev;
+  for (let k = 0; k < pe.length; k++) {
+    const l = langs[k];
+    if (!l) continue;
+    const t = l === 'en' ? pe[k] : ps[k];
     if (!t.length) continue;
     const g = groups[groups.length - 1];
     if (g && g.lang === l) { if (!/^\s/.test(t[0].tok)) g.toks.push({ tok: ' ' }); g.toks.push(...t); } else groups.push({ lang: l, toks: [...t], from: k ? cuts[k - 1] : null });

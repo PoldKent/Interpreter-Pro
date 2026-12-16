@@ -2,6 +2,21 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.4.1] - 2026-12-16
+
+### Menos errores en los cambios de idioma (consulta con intérprete)
+- **Corrección por tramos con la tarjeta gráfica**: Whisper large-v3-turbo escribe cada frase en un solo idioma, así que en una frase con inglés y español (el paciente responde justo cuando termina la intérprete) omitía o traducía la parte del otro idioma y la corrección se descartaba entera: esas frases, justo las más difíciles, se quedaban con el texto de Kroko. Ahora, cuando Kroko ve un cambio de idioma dentro de la frase, el audio se corta en ese punto (adelantado 0,25 s, lo que tarda Kroko en escribir cada palabra) y Whisper transcribe cada tramo con su idioma. Cada tramo de Whisper sustituye al mismo tramo de Kroko solo si coincide con él y no es más corto. La prueba de precisión (`prueba.html`) hace lo mismo.
+- **Las primeras palabras de un turno en español ya no se pierden al final de la frase anterior**: si el modelo de inglés se calla al final de la frase y el de español escribe una o dos palabras («…or your back? ¿Cuándo empezó»), esas palabras forman su propio tramo en español. Antes, con menos de 3 palabras, conservaban el idioma anterior y se perdían. (En el sentido contrario no se aplica: en una llamada solo en español, el modelo de inglés escribe palabras sueltas y empeoraba.)
+- Medido con la frase final (error por palabra, mismo evaluador; Whisper int8 en la CPU del servidor de pruebas):
+
+| Audio | Kroko (sin tarjeta gráfica) | Con tarjeta gráfica, v1.4.0 | Con tarjeta gráfica, v1.4.1 |
+| --- | --- | --- | --- |
+| Prueba exigente (3 min) | 11,6 → 11,5 % | 8,7 % (inglés 8,0 / español 9,5) | **8,0 %** (7,1 / 9,2) |
+| Consulta médica real con intérprete (11 min) | 17,8 → 17,8 % | 15,6 % (13,8 / 17,9) | **14,1 %** (11,3 / 17,7) |
+| Cuatro llamadas en un solo idioma | sin cambios (inglés con acento 30,9 → 30,7 %) | — | — |
+
+- El español de la consulta real apenas cambia: sus errores no están en los cortes de idioma, sino en lo que Whisper y Kroko entienden del español con esa calidad de audio.
+
 ## [1.4.0] - 2026-12-15
 
 ### Pantallas más limpias y ordenadas

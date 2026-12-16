@@ -304,14 +304,45 @@ function turnCuts(en, es, margin, minWords, depth = 2) {
   if (!best) return [];
   return [...turnCuts(best.le, best.ls, margin, minWords, depth - 1), best.c, ...turnCuts(best.re, best.rs, margin, minWords, depth - 1)];
 }
-export function splitLang(en, es, prev, { gap = SPLIT_GAP, minWords = 3, silence = SPLIT_SILENCE, turn = SPLIT_TURN } = {}) {
+// Turno que empieza justo antes del final de la frase: el modelo de inglés se calla y el de español escribe una o
+// dos palabras («…or your back? ¿Cuándo empezó»). Con menos de `minWords` palabras ese tramo conservaba el idioma
+// anterior y, como su modelo no había escrito nada, las primeras palabras del turno se perdían. Si el modelo de
+// inglés calla al menos `tail` segundos al final mientras el de español escribe `tailWords` palabras o más, se corta
+// ahí y el tramo se queda en español. Medido (v1.4.1, solo Kroko): prueba exigente 11,6 → 11,5 %, consulta médica
+// 17,8 → 17,8 % (español 20,6 → 20,5), inglés con acento 30,9 → 30,7 %, las otras tres llamadas igual. En el sentido
+// contrario (el modelo de español calla y el de inglés escribe) mejoraba la consulta (17,6 %) pero empeoraba la
+// llamada en español de 13 min (18,6 → 19,0 %): el modelo de inglés escribe palabras sueltas sobre el español.
+export const SPLIT_TAIL_LANGS = 'es';
+export const SPLIT_TAIL = 0.4;
+function tailCut(quiet, talk, tail, tailWords) {
+  const qw = quiet.filter(isWord);
+  if (!qw.length) return null;
+  const last = quiet[quiet.length - 1].t;
+  const after = talk.filter((x) => x.t > last);
+  const words = after.filter(isWord);
+  if (words.length < tailWords || after[after.length - 1].t - last < tail) return null;
+  return (last + words[0].t) / 2;
+}
+export function splitLang(en, es, prev, { gap = SPLIT_GAP, minWords = 3, silence = SPLIT_SILENCE, turn = SPLIT_TURN, tail = SPLIT_TAIL, tailWords = 1, tailLangs = SPLIT_TAIL_LANGS } = {}) {
   const all = [...en, ...es].map((x) => x.t).sort((a, b) => a - b);
   let cuts = [];
   for (let i = 1; i < all.length; i++) if (all[i] - all[i - 1] >= gap) cuts.push((all[i] + all[i - 1]) / 2);
+  // Cortes del final de turno: el tramo que dejan detrás debe quedarse con el idioma del modelo que escribe.
+  const tails = [];
+  if (tail) for (const [q, t, l] of [[en, es, 'es'], [es, en, 'en']]) { if (!tailLangs.includes(l)) continue; const c = tailCut(q, t, tail, tailWords); if (c != null) tails.push(c); }
+  cuts.push(...tails);
+  cuts.sort((a, b) => a - b);
   if (silence) {
     cuts.push(...silenceCuts(en, es, silence, minWords), ...silenceCuts(es, en, silence, minWords));
     // Ordenados y sin cortes casi repetidos (menos de 0,3 s entre sí).
-    cuts = cuts.sort((a, b) => a - b).filter((c, i, arr) => i === 0 || c - arr[i - 1] >= 0.3);
+    // Si dos cortes casi coinciden y uno es de final de turno, se conserva ese.
+    const kept = [];
+    for (const c of cuts.sort((a, b) => a - b)) {
+      const k = kept.length - 1;
+      if (k < 0 || c - kept[k] >= 0.3) kept.push(c);
+      else if (tails.includes(c)) kept[k] = c;
+    }
+    cuts = kept;
   }
   if (turn) {
     const bounds = [-Infinity, ...cuts, Infinity]; const more = [];
@@ -341,15 +372,37 @@ export function splitLang(en, es, prev, { gap = SPLIT_GAP, minWords = 3, silence
   for (let k = 0; k < pe.length; k++) {
     const a = dropLeadingPunct(pe[k]), b = dropLeadingPunct(ps[k]);
     if (!a.length && !b.length) continue;
-    const l = chooseLang(a, b, lang, minWords);
+    // Tramo final de un turno nuevo (ver SPLIT_TAIL): solo un modelo escribe y se queda con su idioma.
+    const isTail = k && tails.includes(cuts[k - 1]);
+    const l = isTail && !a.some(isWord) ? 'es' : isTail && !b.some(isWord) ? 'en' : chooseLang(a, b, lang, minWords);
     const t = l === 'en' ? a : b;
     if (!t.length) continue;
     const g = groups[groups.length - 1];
-    if (g && g.lang === l) { if (!/^\s/.test(t[0].tok)) g.toks.push({ tok: ' ' }); g.toks.push(...t); } else groups.push({ lang: l, toks: [...t] });
+    if (g && g.lang === l) { if (!/^\s/.test(t[0].tok)) g.toks.push({ tok: ' ' }); g.toks.push(...t); } else groups.push({ lang: l, toks: [...t], from: k ? cuts[k - 1] : null });
     lang = l;
   }
-  const parts = groups.map((g) => ({ text: textOf(g.toks), lang: g.lang })).filter((g) => g.text);
+  // at: segundos (en la escala de las piezas) del corte donde empieza el tramo; null en el primero. Sirve para
+  // partir el audio de la frase y corregir cada tramo con Whisper en su idioma (ver main.js, corrector).
+  const parts = groups.map((g, i) => ({ text: textOf(g.toks), lang: g.lang, at: i ? g.from : null })).filter((g) => g.text);
   return { text: parts.map((g) => g.text).join(' '), lang: lang || 'en', parts };
+}
+
+// Tramos de audio de una frase con dos idiomas, para que Whisper transcriba cada uno con su idioma (v1.4.1).
+// parts: partes de splitLang (con `at`); start: segundos (en la escala de las piezas) en que empieza el audio de la
+// frase; samples: muestras de ese audio. Kroko escribe cada palabra unos 0,25 s después de oírla (medido con la
+// prueba exigente: mediana 0,24 s), así que el corte se adelanta `shift` segundos. Devuelve [{ from, to, lang }]
+// (muestras) o null si la frase no cambia de idioma.
+export const SPLIT_SHIFT = 0.25;
+export function partPieces(parts, start, samples, shift = SPLIT_SHIFT) {
+  if (start == null || !parts || parts.length < 2 || new Set(parts.map((p) => p.lang)).size < 2) return null;
+  const bounds = [0];
+  for (const p of parts.slice(1)) {
+    if (typeof p.at !== 'number') return null;
+    const at = Math.round((p.at - shift - start) * SR);
+    bounds.push(Math.min(samples, Math.max(bounds[bounds.length - 1], at)));
+  }
+  bounds.push(samples);
+  return parts.map((p, i) => ({ from: bounds[i], to: bounds[i + 1], lang: p.lang }));
 }
 
 // Junta las piezas de los dos modelos y las reparte en frases. Las frases las marca el detector de voz de la
@@ -403,7 +456,7 @@ export class DualStream {
   live() {
     const after = this.pending.length ? this.pending[this.pending.length - 1].end : -1;
     const en = dropLeadingPunct(this.toks.en.filter((x) => x.t > after)), es = dropLeadingPunct(this.toks.es.filter((x) => x.t > after));
-    const { text, lang } = this.split(en, es);
-    return { text, lang };
+    const { text, lang, parts } = this.split(en, es);
+    return { text, lang, parts };
   }
 }

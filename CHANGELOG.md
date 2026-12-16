@@ -2,6 +2,13 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.4.3] - 2026-12-16
+
+### Textos más claros en Ajustes
+- **«Qué escuchar» dice ahora «Micrófono y sonido del equipo»** en lugar de «Los dos». En el panel lateral y en pantallas estrechas, las tres opciones se muestran una debajo de otra para que se lean completas.
+- **Estilo de la ventana flotante**: «Discreta» y «Con barra de controles» (antes «Solo el texto», que se confundía con la opción del Historial, y «Con barra»).
+- «Borrar el historial» y «Borrar la grabación», con artículo, como el resto de la aplicación.
+
 ## [1.4.2] - 2026-12-16
 
 ### Texto en vivo de Live Captions en el idioma correcto

@@ -95,7 +95,7 @@
       <a href="ayuda.html" target="_blank" rel="noopener">Ayuda</a>
       <a href="https://github.com/PoldKent/Interpreter-Pro#readme" target="_blank" rel="noopener">Guía de uso</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.4.3</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.4.4</a>
     </nav>
   </footer>
 </main>
@@ -165,6 +165,13 @@
         <div id="ws-captions" class="ws-captions"></div>
         <div id="hist-lines" class="hist-lines" hidden></div>
         <p id="hist-tip" class="hist-tip"></p>
+        <!-- Información técnica a la vista (motor, corrección con la tarjeta gráfica, Live Captions y tiempos); se oculta
+             con ✕ o en Ajustes › Opciones avanzadas. Copia el texto de la sección «Información técnica» de Ajustes. -->
+        <div id="tech-bar" class="tech-bar" role="status" aria-live="off" hidden>
+          <span class="tb-label">Información técnica</span>
+          <span id="tech-text" class="tb-text"></span>
+          <button id="tech-close" type="button" class="tb-close" title="Ocultar la información técnica (puede volver a mostrarla en Ajustes › Opciones avanzadas)" aria-label="Ocultar la información técnica">✕</button>
+        </div>
         <button id="hist-listen" type="button" class="hist-listen" hidden>▶ Escuchar desde aquí</button>
       </div>
     </section>
@@ -339,9 +346,9 @@
 
         <!-- Versión y actualizaciones (js/update-check.js): comprobar ahora, sin esperar al aviso automático. -->
         <details id="update-section" class="set-more">
-          <summary><span>Versión y actualizaciones</span><span class="set-val" id="upd-summary">v1.4.3</span></summary>
+          <summary><span>Versión y actualizaciones</span><span class="set-val" id="upd-summary">v1.4.4</span></summary>
           <div class="set-more-body">
-            <p id="upd-versions" class="hint">Interpreter Pro v1.4.3</p>
+            <p id="upd-versions" class="hint">Interpreter Pro v1.4.4</p>
             <div class="row">
               <button id="upd-check" type="button" class="secondary small-btn">Buscar actualizaciones</button>
               <button id="upd-apply" type="button" class="primary small-btn" hidden>Actualizar ahora</button>
@@ -378,6 +385,7 @@
             <button id="open-test" type="button" class="secondary small-btn">Abrir la prueba</button>
 
             <h4>Información técnica</h4>
+            <label class="set-row switch"><span class="set-label">Mostrar la información técnica debajo de los subtítulos</span><input type="checkbox" role="switch" data-setting="techBar"></label>
             <p class="hint tech"><span id="engine-info">Los modelos se cargan al pulsar Empezar.</span></p>
             <p class="hint tech" id="lc-info" hidden></p>
             <p class="hint tech"><span id="speed"></span></p>

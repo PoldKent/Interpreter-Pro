@@ -38,6 +38,8 @@ const DEFAULTS = {
   onboarded: false, shareOk: false,
   // Pausar los modelos en los silencios largos para ahorrar procesador (js/silence-gate.js).
   idlePause: true,
+  // Información técnica a la vista, debajo de los subtítulos (petición de PolKent, diciembre de 2026).
+  techBar: true,
 };
 const SKEY = 'ip.settings.v1';
 const SETTINGS_VERSION = 8;
@@ -138,6 +140,7 @@ function showSetting(key) {
   for (const el of document.querySelectorAll(`[data-setting="${key}"]`)) {
     if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
   }
+  if (key === 'techBar') showTechBar();
   const out = document.querySelector(`[data-out="${key}"]`);
   if (out) out.textContent = v;
 }
@@ -2428,6 +2431,30 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && isWorkspace() && workspace.dataset.side === 'open' && !WIDE() && !document.querySelector('dialog[open]')) setSide(false);
 });
 $('settings-dlg').addEventListener('close', placeSettings);
+
+// Información técnica debajo de los subtítulos: el mismo texto que Ajustes › Opciones avanzadas › Información técnica
+// (motor, corrección con la tarjeta gráfica, Live Captions y tiempo de la última frase), siempre al día.
+function showTechBar() {
+  const bar = $('tech-bar');
+  if (!bar) return;
+  const parts = [];
+  const add = (el) => { const t = el && !el.hidden ? el.textContent.trim() : ''; if (t) parts.push(t); };
+  add($('engine-info')); add($('lc-info')); add($('speed'));
+  const text = parts.join(' · ');
+  if ($('tech-text').textContent !== text) $('tech-text').textContent = text;
+  bar.hidden = !settings.techBar || !text;
+}
+{
+  const watch = new MutationObserver(showTechBar);
+  for (const id of ['engine-info', 'lc-info', 'speed']) {
+    const el = $(id);
+    if (el) watch.observe(el, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  }
+  $('tech-close').addEventListener('click', () => {
+    setSetting('techBar', false);
+    showNote('La información técnica se ocultó. Puede volver a mostrarla en Ajustes › Opciones avanzadas.');
+  });
+}
 
 // Ajustes: el botón «i» de cada sección muestra u oculta sus explicaciones (ocultas mientras no se buscan).
 document.addEventListener('click', (e) => {

@@ -6,6 +6,7 @@ import { CaptionsView, hexToRgba } from './captions-view.js';
 import { Recording, purgeOlderThan } from './sessions.js';
 import { initHistoryUI } from './history-ui.js';
 import { DualStream, partPieces, SPLIT_SHIFT } from './kroko.js';
+import { audioRoute, loudOtherOutput } from './audio-route.js';
 import { krokoThreads } from './kroko-models.js';
 import { diag } from './diagnostics.js';
 import { takeEngineLock } from './engine-lock.js';
@@ -1097,7 +1098,7 @@ $('open-test').addEventListener('click', () => { if (running) stop(); location.h
 let lcOurTextAt = -Infinity;
 // Primera frase de Interpreter Pro sin que Live Captions escribiera nada desde entonces.
 let lcDeafFrom = -Infinity;
-let lcFinals = 0, lcWarned = false, lcFixes = 0, lcSince = 0, lcErrors = 0, lcRetry = 0;
+let lcFinals = 0, lcWarned = false, lcFixes = 0, lcSince = 0, lcErrors = 0, lcRetry = 0, lcRouteChecked = false;
 function lcCheckDeaf(m) {
   if (clean(m.text)) lcOurTextAt = performance.now();
   if (!lcRunning || lcBridge.state !== 'ready' || lcWarned || !clean(m.text)) return;
@@ -1107,6 +1108,21 @@ function lcCheckDeaf(m) {
   if (lcDeafFrom <= since) { lcDeafFrom = now; lcFinals = 0; }
   if (++lcFinals < 4 || now - lcDeafFrom < 12000) return;
   diag.note('Live Captions', 'no oye el audio');
+  // Programa 0.8 o posterior: antes de nada se mira dónde suena el audio. Si la llamada suena en una salida que no es
+  // la predeterminada de Windows (por ejemplo, la aplicación de llamadas envía el sonido a los auriculares y la
+  // predeterminada son los altavoces), Live Captions no puede oírla: esa salida pasa a ser la predeterminada.
+  if (!lcRouteChecked && lcBridge.info && lcBridge.info.audioInfo) {
+    lcRouteChecked = true; lcFinals = 0; lcDeafFrom = now;
+    audioRoute({ settings, bridge: lcBridge, ms: 1500 }).then((r) => {
+      showRouteInfo(r);
+      const loud = loudOtherOutput(r.info);
+      if (!loud || !running || !lcRunning) return;
+      const prev = r.info.outputs.find((d) => d.def);
+      diag.note('Live Captions', 'la llamada suena en otra salida');
+      useDefaultOutput(loud, prev);
+    });
+    return;
+  }
   if (lcFixes === 0 && lcBridge.fix()) {
     // Se recuerda: las próximas veces Live Captions se abre ya oyendo el sonido del equipo y el micrófono.
     try { localStorage.setItem(LC_FIX_KEY, '1'); } catch (e) { /* */ }
@@ -1122,6 +1138,44 @@ function lcCheckDeaf(m) {
   { help: 'live-captions', actions: [lcBridge.canFix && { label: 'Volver a abrir Live Captions', run: () => { lcWarned = false; lcFinals = 0; lcSince = performance.now(); lcBridge.fix(); hideNote(); } }] });
 }
 
+// Hace de una salida la predeterminada de Windows (programa 0.8) y vuelve a abrir Live Captions, que solo oye esa.
+// prev: la salida que lo era, para poder volver a ella.
+function useDefaultOutput(out, prev) {
+  lcBridge.onDefault = (ok, error) => {
+    lcBridge.onDefault = null;
+    if (ok) { lcFinals = 0; lcSince = performance.now(); lcBridge.restart(); return; }
+    showNote(`No se pudo cambiar la salida predeterminada de Windows (${error || 'error desconocido'}). Abra Configuración de Windows › Sistema › Sonido y elija «${out.name}» en «Salida»; después pulse «Volver a abrir Live Captions».`,
+      { help: 'live-captions', actions: [lcBridge.canFix && { label: 'Volver a abrir Live Captions', run: () => { lcFinals = 0; lcSince = performance.now(); lcBridge.restart(); hideNote(); } }] });
+  };
+  lcBridge.setDefaultOutput(out.id);
+  lcSince = performance.now();
+  showNote(`La llamada suena en «${out.name}», pero Live Captions solo oye la salida predeterminada de Windows${prev ? ` («${prev.name}»)` : ''}. Interpreter Pro hizo de «${out.name}» la salida predeterminada y está volviendo a abrir Live Captions (unos segundos). El resto de programas también sonará por «${out.name}».`,
+    { help: 'live-captions', actions: [prev && { label: `Volver a «${prev.name}»`, run: () => { lcBridge.onDefault = null; lcBridge.setDefaultOutput(prev.id); hideNote(); } }] });
+}
+
+// Información técnica › Ruta del audio.
+function showRouteInfo(r) {
+  const el = $('route-info');
+  if (!el || !r) return;
+  el.textContent = [...r.lines, ...r.warnings.map((w) => 'AVISO: ' + w)].join('\n');
+  el.hidden = false;
+}
+async function checkRoute() {
+  const btn = $('route-check');
+  if (btn) { btn.disabled = true; btn.textContent = 'Comprobando…'; }
+  try {
+    const r = await audioRoute({ settings, bridge: lcBridge, ms: 1500 });
+    showRouteInfo(r);
+    const loud = loudOtherOutput(r.info);
+    if (loud && lcBridge.usable) {
+      const prev = r.info.outputs.find((d) => d.def);
+      showNote(`Suena audio en «${loud.name}», que no es la salida predeterminada de Windows${prev ? ` («${prev.name}»)` : ''}: Live Captions no lo oye.`,
+        { help: 'live-captions', actions: [{ label: `Usar «${loud.name}» como salida predeterminada`, run: () => useDefaultOutput(loud, prev) }] });
+    }
+  } finally { if (btn) { btn.disabled = false; btn.textContent = 'Comprobar la ruta del audio'; } }
+}
+if ($('route-check')) $('route-check').onclick = checkRoute;
+
 // Qué debe oír Live Captions, como su ajuste «AudioCaptureMode» (1 sonido del equipo, 2 micrófono, 3 los dos):
 // el micrófono, si se transcribe el micrófono, o si el sonido del equipo llega por una entrada (VB-Cable, mezcla
 // estéreo), que Live Captions solo oye como micrófono predeterminado.
@@ -1134,7 +1188,7 @@ function lcMode() {
 }
 
 function lcStart() {
-  lcRunning = false; lcFinals = 0; lcWarned = false; lcOurTextAt = -Infinity; lcDeafFrom = -Infinity; lcFixes = 0; lcErrors = 0; lcSince = performance.now();
+  lcRunning = false; lcFinals = 0; lcWarned = false; lcOurTextAt = -Infinity; lcDeafFrom = -Infinity; lcFixes = 0; lcErrors = 0; lcSince = performance.now(); lcRouteChecked = false;
   if (!lcBridge.usable || !settings.lcLive || !streaming()) return;
   // Solo cuentan las palabras dichas desde ahora: el texto que Live Captions ya mostraba es de antes.
   lcHybrid.reset(performance.now());

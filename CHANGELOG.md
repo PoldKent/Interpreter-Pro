@@ -2,6 +2,16 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.4.5] - 2026-12-16
+
+### Ruta del audio: dónde suena la llamada y qué oye Live Captions
+- **El informe de la prueba de precisión incluye la «Ruta del audio»**: qué se eligió en Ajustes (qué escuchar, micrófono, sonido del equipo), las salidas y los micrófonos de Windows con cuáles son los predeterminados (multimedia y comunicaciones), el volumen con el que sonaba cada salida durante la prueba, qué oye Live Captions (su ajuste de sonido del equipo y micrófono) y los dispositivos virtuales detectados (VB-Cable, VoiceMeeter, NoiseClear). Una casilla nueva, «Cómo llegan las llamadas», añade al informe lo que usted escriba (por ejemplo, «llamadas de Zendesk en los auriculares»).
+- **Información técnica › «Comprobar la ruta del audio»**: la misma información durante una llamada real. Si suena audio en una salida que no es la predeterminada de Windows, avisa con un botón para usarla como predeterminada.
+- **Live Captions no oye la llamada porque suena en otra salida: se corrige sola.** Live Captions solo escucha la salida predeterminada de Windows. Si la aplicación de llamadas envía el sonido a unos auriculares que no son la salida predeterminada, ahora Interpreter Pro lo detecta, hace de esos auriculares la salida predeterminada (como al elegirlos en la configuración de sonido de Windows) y vuelve a abrir Live Captions. El aviso tiene un botón para volver a la salida anterior. Necesita el programa para Windows 0.8, que se actualiza solo.
+
+### Programa para Windows 0.8
+- Mensajes nuevos `audio-info` (dispositivos, predeterminados, pico de volumen de cada salida y modo de Live Captions) y `audio-default` (hacer de una salida la predeterminada de Windows).
+
 ## [1.4.4] - 2026-12-16
 
 ### Información técnica a la vista

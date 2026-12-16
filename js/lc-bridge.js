@@ -10,6 +10,8 @@
 //                           el micrófono en Live Captions y vuelve a abrir las dos
 //   { type: 'lc-restart' }  (0.7 o posterior) vuelve a abrir las dos Live Captions (después de un error)
 //   { type: 'upd-check' }   (0.7 o posterior) busca ahora una versión nueva del programa
+//   { type: 'audio-info', ms } (0.8 o posterior) ruta del audio: responde audio-info (midiendo el volumen ms)
+//   { type: 'audio-default', device } (0.8 o posterior) hace de esa salida la predeterminada de Windows
 // Mensajes del programa a la página:
 //   { type: 'lc-hello', version, liveCaptions: true|false,        respuesta al saludo; loopback: el programa (0.3 o
 //     loopback: true|false }                                      posterior) puede escuchar los altavoces de Windows
@@ -18,6 +20,10 @@
 //   { type: 'upd', state: 'ready'|'manual', version, url }        hay una versión nueva del programa (js/program-update.js)
 //     con upd-check, también: 'checking' · 'downloading' · 'none' (ya es la última) · 'error' (detail)
 //   { type: 'float-closed' }                                       se cerró la ventana flotante propia del programa
+//   { type: 'audio-info', lcMode, outputs, inputs }                ruta del audio (0.8): cada dispositivo con
+//     { id, name, def, com, peak }: predeterminado (multimedia), de comunicaciones y pico de volumen (0-1);
+//     lcMode = AudioCaptureMode de Live Captions (null si no está guardado)
+//   { type: 'audio-default', ok, error }                           resultado de audio-default
 // lc-hello también indica floating: true (0.4 o posterior) si la ventana flotante es del programa (transparente).
 // y outputs: true (0.5 o posterior) si puede enumerar las salidas de audio de Windows (mensaje sys-list).
 //   { type: 'lc-status', state: 'starting'|'ready'|'error'|'stopped', detail }
@@ -41,6 +47,8 @@ export class LcBridge {
     this.onCheck = null;   // ({ state, version, url, detail }) progreso de «Buscar actualizaciones»
     this.onFloatClosed = null; // se cerró la ventana flotante del programa (por ejemplo, con Alt+F4)
     this.waiters = [];
+    this.audioWaiters = [];
+    this.lastAudio = null; // última ruta del audio recibida
     if (this.view) this.view.addEventListener('message', (e) => this.receive(e.data));
   }
 
@@ -52,6 +60,11 @@ export class LcBridge {
       if (this.onSys) this.onSys(m.state, m.detail || '');
     } else if (m.type === 'sys-devices') {
       if (this.onOutputs) this.onOutputs(m.devices);
+    } else if (m.type === 'audio-info') {
+      this.lastAudio = { lcMode: m.lcMode ?? null, outputs: m.outputs || [], inputs: m.inputs || [], at: Date.now() };
+      this.audioWaiters.splice(0).forEach((fn) => fn(this.lastAudio));
+    } else if (m.type === 'audio-default') {
+      if (this.onDefault) this.onDefault(!!m.ok, m.error || '');
     } else if (m.type === 'float-closed') {
       if (this.onFloatClosed) this.onFloatClosed();
     } else if (m.type === 'upd') {
@@ -66,7 +79,7 @@ export class LcBridge {
       this.state = m.state; this.detail = m.detail || '';
       if (this.onStatus) this.onStatus(this.state, this.detail);
     } else if (m.type === 'lc-hello') {
-      this.info = { version: m.version || '', liveCaptions: !!m.liveCaptions, loopback: !!m.loopback, floating: !!m.floating, outputs: !!m.outputs };
+      this.info = { version: m.version || '', liveCaptions: !!m.liveCaptions, loopback: !!m.loopback, floating: !!m.floating, outputs: !!m.outputs, audioInfo: !!m.audioInfo };
       this.waiters.splice(0).forEach((fn) => fn(this.info));
     }
   }
@@ -93,6 +106,17 @@ export class LcBridge {
   fix() { if (this.usable && this.canFix) { this.state = 'starting'; this.send({ type: 'lc-fix' }); return true; } return false; }
   restart() { if (this.usable && this.canFix) { this.state = 'starting'; this.send({ type: 'lc-restart' }); return true; } return false; }
   stop() { if (this.usable && this.state !== 'off') { this.send({ type: 'lc-stop' }); this.state = 'off'; } }
+  // Programa 0.8 o posterior: ruta del audio (ver arriba). Devuelve null fuera del programa o sin respuesta.
+  audioInfo(ms = 1500) {
+    if (!this.info || !this.info.audioInfo) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const t = setTimeout(() => { this.audioWaiters = this.audioWaiters.filter((f) => f !== done); resolve(null); }, ms + 4000);
+      const done = (r) => { clearTimeout(t); resolve(r); };
+      this.audioWaiters.push(done);
+      this.send({ type: 'audio-info', ms });
+    });
+  }
+  setDefaultOutput(id) { if (this.info && this.info.audioInfo && id) { this.send({ type: 'audio-default', device: id }); return true; } return false; }
 }
 
 // Compara versiones «1.2.3»: true si a es igual o posterior a b.

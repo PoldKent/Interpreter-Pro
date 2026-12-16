@@ -69,7 +69,11 @@ function hostMock({ segments, lat }) {
   window.chrome.webview = {
     addEventListener: (type, fn) => { if (type === 'message') listeners.push(fn); },
     postMessage: (m) => {
-      if (m.type === 'lc-hello') setTimeout(() => send({ type: 'lc-hello', version: 'simulado', liveCaptions: true }), 10);
+      if (m.type === 'lc-hello') setTimeout(() => send({ type: 'lc-hello', version: '0.8.0', liveCaptions: true, audioInfo: true }), 10);
+      // Ruta del audio (programa 0.8): el audio de la prueba suena por la salida predeterminada.
+      if (m.type === 'audio-info') setTimeout(() => send({ type: 'audio-info', lcMode: 3,
+        outputs: [{ id: 'aur', name: 'Auriculares (Jabra Evolve2 30)', def: true, com: true, peak: 0.42 }, { id: 'alt', name: 'Altavoces (Realtek(R) Audio)', def: false, com: false, peak: 0 }],
+        inputs: [{ id: 'cab', name: 'CABLE Output (VB-Audio Virtual Cable)', def: true, com: true, peak: 0 }] }), 200);
       if (m.type === 'lc-start') {
         on = true;
         setTimeout(() => { send({ type: 'lc-status', state: 'ready', detail: 'inglés y español (simulado)' }); for (const l of ['en', 'es']) send({ type: 'lc', lang: l, text: old[l], baseline: true }); }, 300);

@@ -15,6 +15,7 @@ import { denoiseSamples } from './audio.js';
 import { makeChooser } from './bench-choose.js';
 import { takeEngineLock } from './engine-lock.js';
 import { LcCapture, referenceSegments } from './bench-lc.js';
+import { audioRoute } from './audio-route.js';
 
 const $ = (id) => document.getElementById(id);
 const pct = (x) => (x * 100).toFixed(1).replace('.', ',') + ' %';
@@ -213,6 +214,10 @@ async function run() {
   setStatus('Descargando y preparando los modelos…');
   // El búfer se usa durante la medición; se recarga al terminar para una segunda pasada.
   state.audio = null;
+  // Ruta del audio (v1.4.3): con el audio de la prueba sonando, para ver por qué salida suena y qué oye Live Captions.
+  state.route = null;
+  const routeTimer = new Promise((r) => setTimeout(r, withLc ? 15000 : 0));
+  const routeP = routeTimer.then(() => audioRoute({ settings: savedSettings(), bridge: lc.bridge, ms: withLc ? 2000 : 0 })).catch((e) => ({ lines: ['No se pudo comprobar: ' + (e && e.message || e)], warnings: [] }));
   try {
     state.result = await runLive({ audio, feed, segments, onLoad, onProgress, collectAudio: gpu && segments.length > 0, play: withLc, idlePause: $('pausa').checked });
     if (withLc) state.lc = lc.analyze({ start: state.result.start, krokoWords: state.result.krokoWords, segments });
@@ -225,6 +230,7 @@ async function run() {
     state.audio = speech;
     return;
   }
+  state.route = await routeP;
   if (withLc) lc.stop();
   bar.style.width = '100%';
   if (gpu && state.result.corr && state.result.corr.length) {
@@ -374,6 +380,20 @@ ${t.variants.map((v) => row(`Margen ${num(v.margin)}${v.margin === SPLIT_TURN ? 
 `;
 }
 
+// Ajustes de la aplicación (los de la página principal, en este mismo navegador o programa).
+function savedSettings() { try { return JSON.parse(localStorage.getItem('ip.settings.v1') || '{}'); } catch (e) { return {}; } }
+// Bloque «Ruta del audio» del informe.
+function routeBlock() {
+  const r = state.route;
+  const note = ($('ruta') && $('ruta').value || '').trim();
+  try { localStorage.setItem('ip.prueba.ruta', note); } catch (e) { /* sin almacenamiento */ }
+  if (!r) return '';
+  return `
+RUTA DEL AUDIO (Ajustes de Interpreter Pro y dispositivos de Windows${r.info ? '; volumen medido con el audio de la prueba sonando' : ''})
+${note ? `  Según usted: ${note}\n` : ''}${r.lines.map((l) => '  ' + l).join('\n')}
+${r.warnings.map((w) => '  AVISO: ' + w).join('\n')}${r.warnings.length ? '\n' : ''}`;
+}
+
 // Resumen comparativo al principio del informe.
 function summaryBlock() {
   const r = state.result, c = state.lc, g = state.corrected;
@@ -420,7 +440,7 @@ Equipo: ${m.so}, ${m.navegador}, ${m.nucleos} procesadores lógicos, memoria ${m
 Tarjeta gráfica útil (WebGPU): ${m.webgpu}${m.adaptador ? ' — ' + m.adaptador : ''}
 Prueba: ${own ? `audio propio (${state.audioName}, ${num(r.seconds)} s)${r.wer ? `, puntuado con el texto correcto pegado (${state.segments.length} tramos: ${state.segments.filter((x) => x.lang === 'en').length} en inglés, ${state.segments.filter((x) => x.lang === 'es').length} en español)` : ', sin texto correcto'}` : PRUEBAS[state.prueba].nombre}
 Motor web medido: Kroko inglés + español (texto en vivo), en la CPU
-Música de fondo: ${state.mix && state.mix.music ? state.mix.music : 'no'} · Reducción de ruido (RNNoise) antes de transcribir: ${state.mix && state.mix.clean ? 'sí' : 'no'}\nVersión de la prueba: 8 (audio leído sin remuestrear; corte de idioma por silencio de un modelo: ${SPLIT_SILENCE ? String(SPLIT_SILENCE).replace('.', ',') + ' s' : 'no'}; por cambio de idioma: ${SPLIT_TURN ? 'margen ' + String(SPLIT_TURN).replace('.', ',') : 'no'}; Live Captions a la vez dentro del programa)
+Música de fondo: ${state.mix && state.mix.music ? state.mix.music : 'no'} · Reducción de ruido (RNNoise) antes de transcribir: ${state.mix && state.mix.clean ? 'sí' : 'no'}\nVersión de la prueba: 9 (audio leído sin remuestrear; corte de idioma por silencio de un modelo: ${SPLIT_SILENCE ? String(SPLIT_SILENCE).replace('.', ',') + ' s' : 'no'}; por cambio de idioma: ${SPLIT_TURN ? 'margen ' + String(SPLIT_TURN).replace('.', ',') : 'no'}; Live Captions a la vez dentro del programa)
 
 ${summaryBlock()}
 ${prec}
@@ -431,7 +451,7 @@ VELOCIDAD DEL TEXTO EN VIVO (Kroko en la CPU, igual que la aplicación: dos mode
   Carga de la CPU (factor de tiempo real de cada modelo; por debajo de 1 sigue el habla): inglés ${num(r.rtf.en)}, español ${num(r.rtf.es)}  (${cpuNote})
   Hilos: inglés ${(r.threads || {}).en || 1}, español ${(r.threads || {}).es || 1}
   Pausa en silencios largos: ${r.idlePause && r.idlePause.on ? `activada (${r.idlePause.pauses} pausas, ${pct(r.idlePause.saved)} del audio sin procesar)` : 'desactivada'}
-${state.shared ? '  AVISO: durante la medición había otra pestaña de Interpreter Pro trabajando. El retraso y la carga de la CPU\n  no son fiables; repita la prueba con esa pestaña detenida o cerrada.\n' : ''}${r.maxLag > 4 ? `  AVISO: en algún momento el motor llegó a ir ${secs(r.maxLag)} por detrás del audio.\n` : ''}${r.incomplete ? '  AVISO: el motor no llegó a terminar el audio; falta texto del final y la precisión sale peor de lo real.\n' : ''}${r.wer ? correctionBlock() : ''}${turnBlock()}${lcBlock()}
+${state.shared ? '  AVISO: durante la medición había otra pestaña de Interpreter Pro trabajando. El retraso y la carga de la CPU\n  no son fiables; repita la prueba con esa pestaña detenida o cerrada.\n' : ''}${r.maxLag > 4 ? `  AVISO: en algún momento el motor llegó a ir ${secs(r.maxLag)} por detrás del audio.\n` : ''}${r.incomplete ? '  AVISO: el motor no llegó a terminar el audio; falta texto del final y la precisión sale peor de lo real.\n' : ''}${r.wer ? correctionBlock() : ''}${turnBlock()}${lcBlock()}${routeBlock()}
 TEXTO RECONOCIDO POR INTERPRETER PRO (frases definitivas, con el idioma asignado)
 ${texto}
 ${lcText}=================================================`;
@@ -456,6 +476,7 @@ ${lcText}=================================================`;
   catch (e) { setStatus('No se pudo cargar el audio de referencia. Puede usar su propio audio: ' + e.message); }
 
   $('empezar').onclick = () => { if (state.audio) begin(); };
+  try { $('ruta').value = localStorage.getItem('ip.prueba.ruta') || ''; } catch (e) { /* sin almacenamiento */ }
   $('ocupado-seguir').onclick = () => { $('ocupado').hidden = true; state.shared = true; if (state.audio) run(); else releaseLock(); };
   $('ocupado-cancelar').onclick = () => { $('ocupado').hidden = true; releaseLock(); setStatus('Listo. Pulse «Empezar la prueba».'); };
   for (const r of document.querySelectorAll('input[name=prueba]')) r.onchange = async () => {

@@ -39,6 +39,7 @@
     <li><a href="#ventana-flotante">No se pudo abrir la ventana flotante</a></li>
     <li><a href="#otra-pestana">Otra pestaña está escuchando</a></li>
     <li><a href="#actualizaciones">Buscar actualizaciones</a></li>
+    <li><a href="#traduccion">Traducción con DeepL</a></li>
   </ul>
 </nav>
 
@@ -171,6 +172,31 @@
   <p>La aplicación web se actualiza sola cada vez que se abre. El programa para Windows busca versiones nuevas al abrirse y cada 6 horas, las descarga en segundo plano y las instala al reiniciarse, sin tocar la carpeta «datos».</p>
   <p>Para comprobarlo en el momento, abra <strong>Ajustes › Versión y actualizaciones › Buscar actualizaciones</strong>. Si hay una versión nueva de la página, el botón «Actualizar ahora» la carga (nunca en medio de una transcripción). Si la hay del programa para Windows (versión 0.7 o posterior), se descarga y aparece el aviso «Reiniciar y actualizar».</p>
   <p>Todas las versiones: <a href="https://github.com/PoldKent/Interpreter-Pro/releases" target="_blank" rel="noopener">página de versiones en GitHub</a> · <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener">lista de cambios</a>.</p>
+</section>
+
+<section id="traduccion">
+  <h2>Traducción con DeepL</h2>
+  <p>Con «Traducir cada frase con DeepL» activado, cada frase en inglés se traduce al español y cada frase en español al inglés en cuanto termina. Necesita conexión a internet y una clave de la API de DeepL, que se guarda solo en este equipo. El audio nunca sale del equipo; a DeepL solo se envía el texto de cada frase.</p>
+  <h3>Cómo obtener una clave gratuita</h3>
+  <ol>
+    <li>Abra <a href="https://www.deepl.com/es/pro-api" target="_blank" rel="noopener">la página de la API de DeepL</a> y elija el plan gratuito (DeepL API Free).</li>
+    <li>Cree la cuenta. DeepL puede pedir una tarjeta para verificar la identidad; el plan gratuito no cobra nada.</li>
+    <li>En su cuenta de DeepL, abra la pestaña «Claves de API» (API Keys) y copie la clave. La de la versión gratuita termina en «:fx».</li>
+    <li>En Interpreter Pro, abra <strong>Ajustes › Traducción</strong>, pegue la clave y pulse «Comprobar la clave».</li>
+  </ol>
+  <h3>Qué hace la aplicación por sí sola</h3>
+  <ul>
+    <li>Si se pierde la conexión, la transcripción continúa y la traducción se reanuda sola al volver.</li>
+    <li>Si DeepL tarda o está ocupado, vuelve a intentar cada frase hasta tres veces.</li>
+    <li>Si se agotan los caracteres del mes, lo vuelve a intentar cada 30 minutos.</li>
+    <li>Cuando una frase se corrige después (por ejemplo, con Whisper), se vuelve a traducir solo si el texto cambió, para no gastar caracteres.</li>
+  </ul>
+  <h3>Qué puede hacer usted</h3>
+  <ul>
+    <li><strong>«DeepL no aceptó la clave»</strong>: copie la clave de nuevo desde su cuenta de DeepL, completa, y péguela en Ajustes › Traducción.</li>
+    <li><strong>«Se agotaron los caracteres de este mes»</strong>: el plan gratuito permite 500.000 caracteres al mes (unas 9 horas de conversación). Puede esperar al mes siguiente o contratar un plan de pago en DeepL.</li>
+    <li><strong>Conversaciones confidenciales</strong>: en el plan gratuito DeepL puede conservar los textos; en los planes de pago los elimina después de traducirlos.</li>
+  </ul>
 </section>
 
 <p class="pie"><a href="./">Volver a Interpreter Pro</a></p>

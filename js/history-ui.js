@@ -535,7 +535,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
   });
   const fileBase = () => (session ? session.name.replace(/[\\/:*?"<>|]+/g, '-').trim() : 'subtitulos');
   $('hist-dl-txt').addEventListener('click', () => {
-    if (selected === ALL) download('subtitulos.txt', transcript.asText());
+    if (selected === ALL) download('subtitulos.txt', transcript.asText(!!(settings && settings.translate)));
     else if (session) download(`${fileBase()}.txt`, `${session.name}\n\n${sessionText({ lines: linesOf() })}\n`);
   });
   // Copiar todo el texto de lo que se ve («Todo el texto» o la grabación elegida): solo las frases, una por línea,
@@ -549,7 +549,9 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     copyTimer = setTimeout(() => { copyLbl.textContent = 'Copiar texto'; }, ms);
   };
   copyBtn.addEventListener('click', async () => {
-    const lines = linesOf().map((l) => (l.text || '').trim()).filter(Boolean);
+    // Con la traducción activada, cada frase va seguida de su traducción.
+    const withTr = !!(settings && settings.translate);
+    const lines = linesOf().map((l) => [(l.text || '').trim(), withTr && l.tr ? l.tr : ''].filter(Boolean).join('\n')).filter(Boolean);
     if (!lines.length) { copyMsg('No hay texto que copiar'); return; }
     if (await copyText(lines.join('\n'))) {
       copyMsg(`Copiado ✓ (${lines.length} ${lines.length === 1 ? 'frase' : 'frases'})`);

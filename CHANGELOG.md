@@ -2,6 +2,18 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.6.0] - 2026-12-21
+
+### Traducción de cada frase con DeepL
+- **Nuevo ajuste «Traducción»**: con «Traducir cada frase con DeepL» activado, cada frase en inglés se traduce al español y cada frase en español al inglés en cuanto termina. Se usa la clave de la API de DeepL de la propia persona (el plan gratuito permite 500.000 caracteres al mes, unas 9 horas de conversación), que se guarda solo en este equipo. Necesita conexión a internet; el audio nunca sale del equipo.
+- **Tres formas de verla**, a elegir en Ajustes: debajo de cada frase (más pequeña, con una barra del color del idioma), en dos columnas (original y traducción) o solo la traducción, en grande, con el original en pequeño. En ventanas estrechas, las dos columnas pasan a mostrarse una debajo de otra. La traducción se puede seleccionar y copiar como el resto del texto.
+- Mientras llega la traducción se ve una franja que se ilumina. Si la frase se corrige después (Whisper), se traduce de nuevo solo si el texto cambió, y mientras tanto la traducción anterior queda atenuada, sin parpadeos. La línea en vivo no se traduce.
+- Calidad: se envían a DeepL las frases anteriores como contexto (DeepL no las cobra), el idioma de origen ya detectado y el modelo de mayor calidad disponible. Español de Latinoamérica (predeterminado) o de España.
+- «Comprobar la clave» muestra los caracteres usados este mes. Los avisos (clave rechazada, caracteres agotados, sin conexión) llevan su solución y la aplicación se recupera sola cuando puede. Nueva sección en la ayuda: cómo obtener una clave gratuita.
+- «Copiar texto» y «Descargar texto» incluyen la traducción debajo de cada frase cuando la traducción está activada.
+- DeepL no acepta llamadas directas desde un navegador, así que la página usa un pequeño puente (`supabase/functions/deepl`) que reenvía cada frase con la clave de la persona y no guarda nada.
+- Prueba: `bench/traduccion/navegador.mjs` (DeepL simulado) 17/17.
+
 ## [1.5.1] - 2026-12-21
 
 ### Live Captions de la persona: se vuelve a abrir

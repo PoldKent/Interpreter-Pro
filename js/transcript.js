@@ -103,11 +103,13 @@ export class Transcript {
   save() {
     clearTimeout(this._t);
     this._t = setTimeout(() => {
-      try { localStorage.setItem(KEY, JSON.stringify(this.lines.filter((l) => !l.pending))); } catch (e) { /* lleno o bloqueado */ }
+      // Las esperas de la traducción no se guardan: al recargar no hay ninguna en curso.
+      try { localStorage.setItem(KEY, JSON.stringify(this.lines.filter((l) => !l.pending), (k, v) => (k === 'trWait' || k === 'trTries' ? undefined : v))); } catch (e) { /* lleno o bloqueado */ }
     }, 300);
   }
 
-  asText() {
-    return this.lines.map((l) => l.text).join('\n');
+  // withTr: cada frase seguida de su traducción, si la tiene (copiar y descargar con la traducción activada).
+  asText(withTr = false) {
+    return this.lines.map((l) => (withTr && l.tr ? `${l.text}\n${l.tr}` : l.text)).join('\n');
   }
 }

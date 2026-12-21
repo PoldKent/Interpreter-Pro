@@ -115,3 +115,57 @@ button.cap-play[hidden] { display: none; }
 .native-float .float-captions.cap { --cap-bg: var(--nf-bg) !important; border-radius: 0 0 10px 10px; }
 .native-float.compact .float-captions.cap { border-radius: 10px; }
 .native-float .cap-text, .native-float .cap-live { text-shadow: 0 1px 2px rgba(0, 0, 0, .65); }
+
+/* Traducción de cada frase (DeepL). Tres diseños a elegir en Ajustes:
+   debajo (predeterminado), en dos columnas o solo la traducción con el original en pequeño. */
+.cap-tr { display: none; }
+.cap-tr-on .cap-line.has-tr .cap-tr, .cap-tr-on .cap-line.tr-wait .cap-tr { display: block; }
+.cap-tr {
+  font-size: .78em; line-height: 1.3; margin: .12em 0 .15em .1em; padding-left: .6em;
+  border-left: 3px solid rgba(80, 160, 255, .5); opacity: .8; overflow-wrap: anywhere;
+}
+.cap-line[data-lang="es"] .cap-tr { border-left-color: rgba(255, 170, 60, .55); }
+/* Mientras llega: una franja que se ilumina, del ancho de una palabra larga. */
+.cap-line.tr-wait .cap-tr::before {
+  content: ""; display: inline-block; width: 7em; max-width: 60%; height: .62em; border-radius: .4em; vertical-align: middle;
+  background: linear-gradient(90deg, rgba(127, 127, 127, .14) 25%, rgba(127, 127, 127, .42) 50%, rgba(127, 127, 127, .14) 75%);
+  background-size: 300% 100%; animation: cap-shimmer 1.3s linear infinite;
+}
+@keyframes cap-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .cap-line.tr-wait .cap-tr::before { animation: none; } }
+/* La frase se corrigió y se está traduciendo de nuevo: la traducción anterior queda atenuada, sin parpadeo. */
+.cap-line.tr-stale .cap-tr { opacity: .45; }
+.cap-tr { transition: opacity .2s; }
+
+/* Dos columnas: original a la izquierda, traducción a la derecha. */
+.cap-tr-on.cap-trv-cols .cap-line.has-tr, .cap-tr-on.cap-trv-cols .cap-line.tr-wait { display: flex; gap: 1em; align-items: flex-start; }
+.cap-tr-on.cap-trv-cols .cap-src { flex: 1 1 0; }
+.cap-tr-on.cap-trv-cols .cap-tr {
+  flex: 1 1 0; font-size: .9em; line-height: inherit; margin: 0; padding-left: .8em; opacity: .85;
+  border-left: 1px solid rgba(127, 127, 127, .35);
+}
+.cap-tr-on.cap-trv-cols .cap-line[data-lang] .cap-tr { border-left-color: rgba(127, 127, 127, .35); }
+.cap-tr-on.cap-trv-cols .cap-line.tr-stale .cap-tr { opacity: .45; }
+.cap-tr-on.cap-trv-cols .cap-line { margin-bottom: .45em; }
+.cap-tr-on.cap-trv-cols button.cap-play { float: none; flex: none; }
+/* En ventanas estrechas dos columnas no caben: se muestra debajo. */
+@media (max-width: 560px) {
+  .cap-tr-on.cap-trv-cols .cap-line.has-tr, .cap-tr-on.cap-trv-cols .cap-line.tr-wait { display: block; }
+  .cap-tr-on.cap-trv-cols .cap-tr { font-size: .78em; line-height: 1.3; margin: .12em 0 .15em .1em; padding-left: .6em; border-left-width: 3px; }
+  .cap-tr-on.cap-trv-cols button.cap-play { float: left; }
+}
+
+/* Solo la traducción: en grande, con el original en pequeño debajo. */
+.cap-tr-on.cap-trv-only .cap-line.has-tr, .cap-tr-on.cap-trv-only .cap-line.tr-wait { display: flex; flex-wrap: wrap; align-items: baseline; }
+.cap-tr-on.cap-trv-only .cap-line.has-tr .cap-src, .cap-tr-on.cap-trv-only .cap-line.tr-wait .cap-src { display: contents; }
+.cap-tr-on.cap-trv-only .cap-line button.cap-play { order: 0; float: none; }
+.cap-tr-on.cap-trv-only .cap-line .cap-meta { order: 1; }
+.cap-tr-on.cap-trv-only .cap-tr { order: 2; flex: 1 1 0; font-size: 1em; line-height: inherit; margin: 0; padding: 0; border: 0; opacity: 1; }
+.cap-tr-on.cap-trv-only .cap-line.tr-stale .cap-tr { opacity: .6; }
+.cap-tr-on.cap-trv-only .cap-line.has-tr .cap-text, .cap-tr-on.cap-trv-only .cap-line.tr-wait .cap-text {
+  order: 3; flex: 0 0 100%; font-size: .6em; line-height: 1.3; opacity: .6; margin-top: .1em;
+}
+.cap-tr-on.cap-trv-only .cap-line { margin-bottom: .45em; }
+/* La etiqueta dice de qué idioma a cuál se tradujo. */
+.cap-tr-on.cap-trv-only .cap-line.has-tr[data-lang="en"] .cap-tag::after { content: " → ES"; }
+.cap-tr-on.cap-trv-only .cap-line.has-tr[data-lang="es"] .cap-tag::after { content: " → EN"; }

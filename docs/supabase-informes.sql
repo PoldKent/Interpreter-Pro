@@ -1,5 +1,5 @@
 -- Interpreter Pro: informes técnicos opcionales y anónimos (Ajustes → Privacidad y datos).
--- Ejecutar una sola vez en Supabase → SQL Editor → New query → Run.
+-- Aplicada en el proyecto de Supabase «PolKent Projects» (rfgkoqkvkixdqcitxqef) el 2026-12-21.
 -- La aplicación solo puede AÑADIR informes con la clave publicable: no puede leerlos, cambiarlos ni borrarlos.
 
 create table if not exists public.informes (

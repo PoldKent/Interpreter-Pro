@@ -95,7 +95,7 @@
       <a href="ayuda.html" target="_blank" rel="noopener">Ayuda</a>
       <a href="https://github.com/PoldKent/Interpreter-Pro#readme" target="_blank" rel="noopener">Guía de uso</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.6.1</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.7.0</a>
     </nav>
   </footer>
 </main>
@@ -246,14 +246,14 @@
       <p class="hint more">Con «Inglés y español», cada frase aparece en el idioma en que se dijo, sin tener que elegirlo. Con un solo idioma, se omite lo que se diga en el otro.</p>
     </section>
 
-    <!-- Traducción de cada frase con DeepL (js/translate.js). -->
+    <!-- Traducción de cada frase (js/translate.js con js/local-mt.js: Firefox Translations, libre y sin conexión). -->
     <section class="set-sec" aria-labelledby="set-tr-title" id="tr-section">
       <header class="set-head">
         <h3 id="set-tr-title">Traducción</h3>
         <button type="button" class="info-btn" data-more aria-expanded="false" title="Más información" aria-label="Más información sobre la traducción"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.4"/></svg></button>
       </header>
       <div class="set-group">
-        <label class="set-row switch"><span class="set-label">Traducir cada frase con DeepL<small>Inglés al español y español al inglés, en cuanto termina cada frase.</small></span><input type="checkbox" role="switch" data-setting="translate"></label>
+        <label class="set-row switch"><span class="set-label">Traducir cada frase<small>Inglés al español y español al inglés, en cuanto termina cada frase.</small></span><input type="checkbox" role="switch" data-setting="translate"></label>
         <div class="set-row stack" data-when-translate>
           <span class="set-label">Cómo mostrarla</span>
           <div class="seg" data-choice="trView" aria-label="Cómo mostrar la traducción">
@@ -262,25 +262,10 @@
             <button type="button" data-value="only" title="La traducción en grande y el original en pequeño">Solo la traducción</button>
           </div>
         </div>
-        <div class="set-row stack" data-when-translate>
-          <span class="set-label">Español de</span>
-          <div class="seg" data-choice="trEs" aria-label="Variante del español">
-            <button type="button" data-value="ES-419">Latinoamérica</button>
-            <button type="button" data-value="ES">España</button>
-          </div>
-        </div>
-        <label class="set-row stack" data-when-translate><span class="set-label">Clave de DeepL</span>
-          <input id="deepl-key" type="password" data-setting="deeplKey" maxlength="200" autocomplete="off" spellcheck="false" placeholder="Pegue aquí su clave de la API de DeepL">
-        </label>
-        <div class="set-row" data-when-translate>
-          <span id="deepl-status" class="hint" role="status">Sin comprobar.</span>
-          <button type="button" id="deepl-check" class="secondary small-btn">Comprobar la clave</button>
-        </div>
       </div>
-      <p class="hint" data-when-translate>¿No tiene clave? <a href="ayuda.html#traduccion" target="_blank" rel="noopener">Cómo obtener una clave gratuita de DeepL</a>.</p>
+      <p id="tr-status" class="hint" role="status" data-when-translate></p>
       <div class="more">
-        <p class="hint">La traducción necesita conexión a internet. El texto de cada frase se envía a DeepL con su clave, que se guarda solo en este equipo; el audio nunca sale del equipo. La línea en vivo no se traduce: la traducción aparece cuando termina la frase y se actualiza si la frase se corrige después.</p>
-        <p class="hint">El plan gratuito de DeepL permite 500.000 caracteres al mes, unas 9 horas de conversación. En los planes gratuitos, DeepL puede conservar los textos; en los de pago los elimina al traducirlos. Tenga esto en cuenta con conversaciones confidenciales.</p>
+        <p class="hint">La traducción se hace en este equipo, sin conexión y sin enviar nada a internet, con Firefox Translations, el traductor libre de Mozilla. La primera vez se descarga el traductor (unos 50 MB, una sola vez). La línea en vivo no se traduce: la traducción aparece cuando termina la frase y se actualiza si la frase se corrige después.</p>
       </div>
     </section>
 
@@ -384,9 +369,9 @@
 
         <!-- Versión y actualizaciones (js/update-check.js): comprobar ahora, sin esperar al aviso automático. -->
         <details id="update-section" class="set-more">
-          <summary><span>Versión y actualizaciones</span><span class="set-val" id="upd-summary">v1.6.1</span></summary>
+          <summary><span>Versión y actualizaciones</span><span class="set-val" id="upd-summary">v1.7.0</span></summary>
           <div class="set-more-body">
-            <p id="upd-versions" class="hint">Interpreter Pro v1.6.1</p>
+            <p id="upd-versions" class="hint">Interpreter Pro v1.7.0</p>
             <div class="row">
               <button id="upd-check" type="button" class="secondary small-btn">Buscar actualizaciones</button>
               <button id="upd-apply" type="button" class="primary small-btn" hidden>Actualizar ahora</button>

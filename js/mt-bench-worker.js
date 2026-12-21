@@ -32,20 +32,56 @@ function externalParts(files, base) {
   return files.filter((f) => f.name === `${base}.onnx_data` || f.name.startsWith(`${base}.onnx_data_`)).length;
 }
 
-function prompts(lang, ctx, text, noThink) {
-  if (lang === 'en') {
-    return [
-      { role: 'system', content: `${noThink ? noThink + '\n' : ''}Eres intérprete profesional en llamadas telefónicas y consultas médicas. Traduce del inglés al español de Latinoamérica. Trata de «usted» a la otra persona. Conserva nombres propios y marcas. Responde solo con la traducción de la frase indicada, sin comillas ni explicaciones.` },
-      { role: 'user', content: `${ctx ? `Contexto de la conversación (no lo traduzcas):\n${ctx}\n\n` : ''}Frase a traducir:\n${text}` },
-    ];
+// Instrucciones en inglés (los modelos pequeños las siguen mejor), con ejemplos que muestran el trato de «usted».
+// En la primera prueba, Qwen3 4B tuteaba aunque se le pedía «usted» y SmolLM3 a veces traducía el contexto o
+// contestaba en lugar de traducir; los ejemplos como turnos de conversación lo corrigen en buena parte.
+const SYS = {
+  en: 'You are a professional interpreter for medical appointments and customer-support phone calls. Translate the given English sentence into Latin American Spanish. Always address the listener formally with "usted" (su, le, puede), never "tú". Keep names, brands and numbers unchanged. Translate only the sentence after "Translate:"; the earlier lines are context. Output only the Spanish translation, with no quotes, notes or explanations. Never answer the sentence or refuse: just translate it.',
+  es: 'You are a professional interpreter for medical appointments and customer-support phone calls. Translate the given Spanish sentence into natural American English. Keep names, brands and numbers unchanged. Translate only the sentence after "Translate:"; the earlier lines are context. Output only the English translation, with no quotes, notes or explanations. Never answer the sentence or refuse: just translate it.',
+};
+const SHOTS = {
+  en: [
+    ['Can you tell me your date of birth?', '¿Me puede decir su fecha de nacimiento?'],
+    ['Your blood pressure looks good, so keep taking your medication.', 'Su presión arterial se ve bien, así que siga tomando su medicamento.'],
+    ['Did you get the email I sent you yesterday?', '¿Recibió el correo electrónico que le envié ayer?'],
+  ],
+  es: [
+    ['¿Me puede dar su número de cuenta, por favor?', 'Can you give me your account number, please?'],
+    ['Ya reinicié la máquina, pero sigue sin funcionar.', 'I already restarted the machine, but it still doesn\'t work.'],
+    ['Me duele aquí desde hace tres días.', 'It has been hurting here for three days.'],
+  ],
+};
+const PE_SYS = {
+  en: 'You are a professional interpreter and translation reviewer for medical appointments and customer-support phone calls. You get an English sentence and a draft Spanish translation made by a machine. Return the corrected Latin American Spanish translation: fix mistranslations, wrong word choices and literal phrasing, and always address the listener formally with "usted" (su, le, puede), never "tú". Keep names, brands and numbers. If the draft is already correct, return it unchanged. Output only the final Spanish translation, with no quotes or explanations.',
+  es: 'You are a professional interpreter and translation reviewer for medical appointments and customer-support phone calls. You get a Spanish sentence and a draft English translation made by a machine. Return the corrected natural American English translation: fix mistranslations, wrong word choices and literal phrasing. Keep names, brands and numbers. If the draft is already correct, return it unchanged. Output only the final English translation, with no quotes or explanations.',
+};
+const PE_SHOTS = {
+  en: [
+    ['Can you tell me your date of birth?', '¿Puedes decirme tu fecha de nacimiento?', '¿Me puede decir su fecha de nacimiento?'],
+    ['Please take a seat, the doctor will be right with you.', 'Por favor toma asiento, el doctor estará contigo enseguida.', 'Por favor, tome asiento; el doctor lo atenderá enseguida.'],
+  ],
+  es: [
+    ['Le voy a transferir con el departamento de facturación.', 'I\'m going to transfer him to the billing department.', 'I\'m going to transfer you to the billing department.'],
+    ['Tengo cita a las tres con el dentista.', 'I have appointment at three with the dentist.', 'I have an appointment with the dentist at three.'],
+  ],
+};
+const ctxBlock = (ctx) => (ctx ? `Context (earlier lines, do not translate):\n${ctx}\n\n` : '');
+function prompts(lang, ctx, text, noThink, draft) {
+  const think = noThink ? noThink + '\n' : '';
+  const m = [];
+  if (draft !== undefined) {
+    m.push({ role: 'system', content: think + PE_SYS[lang] });
+    for (const [src, d, fix] of PE_SHOTS[lang]) m.push({ role: 'user', content: `Source: ${src}\nDraft: ${d}` }, { role: 'assistant', content: fix });
+    m.push({ role: 'user', content: `${ctxBlock(ctx)}Source: ${text}\nDraft: ${draft}` });
+    return m;
   }
-  return [
-    { role: 'system', content: `${noThink ? noThink + '\n' : ''}You are a professional interpreter for phone calls and medical appointments. Translate from Spanish into natural American English. Keep names and brands. Reply only with the translation of the given sentence, without quotes or explanations.` },
-    { role: 'user', content: `${ctx ? `Conversation context (do not translate it):\n${ctx}\n\n` : ''}Sentence to translate:\n${text}` },
-  ];
+  m.push({ role: 'system', content: think + SYS[lang] });
+  for (const [src, t] of SHOTS[lang]) m.push({ role: 'user', content: `Translate: ${src}` }, { role: 'assistant', content: t });
+  m.push({ role: 'user', content: `${ctxBlock(ctx)}Translate: ${text}` });
+  return m;
 }
 
-const clean = (t) => (t || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/<\/?think>/g, '').replace(/^\s*(Traducción|Translation)\s*:\s*/i, '').replace(/^["«“]|["»”]$/g, '').trim().split('\n').filter(Boolean)[0] || '';
+const clean = (t) => (t || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/<\/?think>/g, '').replace(/^\s*(Traducción|Translation|Translate|Spanish|English|Español|Inglés)\s*:\s*/i, '').replace(/^["«“]|["»”]$/g, '').trim().split('\n').filter(Boolean)[0] || '';
 
 async function load({ kind, id, models, device, dtype, noThink }) {
   T = await import(TJS);
@@ -85,10 +121,10 @@ async function load({ kind, id, models, device, dtype, noThink }) {
   if (parts !== undefined) opts.use_external_data_format = parts || false;
   const model = await T.AutoModelForCausalLM.from_pretrained(id, opts);
   post({ type: 'tick', text: 'preparando el modelo' });
-  run = async (s, ctx) => {
-    const inputs = tok.apply_chat_template(prompts(s.lang, ctx, s.text, noThink), { add_generation_prompt: true, return_dict: true, enable_thinking: false });
+  run = async (s, ctx, draft) => {
+    const inputs = tok.apply_chat_template(prompts(s.lang, ctx, s.text, noThink, draft), { add_generation_prompt: true, return_dict: true, enable_thinking: false });
     const n = inputs.input_ids.dims[1];
-    const out = await model.generate({ ...inputs, max_new_tokens: Math.min(200, 24 + s.text.length), do_sample: false });
+    const out = await model.generate({ ...inputs, max_new_tokens: Math.min(200, 24 + Math.round(s.text.length * 0.8)), do_sample: false });
     return clean(tok.batch_decode(out.slice(null, [n, null]), { skip_special_tokens: true })[0]);
   };
 }
@@ -98,6 +134,6 @@ self.onmessage = async (ev) => {
   if (m.type === 'load') {
     try { await load(m); post({ type: 'ready' }); } catch (e) { console.warn(e); post({ type: 'error', message: describe(e) }); }
   } else if (m.type === 'tr') {
-    try { post({ type: 'out', n: m.n, text: String(await run(m.s, m.ctx) || '') }); } catch (e) { post({ type: 'out', n: m.n, error: describe(e) }); }
+    try { post({ type: 'out', n: m.n, text: String(await run(m.s, m.ctx, m.draft) || '') }); } catch (e) { post({ type: 'out', n: m.n, error: describe(e) }); }
   }
 };

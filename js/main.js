@@ -3000,7 +3000,11 @@ function bootClose() {
   const go = document.querySelector('.cover .start-btn');
   if (go) go.focus();
 }
-$('boot-go').addEventListener('click', bootClose);
+// Sin los modelos en el equipo, nada se descarga al abrir la página: la descarga empieza al pulsar «Empezar» en
+// esta pantalla, después de leer los primeros pasos (petición de PolKent, 21-12-2026).
+$('boot-go').addEventListener('click', () => {
+  if (boot.waiting) { const go = boot.waiting; boot.waiting = null; go(); } else bootClose();
+});
 $('boot-retry').addEventListener('click', () => { $('boot-retry').hidden = true; $('boot-error').hidden = true; runBoot(); });
 $('boot-program-how').addEventListener('click', () => {
   $('boot-intro').open = true;
@@ -3028,7 +3032,7 @@ async function runBoot() {
 
   // Perfil de modelos de este equipo; si ya se preparó entero antes, todo se lee del disco.
   const profile = MOBILE ? 'moonshine' : gpu ? 'kroko+turbo' : 'kroko';
-  const cached = settings.modelsReady === profile || settings.modelsReady === 'kroko+turbo';
+  const cached = settings.modelsReady === profile || (profile === 'kroko' && settings.modelsReady === 'kroko+turbo');
   const verb = cached ? 'Cargando desde este equipo' : 'Descarga única; después funciona sin conexión';
   const essentialId = MOBILE ? 'moonshine' : 'kroko';
   bootRow(essentialId, 'Reconocimiento de voz en inglés y español', `${MOBILE ? 'Moonshine' : 'Kroko'}: escribe el texto mientras se habla. ${verb}.`,
@@ -3038,6 +3042,20 @@ async function runBoot() {
   if (settings.translate) bootRow('traductor', 'Traducción de cada frase', 'Traductor sin conexión (inglés ↔ español).');
   await refineGpuReady;
   if (refineOn()) bootRow('refine', 'Corrección de la traducción', 'Qwen3 4B, en la tarjeta gráfica. Se prepara en segundo plano.', { size: 'unos 2,8 GB' });
+  // Primera vez (o modelos borrados): se espera a que la persona pulse «Empezar» antes de descargar nada.
+  if (!cached && !boot.started) {
+    boot.el.dataset.state = 'waiting';
+    $('boot-title').textContent = 'Bienvenido a Interpreter Pro';
+    $('boot-sub').textContent = 'Lea los primeros pasos y pulse «Empezar» para descargar los modelos que usará este equipo. La descarga solo se realiza la primera vez; después la aplicación funciona sin conexión.';
+    $('boot-go').disabled = false; $('boot-go').textContent = 'Empezar';
+    await new Promise((resolve) => { boot.waiting = resolve; });
+    $('boot-intro').open = false;
+    $('boot-title').textContent = 'Preparando Interpreter Pro';
+    boot.el.dataset.state = 'loading';
+    $('boot-go').disabled = true; $('boot-go').textContent = 'Descargando…';
+  }
+  const clicked = !cached;
+  boot.started = true;
   $('boot-sub').textContent = cached ? 'Cargando los modelos guardados en este equipo…'
     : 'Descargando los modelos que usará este equipo. Solo ocurre la primera vez: después la aplicación funciona sin conexión.';
 
@@ -3098,6 +3116,8 @@ async function runBoot() {
     await essential;
     bootHook = null;
     bootSet(essentialId, 'ok', `${MOBILE ? 'Moonshine' : 'Kroko'}: escribe el texto mientras se habla. Listo.`);
+    // Con el reconocimiento de voz ya en el equipo, las próximas visitas lo cargan del disco sin esperar al botón.
+    if (settings.modelsReady !== 'kroko+turbo') { settings.modelsReady = profile; saveSettings(); }
   } catch (e) {
     bootHook = null;
     console.warn('Pantalla de inicio: el modelo no se pudo preparar.', e);
@@ -3119,12 +3139,10 @@ async function runBoot() {
     ? 'Ya puede empezar. Lo que falta se sigue descargando en segundo plano y se usará en cuanto termine.'
     : 'Todo está preparado en este equipo.';
   $('boot-go').disabled = false;
-  $('boot-go').textContent = first ? 'Empezar a usar Interpreter Pro' : 'Continuar';
-  // Las siguientes veces la pantalla se cierra sola (con lo que falte en segundo plano).
-  if (!first) setTimeout(bootClose, 350);
+  $('boot-go').textContent = first && !clicked ? 'Empezar a usar Interpreter Pro' : 'Continuar';
+  // Después de pulsar «Empezar», y las siguientes veces, la pantalla se cierra sola (con lo que falte en segundo plano).
+  if (!first || clicked) setTimeout(bootClose, 350);
   Promise.all(optional).then(() => {
-    const all = [...boot.rows.values()].every((r) => r.st === 'ok' || r.st === 'skip');
-    if (all) { settings.modelsReady = profile; saveSettings(); }
     if (![...boot.rows.values()].some((r) => r.st === 'run' || r.st === 'bg')) {
       boot.el.dataset.state = 'ready';
       if (!boot.closed) $('boot-sub').textContent = 'Todo está preparado en este equipo.';

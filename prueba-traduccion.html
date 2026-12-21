@@ -51,6 +51,7 @@
 <div class="caja">
   <div id="cands"></div>
   <p id="equipo" class="nota"></p>
+  <p class="nota" id="chrome-box"><button id="chrome-prep" type="button">Preparar el traductor de Chrome</button> <span id="chrome-st" class="estado"></span><br>Chrome solo permite descargar su traductor después de pulsar un botón, un sentido cada vez. Púlselo hasta que los dos sentidos digan «listo» y después empiece la prueba.</p>
   <button id="go" class="primario" type="button">Empezar la prueba</button>
   <button id="copy" type="button" disabled>Copiar los resultados</button>
   <span id="copied" class="estado"></span>
@@ -68,7 +69,7 @@
 <p class="nota"><a href="./">Volver a Interpreter Pro</a></p>
 
 <script type="module">
-import { CANDIDATES, runCandidate, primeChrome } from './js/mt-bench.js';
+import { CANDIDATES, runCandidate, chromeState, prepareChrome } from './js/mt-bench.js';
 import { MT_SENTENCES } from './js/mt-bench-data.js';
 
 const $ = (id) => document.getElementById(id);
@@ -87,6 +88,15 @@ for (const c of CANDIDATES) {
   } catch (e) { /* */ }
   $('equipo').textContent = `Equipo: ${navigator.hardwareConcurrency || '?'} hilos, ${navigator.deviceMemory ? navigator.deviceMemory + ' GB o más de memoria' : 'memoria desconocida'}, tarjeta gráfica: ${g}.`;
 })();
+
+async function showChrome() { const st = await chromeState(); $('chrome-st').textContent = st.text; $('chrome-prep').disabled = st.ok || !('Translator' in self); }
+showChrome();
+$('chrome-prep').addEventListener('click', () => {
+  // Sin ningún await antes: Chrome exige que la descarga se pida dentro del clic.
+  const p = prepareChrome((t) => { $('chrome-st').textContent = t; });
+  $('chrome-prep').disabled = true;
+  p.then(showChrome, (e) => { $('chrome-st').textContent = 'No se pudo: ' + e.message; $('chrome-prep').disabled = false; });
+});
 
 const results = [];
 const tbody = document.querySelector('#tabla tbody');
@@ -120,7 +130,6 @@ const esc = (t) => String(t).replace(/[&<>]/g, (m) => ({ '&': '&amp;', '<': '&lt
 $('go').addEventListener('click', async () => {
   const chosen = [...box.querySelectorAll('input:checked')].map((i) => CANDIDATES.find((c) => c.id === i.value));
   if (!chosen.length) return;
-  if (chosen.some((c) => c.kind === 'chrome')) primeChrome(); // necesita el clic
   $('go').disabled = true;
   tbody.innerHTML = ''; results.length = 0;
   const trs = new Map(chosen.map((c) => [c.id, row(c)]));
@@ -131,10 +140,11 @@ $('go').addEventListener('click', async () => {
     try {
       const r = await runCandidate(c, { onProgress: (t) => { st.textContent = t; }, onRow: () => {} });
       results.push(r); fill(tr, r);
+      if (r.intentosFallidos.length) tr.children[8].textContent = `terminado (antes falló: ${r.intentosFallidos.join(' | ').slice(0, 200)})`;
     } catch (e) {
       console.error(c.id, e);
       results.push({ id: c.id, name: c.name, error: String(e && e.message || e) });
-      st.textContent = 'no se pudo: ' + String(e && e.message || e).slice(0, 160);
+      st.textContent = 'no se pudo: ' + String(e && e.message || e).slice(0, 400);
     }
     marcarMejor(); frases();
     $('copy').disabled = false;

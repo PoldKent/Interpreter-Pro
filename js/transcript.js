@@ -3,6 +3,7 @@
 
 const KEY = 'ip.transcript.v1';
 const MAX_LINES = 5000;
+const SAVE_MS = 1500; // como mucho, una escritura cada 1,5 s (con miles de frases, cada una cuesta procesador)
 
 export class Transcript {
   constructor() {
@@ -13,6 +14,9 @@ export class Transcript {
       const saved = JSON.parse(localStorage.getItem(KEY) || '[]');
       if (Array.isArray(saved)) this.lines = saved.filter((l) => l && typeof l.text === 'string');
     } catch (e) { /* sin almacenamiento */ }
+    // Al cerrar o recargar la página se guarda lo que aún esperaba, para no perder la última frase.
+    addEventListener('pagehide', () => this.flush());
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.flush(); });
     this.nextId = this.lines.reduce((m, l) => Math.max(m, l.id || 0), 0) + 1;
   }
 
@@ -22,12 +26,18 @@ export class Transcript {
   add(text, lang, clearLive = true) {
     const line = { id: this.nextId++, t: Date.now(), lang, text };
     this.lines.push(line);
-    let dropped = 0;
-    if (this.lines.length > MAX_LINES) { dropped = this.lines.length - MAX_LINES; this.lines.splice(0, dropped); }
+    const dropped = this.trim();
     if (clearLive) this.live = null;
     this.save();
     this.emit({ type: 'add', line, dropped, clearLive });
     return line;
+  }
+
+  // Quita las frases más antiguas que pasan del máximo. Devuelve cuántas.
+  trim() {
+    const dropped = Math.max(0, this.lines.length - MAX_LINES);
+    if (dropped) this.lines.splice(0, dropped);
+    return dropped;
   }
 
   // Frase cerrada cuyo texto definitivo aún se está calculando: se muestra ya con el texto provisional
@@ -35,8 +45,10 @@ export class Transcript {
   addPending(seg, text, lang) {
     const line = { id: this.nextId++, t: Date.now(), lang, text, seg, pending: true };
     this.lines.push(line);
+    const dropped = this.trim();
     this.live = null;
-    this.emit({ type: 'add', line, dropped: 0, clearLive: true });
+    this.save();
+    this.emit({ type: 'add', line, dropped, clearLive: true });
     return line;
   }
 
@@ -50,7 +62,8 @@ export class Transcript {
   resolve(line, text, lang) {
     delete line.pending; delete line.seg;
     if (!text) {
-      this.lines.splice(this.lines.indexOf(line), 1);
+      const i = this.lines.indexOf(line);
+      if (i >= 0) this.lines.splice(i, 1);
       this.emit({ type: 'remove', line });
     } else {
       line.text = text; line.lang = lang;
@@ -101,12 +114,25 @@ export class Transcript {
   }
 
   save() {
-    clearTimeout(this._t);
-    this._t = setTimeout(() => {
-      // Las esperas de la traducción no se guardan: al recargar no hay ninguna en curso.
-      try { localStorage.setItem(KEY, JSON.stringify(this.lines.filter((l) => !l.pending), (k, v) => (k === 'trWait' || k === 'trTries' ? undefined : v))); } catch (e) { /* lleno o bloqueado */ }
-    }, 300);
+    if (this.frozen || this._t) return;
+    this._t = setTimeout(() => this.flush(), SAVE_MS);
   }
+
+  // Guarda ya, si hay cambios. Una frase aún pendiente se guarda con su texto provisional.
+  flush() {
+    if (!this._t) return;
+    clearTimeout(this._t); this._t = null;
+    if (this.frozen) return;
+    // Las esperas (traducción, versión definitiva) no se guardan: al recargar no hay ninguna en curso.
+    const clean = this.lines.filter((l) => l.text).map(({ trWait, trTries, pending, seg, ...l }) => l);
+    try { localStorage.setItem(KEY, JSON.stringify(clean)); } catch (e) {
+      // Almacenamiento lleno: se conserva al menos la mitad más reciente.
+      try { localStorage.setItem(KEY, JSON.stringify(clean.slice(-Math.ceil(clean.length / 2)))); } catch (e2) { /* bloqueado */ }
+    }
+  }
+
+  // «Borrar todos los datos»: a partir de aquí no se vuelve a escribir nada (la página se recarga después).
+  freeze() { this.frozen = true; clearTimeout(this._t); this._t = null; }
 
   // withTr: cada frase seguida de su traducción, si la tiene (copiar y descargar con la traducción activada).
   asText(withTr = false) {

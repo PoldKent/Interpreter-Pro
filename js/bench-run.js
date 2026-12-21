@@ -163,7 +163,6 @@ let state = { shared: false, machine: null, audio: null, audioName: 'referencia'
 const lc = new LcCapture();
 
 function setStatus(text) { $('estado').textContent = text; }
-function fileLabel(f) { return f.split('-').slice(1).join('-') || f; }
 
 // Antes de medir se comprueba que ninguna otra pestaña de Interpreter Pro esté trabajando (js/engine-lock.js).
 // Si la hay, se avisa y se puede medir de todos modos; el informe lo hace constar.

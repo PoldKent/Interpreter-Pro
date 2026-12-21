@@ -30,6 +30,8 @@ function db() {
       };
       req.onerror = () => reject(req.error);
     });
+    // Un fallo al abrir no se recuerda: la próxima llamada lo vuelve a intentar.
+    dbp.catch(() => { dbp = null; });
   }
   return dbp;
 }
@@ -104,7 +106,9 @@ export const extOf = (mime) => (/ogg/.test(mime) ? 'ogg' : /mp4/.test(mime) ? 'm
 // Una sesión de grabación en curso.
 export class Recording {
   // stream: MediaStream de audio (1 o 2 canales); stereo: true si lleva micrófono y sistema por separado.
-  constructor(stream, { stereo = false, sources = [] } = {}) {
+  // onError(err): el audio no se pudo guardar (por ejemplo, disco lleno). Se llama una sola vez por grabación.
+  constructor(stream, { stereo = false, sources = [], onError = null } = {}) {
+    this.onError = onError;
     this.mime = pickMime();
     this.id = `s${Date.now()}`;
     this.start = Date.now();
@@ -124,8 +128,9 @@ export class Recording {
           const seq = this.seq++;
           this.session.bytes += e.data.size;
           this.session.hasAudio = true;
-          this.pending = this.pending.then(() => tx(['chunks'], 'readwrite', (t) => { t.objectStore('chunks').put({ sid: this.id, seq, blob: e.data }); })).catch((err) => console.warn('No se guardó un bloque de audio:', err));
+          this.pending = this.pending.then(() => tx(['chunks'], 'readwrite', (t) => { t.objectStore('chunks').put({ sid: this.id, seq, blob: e.data }); })).catch((err) => this.audioFailed(err));
         };
+        this.rec.onerror = (e) => this.audioFailed(e.error || e);
         this.rec.start(10000);
       } catch (e) {
         console.warn('Sin grabación de audio:', e);
@@ -134,6 +139,12 @@ export class Recording {
     }
     this.save();
     this._timer = setInterval(() => this.save(), 15000);
+  }
+
+  audioFailed(err) {
+    console.warn('No se guardó un bloque de audio:', err);
+    const cb = this.onError; this.onError = null;
+    if (cb) cb(err);
   }
 
   // Línea del historial creada o corregida durante la grabación.

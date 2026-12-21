@@ -2,6 +2,42 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.12.0] - 2026-12-21
+
+Revisión completa del código: página web, base de datos y programa para Windows.
+
+### Funciona de verdad sin conexión
+- Hasta ahora los modelos quedaban guardados en el equipo, pero la propia página no: sin internet no se abría. Ahora se guarda una copia de la página, de la ayuda y de las bibliotecas que usa. Con conexión se usa siempre la versión más reciente.
+
+### Se recupera sola
+- Si el proceso del reconocimiento de voz se cerraba a mitad de la escucha, los subtítulos dejaban de aparecer sin ningún aviso. Ahora se vuelve a cargar solo, sigue escribiendo y lo explica.
+- Los reinicios automáticos ya no se limitan a uno por visita: pueden repetirse cada 10 minutos.
+- Si se desconecta el micrófono, la escucha continúa sola con el predeterminado de Windows.
+- Si el sistema suspende el audio (reposo del equipo, una llamada en el teléfono), se reanuda solo.
+- La corrección de la traducción con la tarjeta gráfica se vuelve a cargar si falla tres veces seguidas o deja de responder.
+
+### Errores corregidos
+- Desactivar la corrección con la tarjeta gráfica mientras cargaba y activarla de nuevo la dejaba «cargando» para siempre.
+- Con la grabación activada, pulsar Detener y Empezar enseguida podía apagar el audio de la sesión nueva.
+- Al reiniciar la escucha, la última frase podía quedarse atenuada, sin versión definitiva.
+- Una línea en vivo seleccionada justo al terminar la frase se quedaba repetida en pantalla.
+- La última frase podía perderse al cerrar la página enseguida, y el historial podía pasar de su máximo de 5000 frases.
+- La pantalla de inicio marcaba el traductor como «Listo» aunque su descarga hubiera fallado.
+- Un aviso podía desaparecer solo porque la traducción volvía a funcionar, aunque tratara de otra cosa.
+- Un informe técnico rechazado por el servidor bloqueaba el envío de los siguientes.
+- Un fallo de memoria de la tarjeta gráfica hacía descargar otra vez 1,3 GB del modelo.
+- «Borrar todos los datos» no borraba los modelos de la prueba de traductores.
+- Si el audio de una grabación no se puede guardar (disco lleno), ahora se avisa, con su tema en la ayuda.
+- Programa 0.8.3 para Windows: al abrir de nuevo la ventana flotante, el cierre de la anterior podía acoplar la nueva.
+
+### Más ligero
+- Al desactivar la traducción se liberan su memoria y la de la tarjeta gráfica (unos 2,8 GB con Qwen3 4B).
+- En equipos lentos, el texto atrasado sale de forma continua, bloque a bloque, en lugar de todo junto.
+- El historial se guarda como mucho una vez cada 1,5 s en lugar de tras cada cambio.
+- Se retiró código sin uso, y la prueba de precisión comparte ahora con la aplicación las reglas de comparación de textos (`js/phrase-text.js`) en lugar de una copia.
+
+- Pruebas nuevas: `bench/depuracion/navegador.mjs` 11/11 y `bench/depuracion/sin-conexion.mjs` 10/10. Repetidas: orden 19/19, ajustes 21/21, traducción 15/15 y 13/13, motor 8/8, avisos 23/23, inicio 17/17, tramos 5/5; precisión de la prueba estándar sin cambios (3,6 % de error).
+
 ## [1.11.0] - 2026-12-21
 
 ### Ajustes reordenados

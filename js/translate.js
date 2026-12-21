@@ -155,9 +155,11 @@ export class LiveTranslator {
     if (!useDeepl(s)) {
       let tr;
       try { tr = norm(await this.local.translate(text, line.lang, target)); } catch (e) {
+        this.finish(line, null);
+        // Se detuvo a propósito (por ejemplo, al cambiar de traductor): no es un problema.
+        if (e && e.cancelled) { this.schedule(line); return; }
         this.stats.errors++;
         console.warn('Traducción local:', e);
-        this.finish(line, null);
         this.hooks.onProblem && this.hooks.onProblem('local', e);
         return;
       }

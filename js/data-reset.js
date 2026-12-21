@@ -3,23 +3,29 @@
 // La aplicación se publica en poldkent.github.io, una dirección que comparten todas las páginas de GitHub Pages
 // del mismo autor: el almacenamiento del navegador (cachés, IndexedDB, localStorage) es común a todas ellas. Por eso
 // solo se borra lo que pertenece a esta aplicación, nunca todo el almacenamiento de la dirección:
-// - Cache Storage: las cachés «interpreter-pro-*» (modelos Kroko y Parakeet) y, en la caché compartida de
+// - Cache Storage: las cachés «interpreter-pro-*» (modelos Kroko y Parakeet, traductor y copia de la página
+//   para usarla sin conexión) y, en la caché compartida de
 //   Transformers.js («transformers-cache»), solo los archivos de los modelos que usa esta aplicación.
 // - IndexedDB: la base «interpreter-pro» (grabaciones del modo Manual).
 // - localStorage y sessionStorage: las claves «ip.*» (ajustes, historial, diagnóstico, tarjeta gráfica lenta).
-// - El service worker de esta carpeta (coi-sw.js), que no guarda datos; se vuelve a instalar al abrir la página.
+// - El service worker de esta carpeta (coi-sw.js); se vuelve a instalar al abrir la página.
 // La caché HTTP general del navegador no es accesible desde una página web: se vacía desde el propio navegador.
 
 import { DB_NAME, listSessions } from './sessions.js';
 
 const OWN_CACHE = /^interpreter-pro/;
+// Copia de la propia página para abrirla sin conexión (coi-sw.js): se borra con todo, pero no son modelos.
+const APP_CACHE = 'interpreter-pro-app-v1';
 const SHARED_CACHE = 'transformers-cache';
 // Repositorios de Hugging Face de los modelos que esta aplicación guarda en la caché de Transformers.js.
 const OWN_MODELS = [
   /\/onnx-community\/whisper-(tiny|base|small|large-v3-turbo)\//,
   /\/onnx-community\/moonshine-(tiny|base)-ONNX\//,
   /\/izaaku16\/moonshine-base-es-ONNX\//,
-  /\/onnx-community\/Qwen3-4B-ONNX\//,
+  /\/onnx-community\/Qwen3-(4B|1\.7B)-ONNX\//,
+  // Modelos de la prueba de traductores (prueba-traduccion.html), también los de versiones anteriores.
+  /\/onnx-community\/(Phi-4-mini-instruct-web-q4f16|granite-4\.0-micro-ONNX-web|opus-mt-(en-es|es-en)|SmolLM3-3B-ONNX)\//,
+  /\/HuggingFaceTB\/SmolLM3-3B-ONNX\//,
 ];
 const isOwnModel = (url) => OWN_MODELS.some((re) => re.test(url));
 const STORAGE_PREFIX = 'ip.';
@@ -50,7 +56,8 @@ function ownKeys(store) {
 // Bytes de modelos guardados (según sus cabeceras). Se usa para medir cuánto se descargó al cargar.
 export async function modelBytes() {
   let total = 0;
-  for (const { cache, request } of await ownCacheEntries()) {
+  for (const { cache, name, request } of await ownCacheEntries()) {
+    if (name === APP_CACHE) continue;
     const res = await cache.match(request);
     total += res ? Number(res.headers.get('content-length')) || 0 : 0;
   }

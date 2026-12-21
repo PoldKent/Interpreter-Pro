@@ -159,6 +159,12 @@ export class AudioCapture {
     this.micLabel = '';
     this._buf = new Float32Array(512);
     this.native = null; // NativeAudio: altavoces de Windows a través del programa para Windows
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.wake(); });
+  }
+
+  // El sistema puede suspender el audio (el equipo entró en reposo, una llamada en el iPhone): se reanuda solo.
+  wake() {
+    for (const c of [this.ctx, this.nsCtx]) if (c && c.state !== 'running' && c.state !== 'closed') c.resume().catch(() => {});
   }
 
   // Crea y activa el contexto de audio dentro del clic del usuario. Safari en iPhone y iPad solo permite
@@ -216,6 +222,10 @@ export class AudioCapture {
       await this.build(streams, undefined);
     }
     if (this.ctx.state === 'suspended') await this.ctx.resume();
+    this.ctx.onstatechange = () => this.wake();
+    if (this.nsCtx) this.nsCtx.onstatechange = () => this.wake();
+    // El contexto de 48 kHz que se preparó en el clic y al final no hizo falta (por ejemplo, con un cable virtual).
+    if (this.primedNs) { this.primedNs.close().catch(() => {}); this.primedNs = null; }
   }
 
   // Abre las fuentes pedidas y las añade a `streams` (micrófono y sonido del equipo).

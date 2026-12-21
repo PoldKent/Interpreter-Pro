@@ -6,6 +6,7 @@ import { CaptionsView, hexToRgba } from './captions-view.js';
 import { Recording, purgeOlderThan } from './sessions.js';
 import { initHistoryUI } from './history-ui.js';
 import { DualStream, partPieces, SPLIT_SHIFT } from './kroko.js';
+import { clean, wordsOf, similarity, spokenLength, textOf, DISJOINT, SHORTER } from './phrase-text.js';
 import { audioRoute, loudOtherOutput } from './audio-route.js';
 import { krokoThreads, KROKO_MODELS } from './kroko-models.js';
 import { diag } from './diagnostics.js';
@@ -141,7 +142,7 @@ const transcript = new Transcript();
 
 // ---------- Traducción con DeepL ----------
 // Cada frase cerrada se traduce (js/translate.js). Los avisos llevan su solución, como todos los de la aplicación.
-let trNote = false;
+let trNote = 0; // número del aviso de la traducción que está a la vista (0 = ninguno)
 let trNoteAt = 0;
 function openTrSettings() {
   if (typeof setSide === 'function') setSide(true);
@@ -159,37 +160,37 @@ function showTrStatus(st) {
   else if (st.state === 'ready') el.textContent = 'Traductor listo. Funciona sin conexión a internet.';
   else if (st.state === 'error') el.textContent = 'No se pudo cargar el traductor.';
 }
-let localMT = new LocalMT(showTrStatus);
+const localMT = new LocalMT(showTrStatus);
 const translator = new LiveTranslator(transcript, () => settings, {
   onProblem(kind) {
     const now = Date.now();
     if (kind === 'offline' || kind === 'error') { if (trNote && now - trNoteAt < 60000) return; }
-    trNote = true; trNoteAt = now;
-    const retry = { label: 'Volver a intentar', run: () => { translator.reset(); translator.catchUp(3); hideNote(); trNote = false; } };
+    trNoteAt = now;
+    const retry = { label: 'Volver a intentar', run: () => { translator.reset(); translator.catchUp(3); hideNote(); trNote = 0; } };
     if (kind === 'local') {
       showTrStatus({ state: 'error' });
-      showNote('No se pudo cargar el traductor, así que las frases no se están traduciendo. Suele deberse a una descarga interrumpida o a poco espacio libre en el disco. Interpreter Pro lo vuelve a intentar con la siguiente frase.',
-        { help: 'traduccion', actions: [{ label: 'Volver a intentar', run: () => { localMT = new LocalMT(showTrStatus); translator.local = localMT; translator.reset(); translator.catchUp(3); hideNote(); trNote = false; } }] });
-      // Arreglo automático: un traductor nuevo para la próxima frase (descarta lo que quedó a medias).
-      localMT = new LocalMT(showTrStatus); translator.local = localMT;
+      // Arreglo automático: el traductor empieza de cero con la próxima frase (descarta lo que quedó a medias).
+      localMT.stop(); translator.local = localMT;
+      trNote = showNote('No se pudo cargar el traductor, así que las frases no se están traduciendo. Suele deberse a una descarga interrumpida o a poco espacio libre en el disco. Interpreter Pro lo vuelve a intentar con la siguiente frase.',
+        { help: 'traduccion', actions: [retry] });
       return;
     }
     if (kind === 'key') {
-      showNote('DeepL no aceptó la clave de la traducción, así que las frases no se están traduciendo. Revise que la clave esté completa en Ajustes > Traducción; la traducción se reanuda sola al corregirla.',
+      trNote = showNote('DeepL no aceptó la clave de la traducción, así que las frases no se están traduciendo. Revise que la clave esté completa en Ajustes > Traducción; la traducción se reanuda sola al corregirla.',
         { help: 'traduccion', actions: [{ label: 'Revisar la clave', run: openTrSettings }] });
     } else if (kind === 'quota') {
-      showNote('Se agotaron los caracteres de este mes en su cuenta de DeepL, así que las frases no se están traduciendo. Interpreter Pro lo vuelve a intentar solo cada 30 minutos; también puede ampliar el plan en DeepL.',
+      trNote = showNote('Se agotaron los caracteres de este mes en su cuenta de DeepL, así que las frases no se están traduciendo. Interpreter Pro lo vuelve a intentar solo cada 30 minutos; también puede ampliar el plan en DeepL.',
         { help: 'traduccion', actions: [retry] });
       clearTimeout(translator.quotaTimer);
       translator.quotaTimer = setTimeout(() => { translator.reset(); translator.catchUp(1); }, 30 * 60000);
     } else if (kind === 'offline') {
-      showNote('No se pudo conectar con DeepL para traducir. La transcripción sigue funcionando sin internet; la traducción se reanuda sola al volver la conexión.',
+      trNote = showNote('No se pudo conectar con DeepL para traducir. La transcripción sigue funcionando sin internet; la traducción se reanuda sola al volver la conexión.',
         { help: 'traduccion', actions: [retry] });
     } else {
-      showNote('DeepL no pudo traducir una frase. Interpreter Pro sigue intentándolo con las siguientes.', { help: 'traduccion', actions: [retry] });
+      trNote = showNote('DeepL no pudo traducir una frase. Interpreter Pro sigue intentándolo con las siguientes.', { help: 'traduccion', actions: [retry] });
     }
   },
-  onOk() { if (trNote) { trNote = false; hideNote(); } },
+  onOk() { if (trNote) { hideNote(trNote); trNote = 0; } },
   refine(line, text, base, ctx) { if (refineOn()) refiner.submit(line, text, base, ctx); },
 }, {}, localMT);
 // Traductor de Chrome (solo en Chrome 138+ del ordenador) y corrección con la tarjeta gráfica (Qwen3 4B).
@@ -347,8 +348,10 @@ function onSettingChanged(key) {
   if (['translate', 'deeplKey', 'trEs', 'trEngine', 'trRefine'].includes(key)) {
     translator.reset();
     if (key === 'deeplKey') showDeeplStatus('Sin comprobar.');
-    // Al desactivar la corrección se libera la tarjeta gráfica.
-    if (key === 'trRefine' && !settings.trRefine) { refiner.stop(true); showRefineStatus({ text: '' }); }
+    // Al desactivar la corrección (o la traducción) se libera la tarjeta gráfica.
+    if (!refineOn()) { refiner.stop(true); showRefineStatus({ text: '' }); }
+    // Con la traducción desactivada, el traductor tampoco ocupa memoria.
+    if (!settings.translate) localMT.stop();
     // Al activarla se prepara el traductor y se traducen también las últimas frases.
     if (settings.translate && settings.trEngine !== 'deepl') pickTrBase().then(() => { if (translator.active) translator.catchUp(3); });
     else if (translator.active) translator.catchUp(3);
@@ -558,7 +561,11 @@ class Engine {
       this.worker.onerror = (e) => {
         // El proceso del modelo se cerró con el modelo ya cargado (por ejemplo, sin memoria): antes nadie lo notaba
         // y la corrección dejaba de llegar sin aviso. Ahora se vuelve a cargar solo.
-        if (this.ready) { if (this.kind === 'whisper') corrector.restart('el proceso del modelo se cerró'); return; }
+        if (this.ready) {
+          if (this.kind === 'whisper' && gpuProfile()) corrector.restart('el proceso del modelo se cerró');
+          else transcriptionError(e.message || 'el proceso del modelo se cerró', this);
+          return;
+        }
         this.loading = null; reject(new Error(e.message || 'No se pudo iniciar el motor de reconocimiento.'));
       };
     });
@@ -611,12 +618,31 @@ class Engine {
 // por definitivo cuando los dos modelos ya procesaron el audio hasta un poco después del final, y se elige el
 // idioma con lo que escribió cada modelo (ver js/kroko.js). Es el motor de los ordenadores sin tarjeta gráfica.
 class StreamEngine {
-  constructor() { this.kind = 'kroko'; this.workers = {}; this.ready = false; this.loading = null; this.loadedKey = ''; this.dual = null; this.synced = {}; }
+  constructor() { this.kind = 'kroko'; this.workers = {}; this.ready = false; this.loading = null; this.loadedKey = ''; this.dual = null; this.synced = {}; this.ends = new Map(); this.lag = { en: 0, es: 0 }; }
   key() { return 'kroko'; }
   stale() { return false; }
   stop() {
     for (const w of Object.values(this.workers)) w.terminate();
     this.workers = {}; this.ready = false; this.loading = null; this.loadedKey = ''; this.dual = null;
+    this.settle();
+  }
+  // Frases cerradas que los modelos ya no van a terminar (reinicio o parada a mitad): se dan por definitivas con el
+  // texto provisional que se ve, para que no se queden atenuadas ni se pierdan.
+  settle() {
+    const ends = [...this.ends];
+    this.ends.clear();
+    for (const [id, info] of ends) {
+      const line = transcript.findPending(id);
+      const text = line ? line.text : '', lang = line ? line.lang : '';
+      onResult({ type: 'result', kind: 'final', segment: id, text, lang, parts: [{ text, lang }], ms: performance.now() - info.at, seconds: info.seconds, stream: true }, 'kroko');
+    }
+  }
+  // Un modelo falló o su proceso se cerró: los dos se vuelven a cargar (están guardados en el equipo).
+  fault(w, message) {
+    if (!this.ready || !Object.values(this.workers).includes(w)) return;
+    console.error(message);
+    diag.error(message);
+    transcriptionError(message, this);
   }
   load() {
     if (this.ready) return Promise.resolve();
@@ -629,10 +655,10 @@ class StreamEngine {
         if (loadMessage(this.kind, m)) return;
         if (m.type === 'ready') { resolve(); return; }
         if (m.type === 'error' && !this.ready) { reject(loadError(m)); return; }
-        if (m.type === 'error') { console.error(m.message); diag.error(m.message); transcriptionError(m.message); return; }
+        if (m.type === 'error') { this.fault(w, m.message); return; }
         if (m.type === 'tokens') this.onTokens(m);
       };
-      w.onerror = (e) => { if (!this.ready) reject(new Error(e.message || 'No se pudo iniciar el motor de reconocimiento.')); };
+      w.onerror = (e) => { if (this.ready) this.fault(w, e.message || 'el proceso del modelo se cerró'); else reject(new Error(e.message || 'No se pudo iniciar el motor de reconocimiento.')); };
       w.postMessage({ type: 'load', lang, threads: krokoThreads(lang) });
     }))).then(() => {
       this.ready = true; this.loadedKey = 'kroko'; this.loading = null; this.device = 'wasm';
@@ -642,9 +668,10 @@ class StreamEngine {
   }
   // Nueva secuencia: los modelos empiezan desde cero y el tiempo cuenta desde la siguiente muestra.
   reset() {
+    this.settle();
     recentLangs.length = 0;
     this.dual = new DualStream(); this.base = segmenter.total + segmenter.pending.length; this.fed = 0;
-    this.synced = { en: false, es: false }; this.ends = new Map(); this.lag = { en: 0, es: 0 };
+    this.synced = { en: false, es: false }; this.lag = { en: 0, es: 0 };
     this.gate = new SilenceGate({ enabled: settings.idlePause !== false });
     for (const w of Object.values(this.workers)) w.postMessage({ type: 'reset' });
   }
@@ -780,6 +807,8 @@ const asr = {
     const gpu = gpuProfile();
     const need = new Set(gpu ? [engines.kroko, engines.whisper] : [this.live(), this.final()]);
     for (const e of Object.values(engines)) if (!need.has(e) && (e.worker || (e.workers && Object.keys(e.workers).length))) { e.stop(); delete engineInfo[e.kind]; }
+    // Si se detuvo Whisper mientras cargaba, la corrección debe poder empezar otra vez cuando se vuelva a activar.
+    if (!gpu && ['loading', 'testing', 'ready'].includes(corrector.state)) { corrector.state = 'idle'; corrector.flush(); }
     if (gpu) {
       // Perfil con tarjeta gráfica: se empieza en cuanto Kroko está listo. Whisper se prepara en segundo plano
       // (la primera vez descarga unos 1,4 GB) y corrige las frases desde que termina, si la GPU es lo bastante rápida.
@@ -1136,48 +1165,6 @@ function retryGpuDownload() {
   })();
 }
 
-const HALLUCINATIONS = [
-  'gracias por ver el video', 'gracias por ver', 'subtitulos realizados por la comunidad de amaraorg',
-  'subtitulado por la comunidad de amaraorg', 'suscribete', 'thanks for watching', 'thank you for watching',
-  'please subscribe', 'you', 'musica', 'music', 'aplausos', 'applause',
-];
-const norm = (t) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
-
-function clean(text) {
-  // Quita anotaciones tipo [Música] o (risas) y frases que Whisper inventa en silencio.
-  let t = text.replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|♪+/g, ' ').replace(/\s+/g, ' ').trim();
-  // Sin ninguna letra (solo ".", ",", "...") no es una frase.
-  if (!/[A-Za-zÀ-ÿ]/.test(t)) return '';
-  if (HALLUCINATIONS.includes(norm(t))) return '';
-  // Si casi todo son las mismas palabras repetidas, es un bucle del modelo, no voz real.
-  const words = t.toLowerCase().split(/[\s\-–—.,]+/).filter(Boolean);
-  if (words.length >= 5 && new Set(words).size / words.length < 0.3) return '';
-  // Tartamudeo inventado ("E-e-e-e-e-e", "aaaaah"): casi todo son una o dos letras repetidas.
-  const letters = t.toLowerCase().replace(/[^a-zà-ÿ]/g, '');
-  if (letters.length >= 5 && new Set(letters).size <= 2) return '';
-  return collapseRepeats(t);
-}
-
-// Recorta repeticiones seguidas de una palabra o frase corta: "no no no no no no" -> "no no".
-function collapseRepeats(t) {
-  const w = t.split(' ');
-  for (let n = 1; n <= 4; n++) {
-    const out = [];
-    for (let i = 0; i < w.length; i++) {
-      out.push(w[i]);
-      const k = out.length;
-      if (k >= n * 3) {
-        const a = out.slice(k - n).join(' ').toLowerCase();
-        const b = out.slice(k - 2 * n, k - n).join(' ').toLowerCase();
-        const c = out.slice(k - 3 * n, k - 2 * n).join(' ').toLowerCase();
-        if (a === b && b === c) out.splice(k - n, n);
-      }
-    }
-    w.splice(0, w.length, ...out);
-  }
-  return w.join(' ');
-}
-
 let liveSeg = 0;
 
 // ---------- Live Captions de Windows 11 (programa instalable) ----------
@@ -1281,13 +1268,16 @@ lcBridge.hello().then((info) => {
 nativeAudio.onOutputs = () => listDevices({ outputs: false });
 // La salida de audio desapareció a mitad de la sesión (por ejemplo, se desconectaron los auriculares). El programa 0.7
 // ya lo intenta solo con la salida predeterminada; si aun así falla (o con un programa anterior), la página vuelve a
-// empezar la escucha una vez por su cuenta. Si tampoco funciona, el aviso ofrece volver a intentarlo.
-let sysRestarts = 0;
+// empezar la escucha por su cuenta (como mucho una vez cada 10 minutos). Si tampoco funciona, el aviso ofrece volver a intentarlo.
+// Reinicios automáticos: devuelve true como mucho una vez cada `ms`. Si el fallo se repite antes, se avisa con un botón.
+const RESTART_EVERY = 10 * 60000;
+function onceEvery(ms) { let last = -Infinity; return () => { const now = performance.now(); if (now - last < ms) return false; last = now; return true; }; }
+const sysRestart = onceEvery(RESTART_EVERY);
 nativeAudio.onError = (detail) => {
   diag.note('Altavoces de Windows', detail || 'error');
   if (!running) return;
   const what = `Se dejó de escuchar los altavoces de Windows${detail ? ` (${detail})` : ''}.`;
-  if (sysRestarts++ === 0) {
+  if (sysRestart()) {
     stop();
     start().then(() => {
       if (running) showNote(`${what} Interpreter Pro volvió a empezar la escucha automáticamente con la salida de audio predeterminada de Windows.`, { help: 'altavoces' });
@@ -1295,7 +1285,7 @@ nativeAudio.onError = (detail) => {
     return;
   }
   showNote(`${what} No se pudo volver a abrir la salida de audio automáticamente.`,
-    { help: 'altavoces', actions: [{ label: 'Volver a empezar la escucha', run: async () => { sysRestarts = 0; hideNote(); if (running) stop(); await start(); } }] });
+    { help: 'altavoces', actions: [{ label: 'Volver a empezar la escucha', run: async () => { hideNote(); if (running) stop(); await start(); } }] });
 };
 // Programa 0.7: volvió a conectar solo la salida de audio (otra salida predeterminada, auriculares, etc.).
 nativeAudio.onRecovered = (name) => {
@@ -1461,24 +1451,6 @@ const pairs = new Map();
 // (medido con las llamadas reales, ver bench/streaming/score-correction.py).
 const EARLY_DECISION = true;
 
-// Palabras de una frase sin acentos ni signos, para comparar dos versiones.
-function wordsOf(t) { return norm(t || '').split(' ').filter((w) => w.length > 1); }
-// Parecido entre dos versiones de una frase (coeficiente de Dice sobre las palabras): 1 = mismas palabras.
-// Medido con llamadas reales: dos transcripciones correctas de la misma frase dan una mediana de 0,85; una
-// traducción al inglés de una frase en español da 0 en la mayoría de los casos.
-function similarity(a, b) {
-  const A = new Set(wordsOf(a)), B = new Set(wordsOf(b));
-  if (!A.size || !B.size) return null;
-  let common = 0;
-  for (const w of A) if (B.has(w)) common++;
-  return (2 * common) / (A.size + B.size);
-}
-// Por debajo de esta coincidencia de palabras (coeficiente de Dice), la versión de Whisper es otra frase: una
-// traducción o texto sin sentido. Medido con las llamadas reales (bench/streaming/final-whisper.mjs).
-const DISJOINT = 0.1;
-// En una conversación con inglés y español (intérprete), Whisper con menos del 90 % de las palabras de Kroko
-// (frases de 4 palabras o más) no sustituye a Kroko.
-const SHORTER = 0.9;
 // Idiomas de los últimos 10 tramos de Kroko: la conversación es bilingüe si hay al menos 3 de cada idioma. En una
 // llamada en un solo idioma la regla de longitud no se aplica (allí Whisper acorta con razón las repeticiones de
 // Kroko: llamada en español 13,2 % sin la regla, 14,5 % con ella).
@@ -1488,20 +1460,6 @@ function noteLangs(parts) {
   recentLangs.splice(0, Math.max(0, recentLangs.length - 10));
 }
 const bilingual = () => recentLangs.filter((l) => l === 'en').length >= 3 && recentLangs.filter((l) => l === 'es').length >= 3;
-// Palabras de una versión para comparar longitudes: sin repeticiones seguidas («the top the top») y cada cifra como
-// una palabra hablada (Whisper escribe «MT1501» donde Kroko escribe «MT fifteen oh one»).
-function spokenLength(t) {
-  let n = 0, prev = '';
-  for (const x of norm(t || '').split(' ')) {
-    if (!x || x === prev) continue;
-    prev = x;
-    const digits = (x.match(/[0-9]/g) || []).length;
-    n += digits ? Math.min(4, digits) + (/[a-z]/.test(x) ? 1 : 0) : x.length > 1 ? 1 : 0;
-  }
-  return n;
-}
-const textOf = (r) => (r.parts && r.parts.length > 1 ? r.parts.map((p) => p.text).join(' ') : r.text) || '';
-
 // Elige la versión final de una frase (v1.5.0): la de Whisper large-v3-turbo, que es la precisa, salvo en tres casos
 // en los que Whisper no aporta una versión válida de esa frase:
 // - Kroko no escribió nada y Whisper escribe menos de 3 palabras: suele ser un ruido (un timbre, una respiración),
@@ -1736,6 +1694,7 @@ let running = false;
 let lastLiveLen = 0;
 
 function onSamples(samples) {
+  if (closing) return; // la sesión ya se detuvo y solo se está cerrando la grabación
   renderMeters(capture.levels(), running);
   // Kroko escucha sin cortes: recibe todo el audio, no solo las frases.
   const stream = streaming();
@@ -1803,9 +1762,13 @@ if (tabsChannel) {
 // Bloqueo compartido con las demás pestañas de Interpreter Pro (ver js/engine-lock.js).
 let engineLock = null;
 function releaseEngineLock() { if (engineLock) { engineLock.release(); engineLock = null; } }
+let closing = null; // grabación anterior que aún se está cerrando: la captura nueva espera a que termine
+let activeSource = ''; // fuente de la sesión en curso (el ajuste puede cambiarse mientras se escucha)
+const micRestart = onceEvery(RESTART_EVERY);
 async function start() {
   setStartDisabled(true);
   starting = true;
+  if (closing) await closing;
   await applyAsrRefine();
   showCaptionsHint();
   // La pantalla ya compartida en el clic pasa a esta captura.
@@ -1833,9 +1796,17 @@ async function start() {
       const name = kind === 'mic' ? `el micrófono (${label || 'sin nombre'})` : 'el audio del sistema';
       console.warn('Fuente terminada:', kind, label);
       diag.note('fuente interrumpida', kind === 'mic' ? 'micrófono' : 'audio del sistema');
-      if (alive) { showNote(`Se interrumpió ${name}. La captura continúa con la otra fuente.`); setStatus(listeningText(), 'on'); }
-      else { stop(); setStatus(`Se interrumpió ${name} y no queda ninguna fuente activa. Pulse Empezar para reanudar.`, 'error'); }
+      const again = { label: 'Volver a empezar la escucha', run: async () => { hideNote(); if (running) stop(); await start(); } };
+      if (alive) {
+        showNote(`Se interrumpió ${name}. La captura continúa con la otra fuente.`, { help: 'audio', actions: [!needsShare() && again] });
+        setStatus(listeningText(), 'on');
+      } else if (activeSource === 'mic' && micRestart()) {
+        // El micrófono se desconectó: se sigue solo con el predeterminado de Windows, si hay otro.
+        stop();
+        start().then(() => { if (running) showNote(`Se interrumpió ${name}. Interpreter Pro volvió a empezar la escucha automáticamente con ${capture.micLabel ? `el micrófono «${capture.micLabel}»` : 'el micrófono predeterminado'}.`, { help: 'audio' }); });
+      } else { stop(); setStatus(`Se interrumpió ${name} y no queda ninguna fuente activa. Pulse Empezar para reanudar.`, 'error'); }
     };
+    activeSource = settings.source;
     capture.stop(); // por si quedó abierta una captura anterior
     await capture.start(settings.source, micEffectiveId(), settings.source === 'mic' ? '' : resolveSysDevice(), { denoise: settings.denoise && !MOBILE, denoiseSys: settings.denoiseSys && !MOBILE, display });
     listDevices();
@@ -1879,7 +1850,8 @@ function stop() {
   recording = null;
   // Se libera la captura (micrófono y sistema). Antes no se liberaba y, al pulsar Empezar de nuevo, el audio
   // llegaba duplicado (dos capturas a la vez) y el texto salía sin sentido.
-  if (rec) rec.stop().then(() => { historyUI.refresh(); refreshUsage(); if (!running) capture.stop(); });
+  // Si se vuelve a empezar enseguida, start() espera a `closing`: antes, el cierre podía apagar la captura nueva.
+  if (rec) closing = rec.stop().catch((e) => console.warn('Al cerrar la grabación:', e)).then(() => { capture.stop(); closing = null; historyUI.refresh(); refreshUsage(); });
   else capture.stop();
   if (running) diag.sessionEnd();
   running = false;
@@ -1898,7 +1870,11 @@ function startRecording() {
   try {
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     const r = capture.recordStream();
-    recording = new Recording(r && r.stream, r || {});
+    recording = new Recording(r && r.stream, {
+      ...(r || {}),
+      onError: () => showNote('No se está pudiendo guardar el audio de la grabación (suele deberse a poco espacio libre en el disco o a la navegación privada). Los subtítulos y el texto continúan con normalidad.',
+        { help: 'grabaciones', actions: [{ label: 'Ver las grabaciones guardadas', run: () => { hideNote(); openHistory(); setNav(true); } }] }),
+    });
     lastRecording = recording;
     recording.save().then(() => historyUI.refresh());
   } catch (e) {
@@ -1952,7 +1928,7 @@ function listeningText() {
   const mic = (capture.micLabel ? `micrófono (${capture.micLabel})` : 'micrófono') + (capture.denoised ? ' con reducción de ruido' : '');
   const sys = (capture.sysLabel ? `sonido del equipo (${capture.sysLabel})` : 'sonido del equipo') + (capture.sysDenoised ? ' con reducción de ruido' : '');
   const lc = lcRunning && lcBridge.state === 'ready' ? ' · texto en vivo de Live Captions' : '';
-  return { mic: `Escuchando: ${mic}`, system: `Escuchando: ${sys}`, both: `Escuchando: ${mic} y ${sys}` }[settings.source] + lc;
+  return { mic: `Escuchando: ${mic}`, system: `Escuchando: ${sys}`, both: `Escuchando: ${mic} y ${sys}` }[activeSource || settings.source] + lc;
 }
 
 function friendlyError(err) {
@@ -1960,6 +1936,7 @@ function friendlyError(err) {
   if (n === 'NotAllowedError') return 'No se concedió permiso para usar el micrófono. Pulse Empezar de nuevo y acepte el permiso.';
   if (n === 'ShareError') return shareErrorText(err.reason);
   if (n === 'NotFoundError') return 'No se encontró ningún micrófono.';
+  if (n === 'OverconstrainedError') return 'El dispositivo de audio elegido ya no está disponible. Elija otro en Ajustes › Audio y pulse Empezar.';
   if (n === 'NotReadableError') return 'El micrófono está en uso por otra aplicación o no está disponible.';
   if (err && err.download) return `No se pudo descargar el modelo de reconocimiento: ${err.download.reason}${fileNote(err.download)}. Compruebe la conexión a Internet y pulse Empezar de nuevo.`;
   return (err && err.message) || String(err);
@@ -2376,8 +2353,11 @@ let wakeLock = null;
 async function keepAwake(on) {
   try {
     if (on && !wakeLock && navigator.wakeLock) {
-      wakeLock = await navigator.wakeLock.request('screen');
-      wakeLock.addEventListener('release', () => { wakeLock = null; });
+      const lock = await navigator.wakeLock.request('screen');
+      // Mientras se concedía pudo detenerse la escucha.
+      if (!running || wakeLock) { await lock.release(); return; }
+      wakeLock = lock;
+      lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
     } else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
   } catch (e) { /* no disponible */ }
 }
@@ -2389,25 +2369,37 @@ const mb = (b) => (b / 1048576).toFixed(0) + ' MB';
 const secs = (ms) => (ms / 1000).toFixed(1).replace('.', ',');
 const labelOf = (k) => ({ parakeet: 'Parakeet v3', 'moonshine-tiny': 'Moonshine tiny', 'moonshine-base': 'Moonshine base', tiny: 'Whisper tiny', base: 'Whisper base', small: 'Whisper small', turbo: 'Whisper large-v3-turbo' }[k] || k);
 
-// Avisos (descargas, ventanas bloqueadas, errores): en la portada y en el modo acoplado; se pueden cerrar.
-// Error de un motor a mitad de la sesión. Se vuelve a empezar la escucha sola una vez por sesión (los modelos ya están
-// en la caché, tarda un par de segundos); si vuelve a fallar, el aviso ofrece hacerlo con un botón.
-let engineRestarts = 0;
-function transcriptionError(message) {
-  if (running && engineRestarts++ === 0) {
-    stop();
+// Error de un motor a mitad de la sesión. Se vuelve a empezar la escucha sola, como mucho una vez cada 10 minutos (los
+// modelos ya están guardados, tarda un par de segundos); si vuelve a fallar antes, el aviso ofrece hacerlo con un botón.
+// broken: motor cuyo proceso falló; hay que cargarlo de nuevo (sin esto, la escucha seguiría «activa» sin texto).
+const engineRestart = onceEvery(RESTART_EVERY);
+function transcriptionError(message, broken = null) {
+  if (!running) {
+    if (broken) broken.stop(); // la próxima vez que se pulse Empezar se carga de nuevo
+    return;
+  }
+  const auto = engineRestart();
+  if (auto || broken) { stop(); if (broken) broken.stop(); settlePending(); }
+  if (auto) {
     start().then(() => { if (running) showNote(`Hubo un error en el reconocimiento de voz (${message}). Interpreter Pro volvió a empezar la escucha automáticamente; el texto anterior se conserva.`, { help: 'error-transcripcion' }); });
     return;
   }
-  showNote('Error de transcripción: ' + message,
+  showNote('Error de transcripción: ' + message + (broken ? '. La escucha se detuvo; el texto anterior se conserva.' : ''),
     { help: 'error-transcripcion', actions: [{ label: 'Volver a empezar la escucha', run: async () => { hideNote(); if (running) stop(); await start(); } }] });
 }
+// Frases que esperaban a un motor que ya no va a responder: quedan con su texto provisional.
+function settlePending() {
+  for (const l of transcript.lines.slice(-30)) if (l.pending && !pairs.has(l.seg)) transcript.resolve(l, l.text, l.lang);
+}
 
+// Avisos (descargas, ventanas bloqueadas, errores): en la portada y en el modo acoplado; se pueden cerrar.
 // Aviso en la portada y en el modo acoplado. Cada aviso de un problema explica qué hizo ya la aplicación para
 // resolverlo solo y lleva, si procede:
 //   help: ancla de ayuda.html con la explicación y la solución paso a paso («Cómo solucionarlo»);
 //   actions: [{ label, run }] botones que aplican la solución en el acto (por ejemplo, «Volver a probar»).
+let noteSeq = 0;
 function showNote(msg, opts = {}) {
+  noteSeq++;
   for (const n of document.querySelectorAll('[data-note]')) {
     const box = n.firstElementChild;
     box.textContent = msg;
@@ -2438,10 +2430,12 @@ function showNote(msg, opts = {}) {
     }
     n.hidden = false;
   }
+  return noteSeq;
 }
-function hideNote() { for (const n of document.querySelectorAll('[data-note]')) n.hidden = true; }
+// Con el número que devolvió showNote, solo se quita ese aviso (no uno posterior que lo haya sustituido).
+function hideNote(id = 0) { if (id && id !== noteSeq) return; for (const n of document.querySelectorAll('[data-note]')) n.hidden = true; }
 for (const b of document.querySelectorAll('[data-note] .note-close')) {
-  b.addEventListener('click', hideNote);
+  b.addEventListener('click', () => hideNote());
 }
 
 function download(name, data) {
@@ -3082,14 +3076,13 @@ async function runBoot() {
   if (settings.translate) {
     bootSet('traductor', 'run');
     bootTrHook = (st) => {
-      if (st.state === 'loading' && st.pct != null) { const r = boot.rows.get('traductor'); r.total = (st.mb || 0) * 2e6; r.loaded = r.total * st.pct / 100; bootSet('traductor', 'run'); }
+      if (st.state === 'loading' && st.pct != null) { const r = boot.rows.get('traductor'); if (!r) return; r.total = (st.mb || 0) * 2e6; r.loaded = r.total * st.pct / 100; bootSet('traductor', 'run'); }
     };
     optional.push((async () => {
       await pickTrBase();
-      if (translator.local === localMT) await Promise.all([localMT.preload('en', 'es'), localMT.preload('es', 'en')]);
-      bootTrHook = null;
+      if (translator.local === localMT && (await Promise.all([localMT.preload('en', 'es'), localMT.preload('es', 'en')])).includes(false)) throw new Error('la descarga se interrumpió');
       bootSet('traductor', 'ok', translator.local === localMT ? 'Firefox Translations, sin conexión. Listo.' : 'Traductor integrado de Chrome, sin conexión. Listo.');
-    })().catch((e) => bootSet('traductor', 'err', `No se pudo preparar (${e.message || e}). Se volverá a intentar con la primera frase.`)));
+    })().catch((e) => bootSet('traductor', 'err', `No se pudo preparar (${e.message || e}). Se volverá a intentar con la primera frase.`)).finally(() => { bootTrHook = null; }));
   }
   if (refineOn()) {
     bootSet('refine', 'run');
@@ -3185,6 +3178,9 @@ privacyUI = initPrivacyUI({
   // Antes de borrar: se detienen los modelos y las descargas en segundo plano, y se cierra la ventana flotante,
   // para que nada vuelva a escribir en el almacenamiento mientras se borra.
   beforeWipe() {
+    transcript.freeze();
+    refiner.stop();
+    localMT.stop();
     for (const e of Object.values(engines)) e.stop();
     for (const w of [...bgWorkers]) w.terminate();
     lastRecording = null;

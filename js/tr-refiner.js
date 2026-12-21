@@ -14,6 +14,10 @@ const MODEL = { kind: 'llm', id: 'onnx-community/Qwen3-4B-ONNX', device: 'webgpu
 const MAX_QUEUE = 4;      // si se acumulan más frases, las más antiguas se quedan con la traducción rápida
 const MAX_AGE_MS = 45000; // una frase dicha hace más de 45 s ya no se corrige
 const CACHE_MAX = 300;
+const ANSWER_MS = 60000;  // sin respuesta en este tiempo, el proceso se da por bloqueado y se vuelve a cargar
+const WARM_MS = 240000;   // la primera frase además compila los sombreadores
+const MAX_ERRORS = 3;     // errores seguidos antes de volver a cargarlo
+const MAX_RESTARTS = 2;   // por sesión
 
 const REFUSAL = /\b(I'm sorry|I am sorry|I can't|I cannot|I don't have|as an AI|Lo siento|no puedo)\b/i;
 // La corrección se descarta si no parece una traducción (vacía, una respuesta o de longitud muy distinta).
@@ -33,6 +37,8 @@ export class TrRefiner {
     this.queue = [];
     this.busy = false;
     this.n = 0;
+    this.errors = 0;
+    this.restarts = 0;
     this.wait = new Map();
     this.cache = new Map();
     this.stats = { done: 0, kept: 0, dropped: 0, ms: [] };
@@ -44,15 +50,15 @@ export class TrRefiner {
     if (this.state !== 'idle') return;
     this.state = 'loading';
     this.onStatus({ state: 'loading', text: 'Preparando la corrección con la tarjeta gráfica…' });
-    this.w = new Worker(new URL('./mt-llm-worker.js', import.meta.url), { type: 'module' });
+    const w = this.w = new Worker(new URL('./mt-llm-worker.js', import.meta.url), { type: 'module' });
     this.w.onerror = (e) => this.fail(e.message || 'el proceso se cerró');
     this.w.onmessage = (ev) => {
       const m = ev.data;
       if (m.type === 'tick') { if (m.text && this.state === 'loading') this.onStatus({ state: 'loading', text: `Corrección con la tarjeta gráfica: ${m.text}` }); }
       else if (m.type === 'ready') {
         // Primera frase de calentamiento: compila los sombreadores antes de la primera frase real.
-        this.call({ lang: 'en', text: 'Good morning.' }, '').catch(() => {}).finally(() => {
-          if (this.state !== 'loading') return;
+        this.call({ lang: 'en', text: 'Good morning.' }, '', undefined, WARM_MS).catch(() => {}).finally(() => {
+          if (this.w !== w || this.state !== 'loading') return;
           this.state = 'ready';
           this.onStatus({ state: 'ready', text: 'Corrección con la tarjeta gráfica activa (Qwen3 4B).' });
           this.pump();
@@ -71,6 +77,17 @@ export class TrRefiner {
     this.onStatus({ state: 'error', text: `No se pudo cargar la corrección con la tarjeta gráfica (${msg}). Se usa la traducción rápida; se volverá a intentar en la próxima sesión.` });
   }
 
+  // El proceso falla varias veces seguidas o no responde (por ejemplo, la tarjeta gráfica se reinició): se vuelve a
+  // cargar desde la copia guardada, conservando las frases que esperan.
+  restart(why) {
+    if (this.restarts >= MAX_RESTARTS) { this.fail(why); return; }
+    console.warn('Corrección de la traducción, se vuelve a cargar:', why);
+    const waiting = this.queue, n = this.restarts + 1;
+    this.stop(true);
+    this.restarts = n; this.queue = waiting;
+    this.start();
+  }
+
   // Libera la tarjeta gráfica. Con again = true se podrá volver a cargar (por ejemplo, en la próxima sesión).
   stop(again = false) {
     if (this.w) this.w.terminate();
@@ -79,13 +96,15 @@ export class TrRefiner {
     this.wait.clear();
     this.queue = [];
     this.busy = false;
+    this.errors = 0; this.restarts = 0;
     if (again) this.state = 'idle';
   }
 
-  call(s, ctx, draft) {
+  call(s, ctx, draft, limit = ANSWER_MS) {
     const n = ++this.n;
     return new Promise((resolve, reject) => {
-      this.wait.set(n, (m) => (m.error ? reject(new Error(m.error)) : resolve(m.text)));
+      const timer = setTimeout(() => { if (this.wait.has(n)) this.restart('no responde'); }, limit);
+      this.wait.set(n, (m) => { clearTimeout(timer); if (m.error) reject(new Error(m.error)); else resolve(m.text); });
       this.w.postMessage({ type: 'tr', n, s, ctx, draft });
     });
   }
@@ -107,11 +126,12 @@ export class TrRefiner {
     const job = this.queue.shift();
     if (Date.now() - job.at > MAX_AGE_MS || job.line.trSrc !== job.src) { this.stats.dropped++; this.pump(); return; }
     this.busy = true;
-    const t0 = Date.now();
+    const t0 = Date.now(), w = this.w;
     try {
       const s = { lang: job.line.lang, text: job.src };
       // Inglés → español: revisa la traducción rápida. Español → inglés: traduce directamente.
       const out = String(await this.call(s, job.ctx, job.line.lang === 'en' ? job.base : undefined) || '').replace(/\s+/g, ' ').trim();
+      this.errors = 0;
       this.stats.ms.push(Date.now() - t0); if (this.stats.ms.length > 50) this.stats.ms.shift();
       if (plausible(out, job.src, job.base)) {
         this.cache.set(job.key, out);
@@ -119,10 +139,13 @@ export class TrRefiner {
         this.apply(job.line, job.src, out);
       } else this.stats.kept++;
     } catch (e) {
-      if (this.state === 'ready') console.warn('Corrección de la traducción:', e);
+      if (this.w === w && this.state === 'ready') {
+        console.warn('Corrección de la traducción:', e);
+        if (++this.errors >= MAX_ERRORS) this.restart(e.message || 'errores seguidos');
+      }
     } finally {
-      this.busy = false;
-      this.pump();
+      // Si el proceso se cambió mientras tanto, la frase en curso ya no es de este.
+      if (this.w === w) { this.busy = false; this.pump(); }
     }
   }
 

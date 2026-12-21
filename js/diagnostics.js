@@ -352,7 +352,7 @@ export const diag = {
       correccion_gpu_ms: stats(s.corr),
       retraso_max_s: r1(s.lag),
       tarjeta_grafica: c.corrector ? { estado: c.corrector.state, ...(c.corrector.why ? { motivo: clip(c.corrector.why, 80) } : {}), ...(s.gpu || {}) } : undefined,
-      ...(c.agreement != null ? { coincidencia_whisper: r2(c.agreement) } : {}),
+      ...(c.whisperShare != null ? { frases_con_whisper: r2(c.whisperShare) } : {}),
       errores: s.errores, ...(s.detalles.length ? { detalles: s.detalles } : {}),
       ...(s.avisos.length ? { avisos: s.avisos } : {}),
       fin: end,

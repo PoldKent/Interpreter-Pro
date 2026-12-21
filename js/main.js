@@ -255,7 +255,25 @@ const downloads = {}; // progreso de descarga de todos los motores
 const engineInfo = {};
 
 // Mensajes de progreso de la descarga y de estado, comunes a todos los motores. Devuelve true si lo atendió.
+// Motores cuyo modelo ya estaba guardado en este equipo: su progreso es la lectura del disco, no una descarga.
+const fromDisk = {};
 function loadMessage(kind, m) {
+  // ¿El modelo ya estaba descargado? (Whisper lo comprueba antes de cargarse, ver asr-worker.js.)
+  if (m.type === 'cache') {
+    fromDisk[kind] = !!m.cached;
+    diag.note('modelo ' + kind, m.cached ? 'guardado en este equipo' : `descarga (${m.missing} de ${m.files} archivos)`);
+    if (!m.cached && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    return true;
+  }
+  if (m.type === 'stored') {
+    // El navegador no guardó el modelo (disco lleno o almacenamiento restringido): se descargaría en cada sesión.
+    if (!m.ok) {
+      diag.note('modelo ' + kind, 'no se pudo guardar en el equipo');
+      showNote('El modelo de alta precisión se descargó, pero el navegador no pudo guardarlo en este equipo (suele deberse a poco espacio libre en el disco o a la navegación privada), así que se descargaría de nuevo en cada sesión. Interpreter Pro ya pidió al navegador almacenamiento permanente; libere espacio en el disco si el aviso se repite.', { help: 'descarga' });
+    }
+    return true;
+  }
+  if (m.type === 'warn-quiet') { console.warn(m.message); diag.note('modelo ' + kind, 'copia guardada dañada; se descargó de nuevo'); return true; }
   // La corrección con la tarjeta gráfica se prepara en segundo plano, con los subtítulos ya en marcha: su
   // progreso se muestra junto al nombre del modelo, sin tapar el estado («Escuchando…»).
   if (kind === 'whisper' && corrector.state === 'loading' && (m.type === 'progress' || m.type === 'status')) {
@@ -267,7 +285,9 @@ function loadMessage(kind, m) {
     const all = Object.values(downloads);
     const loaded = all.reduce((x, f) => x + f.loaded, 0);
     const total = all.reduce((x, f) => x + f.total, 0);
-    setStatus(`Descargando los modelos: ${mb(loaded)} de ${mb(total)}. Esta descarga solo se realiza la primera vez.`, 'busy');
+    setStatus(fromDisk[kind]
+      ? `Cargando el modelo guardado en este equipo: ${mb(loaded)} de ${mb(total)}. No se descarga de nuevo.`
+      : `Descargando los modelos: ${mb(loaded)} de ${mb(total)}. Esta descarga solo se realiza la primera vez.`, 'busy');
     setProgress(total ? loaded / total : 0);
     return true;
   }
@@ -341,20 +361,27 @@ class Engine {
           this.loading = null; this.worker.terminate(); this.worker = null;
           reject(loadError(m));
         } else if (m.type === 'result' || m.type === 'error') {
-          this.busy = false; this.busyFinal = 0;
+          this.busy = false; this.busyFinal = 0; this.jobAt = 0;
+          if (this.kind === 'whisper') corrector.result(m.type === 'result');
           if (m.type === 'result' && m.seconds > 1) this.rtf = this.rtf == null ? m.ms / 1000 / m.seconds : 0.7 * this.rtf + 0.3 * (m.ms / 1000 / m.seconds);
           if (m.type === 'error') {
             console.error(m.message);
             diag.error(m.message);
-            // Un error de la corrección con la tarjeta gráfica no detiene nada: esa frase se queda con Kroko.
-            if (this.kind === 'whisper') { if (!pairs.has(m.segment)) showNote('Error en la corrección con la tarjeta gráfica: ' + m.message + '. La frase se queda con el texto de Kroko.', { help: 'tarjeta-grafica' }); }
+            // Un error de la corrección con la tarjeta gráfica no detiene nada: esa frase se queda con Kroko, y si se
+            // repite, el modelo se vuelve a cargar solo (corrector.result).
+            if (this.kind === 'whisper') { /* sin aviso: se corrige solo */ }
             else transcriptionError(m.message);
             if (m.kind === 'final' || m.kind === 'parts') onResult({ ...m, type: 'result', text: '', lang: '', failed: true }, this.kind);
           } else onResult(m, this.kind);
           this.pump();
         }
       };
-      this.worker.onerror = (e) => { if (this.ready) return; this.loading = null; reject(new Error(e.message || 'No se pudo iniciar el motor de reconocimiento.')); };
+      this.worker.onerror = (e) => {
+        // El proceso del modelo se cerró con el modelo ya cargado (por ejemplo, sin memoria): antes nadie lo notaba
+        // y la corrección dejaba de llegar sin aviso. Ahora se vuelve a cargar solo.
+        if (this.ready) { if (this.kind === 'whisper') corrector.restart('el proceso del modelo se cerró'); return; }
+        this.loading = null; reject(new Error(e.message || 'No se pudo iniciar el motor de reconocimiento.'));
+      };
     });
     this.worker.postMessage({
       type: 'load', lang: settings.lang, devicePref: settings.device,
@@ -392,7 +419,7 @@ class Engine {
   pump() {
     if (!this.ready || this.busy || !this.queue.length) return;
     const job = this.queue.shift();
-    this.busy = true;
+    this.busy = true; this.jobAt = performance.now();
     this.busyFinal = job.kind === 'final' ? job.audio.length / 16000 : 0;
     // Una frase que ya esperaba en la cola pasa a modo ligero si la cola sigue llena.
     const light = job.light || (job.kind === 'final' && this.backlog() - this.busyFinal > LIGHT_BACKLOG);
@@ -599,10 +626,11 @@ const asr = {
 function showEngineInfo() {
   const el = $('engine-info');
   if (gpuProfile()) {
-    const c = corrector.state === 'ready' ? `corrección con ${engineInfo.whisper}${corrector.mode === 'deferred' ? `, diferida (prueba: ${secs(corrector.testMs)} s por frase; ${partsText(corrector.parts)})` : ''}`
+    const t = corrector.stats, n = t.whisper + t.kroko + t.skipped;
+    const share = n ? `; texto final de Whisper en ${t.whisper} de ${n} frases${t.skipped ? ` (${t.skipped} sin tiempo para corregir)` : ''}` : '';
+    const c = corrector.state === 'ready' ? `corrección con ${engineInfo.whisper}${corrector.mode === 'deferred' ? `, diferida (prueba: ${secs(corrector.testMs)} s por frase; ${partsText(corrector.parts)})` : ''}${share}`
       : corrector.state === 'loading' ? `corrección con la tarjeta gráfica: ${corrector.note || 'preparando el modelo…'}`
       : corrector.state === 'testing' ? 'corrección con la tarjeta gráfica: repitiendo la prueba de velocidad…'
-      : corrector.state === 'paused' ? 'corrección con la tarjeta gráfica en pausa (se reanuda sola en un minuto)'
       : `sin corrección de la tarjeta gráfica${corrector.why ? ` (${corrector.why})` : ''}`;
     el.textContent = `Modelo ${engineInfo.kroko || 'Kroko'} · ${c}`;
   } else if (settings.engine === 'hybrid') {
@@ -636,15 +664,20 @@ const RECHECK_WAITS = [8000, 30000];
 const CORRECTION_WAIT_MS = 800;
 // Si Kroko no escribió nada, se espera algo más: Whisper puede haber oído una frase que Kroko omitió.
 const EMPTY_WAIT_MS = 4000;
-// Si las correcciones llegan, de mediana, más de LATE_MS después del final de la frase, la tarjeta gráfica no da
-// abasto en ese momento (por ejemplo, otro programa la ocupa): la corrección se pausa PAUSE_MS y se reanuda sola.
-// Antes se desactivaba y se recordaba un mes, aunque fuera un atasco pasajero. Tras MAX_PAUSES pausas en la misma
-// sesión, se deja de usar hasta la próxima vez que se pulse Empezar (sin recordarlo).
+// v1.5.0: la corrección con Whisper ya no se desactiva sola. Antes se apagaba por cuatro vías (correcciones que
+// llegaban tarde tres veces, «no coincide con Kroko» dos veces, un error al iniciar repetido, o el proceso del
+// modelo bloqueado sin que nadie lo notara) y la precisión se quedaba en la de Kroko el resto de la sesión. Ahora:
+// - si las correcciones llegan tarde (mediana de más de LATE_MS), se pasa al modo diferido: la frase de Kroko se ve
+//   al momento y Whisper la corrige en su sitio cuando llega; nada se pausa ni se apaga;
+// - todas las frases van a Whisper; solo si se acumulan más de BACKLOG_MAX_S segundos de audio esperando (la tarjeta
+//   gráfica va mucho más lenta que el habla), las más antiguas se quedan con Kroko;
+// - si el proceso de Whisper falla (MAX_ERRORS errores seguidos) o no responde en WATCHDOG_MS, se vuelve a cargar
+//   solo desde la copia guardada en el equipo, sin descargar nada (hasta MAX_RESTARTS veces por sesión).
 const LATE_MS = 5000;
-const PAUSE_MS = 60000;
-const MAX_PAUSES = 3;
-// Frases esperando a la tarjeta gráfica: con más, la más antigua se queda con la versión de Kroko.
-const MAX_WAITING = 2;
+const BACKLOG_MAX_S = 45;
+const MAX_ERRORS = 3;
+const WATCHDOG_MS = 20000;
+const MAX_RESTARTS = 5;
 const GPU_KEY = 'ip.gpu.v1';
 const gpuNoteOpts = () => ({ help: 'tarjeta-grafica', actions: [{ label: 'Volver a probar la tarjeta gráfica', run: retestGpu }] });
 // Desglose de una prueba de velocidad del modelo: «audio 0,3 · codificador 2,9 · texto 0,8 s».
@@ -654,22 +687,25 @@ function partsText(p) {
   return Object.entries(names).filter(([k]) => p[k] > 0).map(([k, n]) => `${n} ${secs(p[k])}`).join(' · ') + ' s';
 }
 const corrector = {
-  state: 'idle', // idle · loading · testing · ready · paused · off
-  why: '', note: '', reason: '', files: {}, lat: [], pauses: 0, timer: 0, retried: false,
+  state: 'idle', // idle · loading · testing · ready · off
+  why: '', note: '', reason: '', files: {}, lat: [], timer: 0, retried: 0, errors: 0, restarts: 0,
+  // Frases de esta sesión: corregidas por Whisper, con Kroko porque Whisper no aportó nada válido, y sin corregir por
+  // falta de tiempo (Información técnica y el informe técnico).
+  stats: { whisper: 0, kroko: 0, skipped: 0 },
   // fast: la corrección llega antes o poco después de la frase de Kroko. deferred: llega unos segundos después.
   mode: 'fast', testMs: 0, parts: null,
   lateLimit() { return this.mode === 'deferred' ? Math.max(LATE_MS, 3 * this.testMs + 2000) : LATE_MS; },
-  active() { return this.state === 'ready' && whisperTrusted && engines.whisper.ready; },
+  active() { return this.state === 'ready' && engines.whisper.ready; },
   start() {
-    if (['loading', 'testing', 'paused'].includes(this.state) || (this.state === 'ready' && engines.whisper.ready)) return;
+    if (['loading', 'testing'].includes(this.state) || (this.state === 'ready' && engines.whisper.ready)) return;
     // Desactivada por lentitud: no se reintenta en esta sesión (salvo con «Volver a probar»). Un error al iniciar
-    // se reintenta solo una vez (ver off).
+    // se reintenta solo (ver off).
     if (this.state === 'off' && !['download', 'error', 'retest'].includes(this.reason)) return;
     if (this.state === 'off' && this.reason === 'download' && gpuRetry.state !== 'ready') return;
     if (gpuRetry.state === 'ready') gpuRetry.state = 'idle';
     const slow = rememberedSlowGpu();
     if (slow && !TEST_MODE) { this.off('slow', `tarjeta gráfica lenta: ${secs(slow.ms)} s por frase`); return; }
-    this.state = 'loading'; this.note = ''; this.files = {}; this.lat = []; this.pauses = 0;
+    this.state = 'loading'; this.note = ''; this.files = {}; this.lat = []; this.errors = 0;
     showEngineInfo();
     engines.whisper.load().then(async () => {
       // Whisper large-v3-turbo sin GPU sería mucho más lento que el habla.
@@ -722,9 +758,10 @@ const corrector = {
           + ' Mientras tanto, Kroko escribe y corrige el texto en la CPU. La descarga continúa sola en segundo plano;'
           + ' cuando termine, la corrección con la tarjeta gráfica se activará sola.', { help: 'descarga' });
         retryGpuDownload();
-      } else if (!this.retried && !e.nogpu) {
-        // Un error al iniciar (por ejemplo, la tarjeta gráfica ocupada por otro programa): se reintenta solo una vez.
-        this.retried = true;
+      } else if (this.retried < 3 && !e.nogpu) {
+        // Un error al iniciar (por ejemplo, la tarjeta gráfica ocupada por otro programa): se reintenta solo, hasta
+        // tres veces, cada 30 s.
+        this.retried++;
         this.off('error', 'no se pudo iniciar; se reintenta en 30 s');
         showNote('No se pudo iniciar la corrección con la tarjeta gráfica; Kroko escribe y corrige el texto en la CPU. La aplicación lo volverá a intentar sola dentro de 30 segundos. Detalle: ' + (e.message || e), { help: 'tarjeta-grafica' });
         this.timer = setTimeout(() => { if (running && gpuProfile() && this.state === 'off') this.start(); }, 30000);
@@ -732,7 +769,7 @@ const corrector = {
         this.off('final', 'no se pudo iniciar');
         showNote(e.nogpu
           ? 'El navegador no deja usar la tarjeta gráfica al modelo de corrección (WebGPU no está disponible en su proceso), así que Kroko escribe y corrige el texto en la CPU. Suele resolverse actualizando el navegador o el controlador de la tarjeta gráfica.'
-          : 'No se pudo iniciar la corrección con la tarjeta gráfica (segundo intento); Kroko escribe y corrige el texto en la CPU. Detalle: ' + (e.message || e), gpuNoteOpts());
+          : 'No se pudo iniciar la corrección con la tarjeta gráfica (cuarto intento); Kroko escribe y corrige el texto en la CPU. Detalle: ' + (e.message || e), gpuNoteOpts());
       }
     });
   },
@@ -748,35 +785,42 @@ const corrector = {
   flush() {
     for (const [id, pair] of pairs) if (!pair.whisper) pairResult({ type: 'result', kind: 'final', segment: id, text: '', lang: '', skipped: true, split: !!pair.split }, 'whisper');
   },
-  // Atasco pasajero: el modelo sigue cargado, pero las frases no se le envían durante PAUSE_MS.
-  pause() {
-    this.pauses++;
-    this.lat = [];
-    if (this.pauses >= MAX_PAUSES) {
-      this.off('busy', 'la tarjeta gráfica no da abasto');
-      showNote('La tarjeta gráfica no consiguió corregir las frases a tiempo varias veces seguidas (suele ocurrir cuando otro programa, como un juego o un editor de vídeo, la está usando). Durante esta sesión, Kroko escribe y corrige el texto en la CPU; se volverá a intentar al pulsar Empezar.', gpuNoteOpts());
+  // El proceso de Whisper falló o dejó de responder (por ejemplo, la tarjeta gráfica se reinició o se quedó sin
+  // memoria): se vuelve a cargar solo desde la copia guardada en el equipo. Mientras tanto, Kroko escribe.
+  restart(why) {
+    if (this.state !== 'ready') return;
+    diag.note('corrección de la tarjeta gráfica reiniciada', why);
+    console.warn('Corrección con la tarjeta gráfica: se reinicia el modelo:', why);
+    if (++this.restarts > MAX_RESTARTS) {
+      this.off('final', `falló ${MAX_RESTARTS} veces: ${why}`);
+      showNote(`La corrección con la tarjeta gráfica falló ${MAX_RESTARTS} veces en esta sesión (${why}); Kroko escribe y corrige el texto en la CPU hasta que pulse Empezar de nuevo. Suele deberse al controlador de la tarjeta gráfica: actualícelo y pulse «Volver a probar».`, gpuNoteOpts());
       return;
     }
-    this.state = 'paused'; this.why = 'pausa de un minuto';
-    diag.note('corrección de la tarjeta gráfica en pausa', `${this.pauses}`);
+    engines.whisper.stop(); delete engineInfo.whisper;
+    this.state = 'idle';
     this.flush();
-    showEngineInfo();
-    showNote('La tarjeta gráfica tardó demasiado en corregir las últimas frases, probablemente porque otro programa la está usando. La corrección se pausa un minuto y se reanudará sola; mientras tanto, Kroko escribe y corrige el texto.', { help: 'tarjeta-grafica' });
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      if (this.state !== 'paused') return;
-      this.state = engines.whisper.ready ? 'ready' : 'off';
-      this.why = '';
-      showEngineInfo();
-    }, PAUSE_MS);
+    this.timer = setTimeout(() => { if (running && gpuProfile() && this.state === 'idle') this.start(); }, 2000);
+    showEngineInfo();
+  },
+  // Resultado de una corrección: los errores seguidos reinician el modelo.
+  result(ok) {
+    if (ok) { this.errors = 0; return; }
+    if (++this.errors >= MAX_ERRORS) { this.errors = 0; this.restart('errores seguidos del modelo'); }
+  },
+  // Vigilancia: una corrección que no termina nunca bloquearía todas las siguientes sin ningún aviso.
+  watch() {
+    const w = engines.whisper;
+    if (this.state !== 'ready' || !w.busy || !w.jobAt) return;
+    if (performance.now() - w.jobAt > Math.max(WATCHDOG_MS, 6 * this.testMs)) this.restart('el modelo dejó de responder');
   },
   // Al detener: se cancelan las pruebas y pausas en curso (la próxima sesión empieza de cero).
   reset() {
     clearTimeout(this.timer);
     if (this.state === 'testing') { engines.whisper.stop(); delete engineInfo.whisper; this.state = 'idle'; }
-    if (this.state === 'paused') this.state = engines.whisper.ready ? 'ready' : 'idle';
     if (this.state === 'off' && this.reason !== 'download') { this.state = 'idle'; this.reason = ''; }
-    this.retried = false; this.pauses = 0; this.why = '';
+    this.retried = 0; this.restarts = 0; this.errors = 0; this.why = '';
+    this.stats = { whisper: 0, kroko: 0, skipped: 0 };
   },
   progress(m) {
     if (m.type === 'status') this.note = m.message.replace(/…$/, '').toLowerCase() + '…';
@@ -784,25 +828,33 @@ const corrector = {
       if (m.file) this.files[m.file] = { loaded: m.loaded, total: m.total };
       const all = Object.values(this.files);
       const loaded = all.reduce((x, f) => x + f.loaded, 0), total = all.reduce((x, f) => x + f.total, 0);
-      this.note = `descargando ${mb(loaded)} de ${mb(total)} (solo la primera vez)`;
+      this.note = fromDisk.whisper
+        ? `cargando el modelo guardado en este equipo, ${mb(loaded)} de ${mb(total)} (no se descarga de nuevo)`
+        : `descargando ${mb(loaded)} de ${mb(total)} (solo la primera vez)`;
     }
     showEngineInfo();
   },
   // En modo diferido, una frase muy corta («Okay.», «Sí.») se queda con Kroko: la tarjeta gráfica se reserva para
   // las frases largas, donde la corrección mejora más. Devuelve false si la frase no se envía.
-  wants(audio) { return this.mode !== 'deferred' || audio.length / 16000 >= DEFERRED_MIN_S; },
+  // Solo si ya hay frases esperando: con la cola vacía, todas se corrigen.
+  wants(audio) {
+    if (this.mode !== 'deferred' || audio.length / 16000 >= DEFERRED_MIN_S) return true;
+    return engines.whisper.queue.filter((j) => j.kind === 'final').length < 2;
+  },
   submit(seg, audio, hint = {}) {
     const lang = hint.text && wordsOf(hint.text).length >= 3 ? hint.lang : undefined;
     // Se guarda una copia del audio (el original pasa al proceso de Whisper) por si Kroko oye dos idiomas en la frase.
     pairs.set(seg.id, { at: performance.now(), live: hint.text || '', liveLang: lang, audio: audio.slice(), start: engines.kroko.phraseStart(seg) });
-    // La tarjeta gráfica no da abasto en este momento: la frase más antigua en espera se queda con Kroko.
-    const waiting = engines.whisper.queue.filter((j) => j.kind === 'final');
-    if (waiting.length >= MAX_WAITING) {
+    engines.whisper.submitFinal(seg, audio, lang);
+    // La tarjeta gráfica va mucho más lenta que el habla: si se acumula demasiado audio esperando, las frases más
+    // antiguas se quedan con Kroko (las nuevas son las que se están leyendo).
+    for (;;) {
+      const q = engines.whisper.queue, waiting = q.filter((j) => j.kind === 'final');
+      if (waiting.length < 2 || engines.whisper.backlog() <= BACKLOG_MAX_S) break;
       const old = waiting[0];
-      engines.whisper.queue.splice(engines.whisper.queue.indexOf(old), 1);
+      q.splice(q.indexOf(old), 1);
       pairResult({ type: 'result', kind: 'final', segment: old.segment, text: '', lang: '', skipped: true }, 'whisper');
     }
-    engines.whisper.submitFinal(seg, audio, lang);
   },
   // Tiempo desde el final de la frase hasta la corrección.
   measure(ms) {
@@ -812,17 +864,19 @@ const corrector = {
     if (this.lat.length > 8) this.lat.shift();
     if (TEST_MODE || this.lat.length < 6 || this.state !== 'ready') return;
     const median = this.lat.slice().sort((x, y) => x - y)[this.lat.length >> 1];
-    if (median > this.lateLimit()) this.pause();
+    // Correcciones tardías: modo diferido (Kroko al momento y Whisper corrige en su sitio). Nunca se apaga.
+    if (this.mode === 'fast' && median > this.lateLimit()) { this.mode = 'deferred'; diag.note('corrección diferida', `mediana ${secs(median)} s`); showEngineInfo(); }
     // En modo diferido, si las correcciones reales llegan pronto (la prueba salió lenta por algo pasajero), se
     // pasa al modo normal.
     else if (this.mode === 'deferred' && median < 2500) { this.mode = 'fast'; showEngineInfo(); }
   },
 };
 
+setInterval(() => corrector.watch(), 2000);
+
 // «Volver a probar la tarjeta gráfica» (botón de los avisos): olvida el resultado lento y repite la prueba ahora.
 function retestGpu() {
   try { localStorage.removeItem(GPU_KEY); } catch (e) { /* */ }
-  whisperTrusted = true; agreement.length = 0; mismatchRetry = false;
   if (corrector.state === 'ready' || corrector.state === 'loading' || corrector.state === 'testing') { showNote('La tarjeta gráfica ya se está usando para corregir las frases.'); return; }
   corrector.reset();
   corrector.state = 'off'; corrector.reason = 'retest';
@@ -1206,12 +1260,6 @@ const MIN_VOICED = 15;
 // Frases esperando la corrección de la tarjeta gráfica (perfil con GPU): id de frase -> { at, live, liveLang,
 // kroko, whisper, corrMs, timer, lines }.
 const pairs = new Map();
-// Coincidencia de las últimas frases comparables (las dos con 3 palabras o más): true si Whisper y Kroko coinciden.
-const agreement = [];
-let whisperTrusted = true;
-// La primera vez que Whisper deja de coincidir se vuelve a probar sola a los 3 minutos; la segunda, se apaga.
-let mismatchRetry = false;
-const MISMATCH_RETRY_MS = 180000;
 // Si Whisper llega antes que la frase definitiva de Kroko, se decide ya comparándolo con el texto en vivo
 // (medido con las llamadas reales, ver bench/streaming/score-correction.py).
 const EARLY_DECISION = true;
@@ -1228,7 +1276,9 @@ function similarity(a, b) {
   for (const w of A) if (B.has(w)) common++;
   return (2 * common) / (A.size + B.size);
 }
-const AGREE = 0.25;
+// Por debajo de esta coincidencia de palabras (coeficiente de Dice), la versión de Whisper es otra frase: una
+// traducción o texto sin sentido. Medido con las llamadas reales (bench/streaming/final-whisper.mjs).
+const DISJOINT = 0.1;
 // En una conversación con inglés y español (intérprete), Whisper con menos del 90 % de las palabras de Kroko
 // (frases de 4 palabras o más) no sustituye a Kroko.
 const SHORTER = 0.9;
@@ -1255,51 +1305,35 @@ function spokenLength(t) {
 }
 const textOf = (r) => (r.parts && r.parts.length > 1 ? r.parts.map((p) => p.text).join(' ') : r.text) || '';
 
-// Elige la versión final de una frase. Whisper large-v3-turbo suele ser más preciso, pero en algunos equipos
-// (controlador de la tarjeta gráfica, cálculo en fp16) elige mal el idioma o escribe texto sin sentido. Por eso
-// solo se acepta si coincide razonablemente con Kroko; si no, se conserva la versión de Kroko.
-// count: si la comparación cuenta para decidir que Whisper no funciona en este equipo. No cuentan las comparaciones
-// con el texto en vivo (aún incompleto) ni las frases en las que Kroko oyó dos idiomas, donde Whisper, que escribe
-// un solo idioma, no puede coincidir: en una consulta con intérprete desactivaban Whisper a los pocos minutos.
-function chooseFinal(base, wh, count = true) {
+// Elige la versión final de una frase (v1.5.0): la de Whisper large-v3-turbo, que es la precisa, salvo en tres casos
+// en los que Whisper no aporta una versión válida de esa frase:
+// - Kroko no escribió nada y Whisper escribe menos de 3 palabras: suele ser un ruido (un timbre, una respiración),
+//   donde Whisper inventa frases cortas («Phone ringing.»);
+// - conversación bilingüe y Whisper es más corto: transcribe cada frase en un solo idioma y suele omitir o traducir
+//   la parte del otro idioma (consulta con intérprete: 24,5 % → 17,5 %; llamadas en un idioma, sin cambios);
+// - Whisper la escribió en el otro idioma, o las dos versiones no comparten casi ninguna palabra (menos de DISJOINT):
+//   Whisper tradujo la frase o escribió texto sin sentido.
+// Medido con las cinco llamadas reales (bench/streaming/final-whisper.mjs): Kroko 19,3 %, Whisper solo 18,4 %, regla
+// anterior 15,4 % (si no se desactivaba), regla nueva 15,2 %.
+// Antes, Kroko hacía de juez: Whisper solo valía si coincidía al menos en una cuarta parte de las palabras con Kroko
+// y, si dejaban de coincidir a menudo, se desactivaba para toda la sesión. Con Kroko equivocándose en el 20 % de las
+// palabras, se descartaban correcciones buenas justo donde más falta hacían (llamadas con acento, ruido).
+// Cada decisión vale solo para esa frase: nada desactiva la corrección.
+function chooseFinal(base, wh) {
   const mixed = !!(base.parts && new Set(base.parts.map((x) => x.lang)).size > 1);
   const p = clean(textOf(base)), w = clean(textOf(wh));
   if (!w) return base;
-  // Sin texto de Kroko suele ser un ruido (un timbre, una respiración), donde Whisper inventa frases cortas
-  // («Phone ringing.»); solo se acepta si tiene al menos 3 palabras.
-  if (!p) return whisperTrusted && wordsOf(w).length >= 3 ? wh : base;
-  // Whisper transcribe cada frase en un solo idioma: si la frase cambia de idioma (intérprete y paciente), suele
-  // omitir o traducir la parte del otro idioma y su versión queda más corta. Entonces se conserva Kroko, sin contar
-  // la comparación. Medido (bench/streaming/profiles.py): consulta médica con intérprete 24,5 % → 17,5 %;
-  // las cuatro llamadas en un solo idioma, sin cambios (14,8 %).
+  if (!p) return wordsOf(w).length >= 3 ? wh : base;
   if ((bilingual() || mixed) && wordsOf(p).length >= 4 && spokenLength(w) < SHORTER * spokenLength(p)) return base;
+  // Whisper escribió la frase en el otro idioma (la pista del texto en vivo no era el idioma que Kroko eligió al
+  // final): suele ser una traducción («la impresora» → «the impressora»).
+  if (!mixed && !wh.split && base.lang && wh.lang && base.lang !== wh.lang) return base;
   const sim = similarity(p, w);
-  // Kroko con 1 o 2 palabras que Whisper también escribe («Okay.» frente a «Okay. Thank you.»): vale Whisper.
-  const pw = wordsOf(p), ww = new Set(wordsOf(w));
-  const contained = pw.length <= 2 && pw.every((x) => ww.has(x));
-  if (count && !mixed && wordsOf(p).length >= 3 && wordsOf(w).length >= 3) {
-    agreement.push(sim >= AGREE);
-    if (agreement.length > 10) agreement.shift();
-    const bad = agreement.filter((x) => !x).length;
-    if (whisperTrusted && agreement.length >= 6 && bad / agreement.length >= 0.6) {
-      // Casi nunca coinciden: algo falla en la tarjeta gráfica (controlador, memoria) o en el audio. Las frases ya no
-      // se le envían; el modelo sigue cargado y, la primera vez, se vuelve a probar solo a los MISMATCH_RETRY_MS.
-      whisperTrusted = false;
-      console.warn('Whisper descartado: no coincide con Kroko en', bad, 'de', agreement.length, 'frases');
-      diag.note('corrección de la tarjeta gráfica', 'no coincide con lo que se oye');
-      corrector.flush();
-      if (!mismatchRetry) {
-        mismatchRetry = true;
-        showNote('La corrección con la tarjeta gráfica no coincide con lo que se oye, así que se deja de usar unos minutos: Kroko escribe y corrige el texto en la CPU. Se volverá a probar sola dentro de 3 minutos.', { help: 'tarjeta-grafica' });
-        setTimeout(() => { if (!whisperTrusted && corrector.state === 'ready') { agreement.length = 0; whisperTrusted = true; } }, MISMATCH_RETRY_MS);
-      } else {
-        corrector.off('error', 'no coincide con lo que se oye');
-        showNote('La corrección con la tarjeta gráfica sigue sin coincidir con lo que se oye; durante esta sesión Kroko escribe y corrige el texto en la CPU. Suele deberse al controlador de la tarjeta gráfica: actualícelo y pulse «Volver a probar».', gpuNoteOpts());
-      }
-    }
+  if (wordsOf(p).length >= 3 && sim < DISJOINT) {
+    console.info('Frase final de Kroko (Whisper no comparte palabras):', { kroko: p, whisper: w, similitud: sim });
+    return base;
   }
-  if (sim < AGREE) console.info('Frase final de Kroko (Whisper no coincide):', { kroko: p, whisper: w, similitud: sim });
-  return whisperTrusted && (sim >= AGREE || contained) ? wh : base;
+  return wh;
 }
 
 // Frase con dos idiomas (v1.4.1): Whisper escribe cada frase en un solo idioma, así que en una frase con inglés y
@@ -1309,7 +1343,7 @@ function chooseFinal(base, wh, count = true) {
 // cada tramo de Whisper sustituye al mismo tramo de Kroko solo si coincide con él (chooseParts).
 // El corte se adelanta SPLIT_SHIFT (ver partPieces en js/kroko.js). Medido con bench/streaming/split-whisper.mjs: consulta médica 15,6 → 14,1 %, prueba exigente 8,7 → 8,0 % (CHANGELOG 1.4.1).
 function splitPieces(pair, m) {
-  if (!pair.audio || !corrector.active() || engines.whisper.queue.length >= MAX_WAITING) return null;
+  if (!pair.audio || !corrector.active() || engines.whisper.backlog() > BACKLOG_MAX_S) return null;
   return partPieces(m.parts, pair.start, pair.audio.length);
 }
 // Versión final de una frase corregida por tramos: cada tramo de Whisper frente al mismo tramo de Kroko, con las
@@ -1323,7 +1357,7 @@ function chooseParts(base, wh) {
     // Un tramo de Whisper más corto que el de Kroko suele haber omitido algo (por ejemplo, el final de la frase
     // anterior que cayó en el mismo tramo): se conserva Kroko.
     if (wordsOf(k.text).length >= 4 && spokenLength(w.text) < SHORTER * spokenLength(k.text)) return k;
-    const pick = chooseFinal({ text: k.text, lang: k.lang }, w, false);
+    const pick = chooseFinal({ text: k.text, lang: k.lang }, w);
     if (pick === w) { changed = true; return w; }
     return k;
   });
@@ -1359,22 +1393,34 @@ function pairResult(m, kind) {
     // La corrección por tramos espera a Kroko: su tiempo no cuenta para saber si la tarjeta gráfica da abasto.
     if (!m.skipped && !m.failed) { pair.corrMs = performance.now() - pair.at; if (!m.split) corrector.measure(pair.corrMs); }
   }
-  const choose = (k, w, count) => (w && w.split ? chooseParts(k, w) : chooseFinal(k, w, count));
+  const choose = (k, w) => (w && w.split ? chooseParts(k, w) : chooseFinal(k, w));
   if (pair.lines) {
     // La frase ya se mostró como definitiva. Si fue con la versión de Kroko, llega ahora la corrección; si fue con la
     // de Whisper (frase entera) y Kroko oyó dos idiomas, la corrección por tramos la sustituye.
     if (pair.kroko && pair.whisper) pairs.delete(id);
+    // Whisper llegó antes y se mostró comparándolo con el texto en vivo; con la frase definitiva de Kroko se repite la
+    // decisión (por ejemplo, Kroko eligió al final el otro idioma y Whisper había escrito una traducción).
+    if (kind === 'kroko' && pair.shown === 'whisper' && !pair.split && pair.whisper && chooseFinal(pair.kroko, pair.whisper) === pair.kroko) {
+      correctLines(pair.lines, pair.kroko);
+      pair.shown = 'kroko'; corrector.stats.whisper--; corrector.stats.kroko++; showEngineInfo();
+      return;
+    }
     if (kind !== 'whisper') return;
+    let used = false;
     if (m.split) {
       const best = choose(pair.kroko, m);
-      if (best !== pair.kroko || pair.shown === 'whisper') correctLines(pair.lines, best);
-    } else if (pair.shown === 'kroko' && chooseFinal(pair.kroko, m) === m) correctLines(pair.lines, m);
+      used = best !== pair.kroko;
+      if (used || pair.shown === 'whisper') correctLines(pair.lines, best);
+    } else if (pair.shown === 'kroko' && chooseFinal(pair.kroko, m) === m) { correctLines(pair.lines, m); used = true; }
+    if (!pair.counted) { pair.counted = true; tally(m, used); }
     return;
   }
   if (pair.kroko && pair.whisper) {
     clearTimeout(pair.timer);
     pairs.delete(id);
-    commitFinal({ ...choose(pair.kroko, pair.whisper), ms: pair.kroko.ms, seconds: pair.kroko.seconds, stream: true, corrMs: pair.corrMs });
+    const best = choose(pair.kroko, pair.whisper);
+    tally(pair.whisper, best !== pair.kroko);
+    commitFinal({ ...best, ms: pair.kroko.ms, seconds: pair.kroko.seconds, stream: true, corrMs: pair.corrMs });
     return;
   }
   if (kind === 'kroko') {
@@ -1392,11 +1438,18 @@ function pairResult(m, kind) {
   // También si Kroko va muy por detrás del audio (CPU modesta con buena tarjeta gráfica): Whisper no lo espera.
   const lag = engines.kroko.lag ? Math.max(engines.kroko.lag.en, engines.kroko.lag.es) : 0;
   if (EARLY_DECISION && !m.skipped && (wordsOf(pair.live).length >= 3 || lag > 1.5)) {
-    if (chooseFinal({ text: pair.live, lang: pair.liveLang }, m, false) === m) {
+    if (chooseFinal({ text: pair.live, lang: pair.liveLang }, m) === m) {
       pair.lines = commitFinal({ ...m, ms: pair.corrMs, stream: true, corrMs: pair.corrMs });
-      pair.shown = 'whisper';
+      pair.shown = 'whisper'; pair.counted = true; tally(m, true);
     }
   }
+}
+
+// Cuenta qué versión quedó en cada frase corregida (Información técnica e informe técnico).
+function tally(w, used) {
+  const k = w && (w.skipped || w.failed) ? 'skipped' : used ? 'whisper' : 'kroko';
+  corrector.stats[k]++;
+  showEngineInfo();
 }
 
 // Partes de una versión final, ya limpias: una por idioma si la frase cambió de idioma.
@@ -2609,7 +2662,7 @@ diag.init({
     denoise: settings.denoise && !MOBILE && settings.source !== 'system', denoiseSys: settings.denoiseSys && !MOBILE && settings.source !== 'mic', history: settings.historyMode, live: settings.live,
     engines: Object.fromEntries(Object.values(engines).filter((e) => e.ready).map((e) => [e.kind, { device: e.device, rtf: e.rtf, warmMs: e.warmMs, threads: e.threads }])),
     corrector: gpuProfile() ? { state: corrector.state, why: corrector.why } : null,
-    agreement: agreement.length ? agreement.filter(Boolean).length / agreement.length : null,
+    whisperShare: (() => { const t = corrector.stats, n = t.whisper + t.kroko + t.skipped; return n ? t.whisper / n : null; })(),
   }),
 });
 privacyUI = initPrivacyUI({

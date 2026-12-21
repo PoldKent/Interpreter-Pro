@@ -138,3 +138,19 @@ Dos cambios para los cambios de idioma sin pausa de una consulta con intérprete
 - Whisper aquí es la exportación int8 de sherpa-onnx en la CPU (la aplicación usa fp16/q4 en WebGPU); las diferencias entre versiones son comparables, las cifras absolutas no son las del navegador.
 
 Reproducir: `TOKENS=1 KROKO=... node kroko-phrases.mjs salida llamada.wav`, `python3 turbo-phrases.py salida/llamada.json`, `node split-pieces.mjs salida/llamada.json`, `python3 turbo-pieces.py salida/llamada.json` y `node split-whisper.mjs salida/llamada.json referencia.txt`.
+
+## Motor v1.5.0: el texto final es el de Whisper (21-12-2026)
+
+`final-whisper.mjs` compara la versión final del perfil con tarjeta gráfica con la regla anterior (Whisper solo si coincidía al menos en un 25 % con Kroko) y la nueva (Whisper salvo que no aporte nada válido: vacío, ruido, más corto en conversación bilingüe, escrito en el otro idioma o sin casi ninguna palabra en común con Kroko). Mismo evaluador (`score.py`), Whisper large-v3-turbo int8 de sherpa-onnx en CPU.
+
+| Versión final | Llamada 70 s | Español 13 min | Inglés 3 min | Inglés con acento | Consulta con intérprete | Total |
+| --- | --- | --- | --- | --- | --- | --- |
+| Solo Kroko | 11,2 % | 18,6 % | 14,0 % | 30,7 % | 17,8 % | 19,3 % |
+| Solo Whisper (por tramos en frases bilingües) | 7,9 % | 15,4 % | 14,0 % | 25,1 % | 20,4 % | 18,4 % |
+| Regla anterior (si no se desactivaba) | 7,9 % | 14,2 % | 11,3 % | 25,8 % | 14,2 % | 15,4 % |
+| **Regla nueva (v1.5.0)** | 6,7 % | 14,7 % | 10,9 % | 23,9 % | 14,3 % | **15,2 %** |
+
+- El filtro de «sin palabras en común» entre 0,05 y 0,2 da lo mismo (15,5 % sin la comprobación de idioma); sin ningún filtro, 16,3 %. La comprobación de idioma (Whisper escribió la frase en el idioma que no eligió Kroko) aporta 0,3 puntos.
+- Repetir Whisper con el idioma final de Kroko en esas frases (13 de 485) da 15,1 %: no compensa una segunda pasada.
+
+Reproducir: `TOKENS=1 KROKO=... node kroko-phrases.mjs salida llamada.wav`, `turbo-phrases.py`, `split-pieces.mjs`, `turbo-pieces.py` y `node final-whisper.mjs salida carpeta-de-referencias` (`MIS=archivo.json` para la variante que repite Whisper).

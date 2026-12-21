@@ -66,7 +66,10 @@ const good = r.tramos.filter((t) => t.pieces.length >= 2 && t.pieces[0].from ===
 ok('frases con dos idiomas enviadas por tramos', r.tramos.length >= 3 && good.length === r.tramos.length, `${r.tramos.length} frases; ${r.tramos.map((t) => t.pieces.map((p) => `${p.lang} ${((p.to - p.from) / 16000).toFixed(1)} s`).join(' + ')).join(' | ')}`);
 const pending = r.lines.filter((l) => l.pending);
 ok('ninguna frase pendiente al terminar', pending.length === 0, `${r.lines.length} líneas; pendientes: ${pending.map((l) => l.text).join(' | ')}`);
-ok('los tramos que no coinciden se quedan con Kroko', !r.lines.some((l) => /^tramo (en|es)$/.test(l.text)), r.lines.slice(0, 6).map((l) => `[${l.lang}] ${l.text}`).join(' | '));
+// v1.5.0: un tramo de Whisper sin ninguna palabra en común con un tramo de Kroko de 3 palabras o más es otra frase
+// (traducción o texto inventado) y se queda Kroko; con tramos de Kroko de 1 o 2 palabras vale Whisper.
+const kept = r.lines.filter((l) => !/^tramo (en|es)$/.test(l.text) && l.text.split(' ').length >= 3).length;
+ok('los tramos largos que no coinciden se quedan con Kroko', kept >= 3, r.lines.slice(0, 6).map((l) => `[${l.lang}] ${l.text}`).join(' | '));
 ok('sin errores de JavaScript', errors.length === 0, errors.slice(0, 3).join(' | '));
 await browser.close();
 server.close();

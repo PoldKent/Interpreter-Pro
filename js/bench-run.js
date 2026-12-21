@@ -321,15 +321,15 @@ async function correctPass(corr) {
   const audioSecs = state.result.seconds || PRUEBAS[state.prueba].ref.segundos || 1;
   const chooser = makeChooser();
   const cw = correctedWer({ corr, chooser, whisper, segments: state.segments });
-  // La misma corrección sin la regla que deja de usar Whisper cuando no coincide con Kroko, para ver qué aporta.
-  const always = cw.offs ? correctedWer({ corr, chooser: makeChooser({ distrust: false }), whisper, segments: state.segments }) : null;
+  // La misma corrección con la regla anterior (v1.4: Whisper solo si coincidía con Kroko, y se desactivaba si dejaba
+  // de coincidir), para ver cuánto aporta el motor nuevo en este equipo.
+  const legacy = correctedWer({ corr, chooser: makeChooser({ legacy: true }), whisper, segments: state.segments });
   const totalMs = compute.reduce((a, b) => a + b, 0);
   const sorted = compute.slice().sort((a, b) => a - b);
   state.corrected = {
     wer: cw.wer,
-    trusted: cw.trusted,
-    offs: cw.offs,
-    always: always && always.wer,
+    legacy: legacy.wer,
+    legacyOffs: legacy.offs,
     warmMs: ready.warmMs,
     slow: ready.warmMs > DEFERRED_GPU_MS,
     deferred: ready.warmMs > SLOW_GPU_MS && ready.warmMs <= DEFERRED_GPU_MS,
@@ -353,15 +353,16 @@ function correctionBlock() {
   const warm = c.warmMs != null ? (c.warmMs / 1000).toFixed(1).replace('.', ',') + ' s' : '—';
   const nota = c.slow
     ? `  NOTA: la tarjeta gráfica tardó ${warm} en una frase de prueba (más de 8 s), así que en uso real la app NO la usaría; estas cifras son solo de referencia.`
-    : c.deferred ? `  NOTA: la tarjeta gráfica tardó ${warm} en una frase de prueba (entre 1,5 y 8 s): en uso real corrige en modo diferido (la corrección llega unos segundos después de la frase y las frases muy cortas se quedan con Kroko).`
-    : c.offs ? `  NOTA: Whisper no coincidió con Kroko en la mayoría de las frases recientes (6 de cada 10 o más), así que la app lo habría dejado de usar ${c.offs > 1 ? 'dos veces: unos minutos y, al volver a fallar, hasta el final' : 'unos minutos (se vuelve a probar solo a los 3 minutos)'}; las cifras de arriba ya lo reflejan.${c.always ? `\n  Sin esa regla (Whisper corrigiendo siempre): global ${pct(c.always.global.rate)} · inglés ${pct(c.always.en.rate)} · español ${pct(c.always.es.rate)}.` : ''}` : '';
+    : c.deferred ? `  NOTA: la tarjeta gráfica tardó ${warm} en una frase de prueba (entre 1,5 y 8 s): en uso real corrige en modo diferido (la frase de Kroko se ve al momento y Whisper la corrige en su sitio unos segundos después).`
+    : '';
+  const before = c.legacy ? `  Con la regla anterior (v1.4, Whisper solo si coincidía con Kroko${c.legacyOffs ? `; se habría desactivado ${c.legacyOffs > 1 ? 'dos veces' : 'una vez'}` : ''}): global ${pct(c.legacy.global.rate)} · inglés ${pct(c.legacy.en.rate)} · español ${pct(c.legacy.es.rate)}.\n` : '';
   return `
 PRECISIÓN · CON tarjeta gráfica (Kroko en vivo + corrección de Whisper large-v3-turbo)
   Global:  ${pct(c.wer.global.rate)}  (${c.wer.global.dist} errores en ${c.wer.global.refWords} palabras)
   Inglés:  ${pct(c.wer.en.rate)}
   Español: ${pct(c.wer.es.rate)}
   Velocidad de Whisper: factor de tiempo real ${num(c.rtf)}, prueba inicial de la tarjeta gráfica ${warm}${c.parts ? ` (${Object.entries(c.parts).map(([k, v]) => `${k} ${(v / 1000).toFixed(2).replace('.', ',')}`).join(' · ')} s)` : ''}
-${nota ? nota + '\n' : ''}`;
+${before}${nota ? nota + '\n' : ''}`;
 }
 
 // Bloque de Live Captions (solo dentro del programa de Windows 11).

@@ -1,0 +1,62 @@
+{
+ "origen": "Firefox Remote Settings, translations-models",
+ "licencia": "MPL-2.0",
+ "pares": {
+  "enes": {
+   "files": {
+    "model": {
+     "name": "model.enes.intgemm.alphas.bin.gz",
+     "size": 17140755,
+     "gzSize": 12602858,
+     "sha256": "fa7460037a3163e03fe1d23602f964bff2331da6ee813637e092ddf37156ef53",
+     "version": "1.0",
+     "architecture": null
+    },
+    "lex": {
+     "name": "lex.50.50.enes.s2t.bin.gz",
+     "size": 3347104,
+     "gzSize": 1720700,
+     "sha256": "3a113d713dec3cf1d12bba5b138ae616e28bba4bbc7fe7fd39ba145e26b86d7f",
+     "version": "1.0",
+     "architecture": null
+    },
+    "vocab": {
+     "name": "vocab.enes.spm.gz",
+     "size": 825463,
+     "gzSize": 413866,
+     "sha256": "909b1eea1face0d7f90a474fe29a8c0fef8d104b6e41e65616f864c964ba8845",
+     "version": "1.0",
+     "architecture": null
+    }
+   }
+  },
+  "esen": {
+   "files": {
+    "lex": {
+     "name": "lex.50.50.esen.s2t.bin.gz",
+     "size": 3860888,
+     "gzSize": 1978538,
+     "sha256": "f11a2c23ef85ab1fee1c412b908d69bc20d66fd59faa8f7da5a5f0347eddf969",
+     "version": "1.0",
+     "architecture": null
+    },
+    "vocab": {
+     "name": "vocab.esen.spm.gz",
+     "size": 825463,
+     "gzSize": 413866,
+     "sha256": "909b1eea1face0d7f90a474fe29a8c0fef8d104b6e41e65616f864c964ba8845",
+     "version": "1.0",
+     "architecture": null
+    },
+    "model": {
+     "name": "model.esen.intgemm.alphas.bin.gz",
+     "size": 17140755,
+     "gzSize": 13215965,
+     "sha256": "4b6b7f451094aaa447d012658af158ffc708fc8842dde2f871a58404f5457fe0",
+     "version": "1.0",
+     "architecture": null
+    }
+   }
+  }
+ }
+}

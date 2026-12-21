@@ -49,7 +49,7 @@ button.close:hover { background: var(--hover); }
 
 /* Campos. */
 label { display: block; font-size: 14px; font-weight: 600; margin: 0; }
-select, input[type="number"], input[type="text"], input[type="search"] {
+select, input[type="number"], input[type="text"], input[type="search"], input[type="password"] {
   display: block; width: 100%; margin: 0; font: 15px/1.3 system-ui, "Segoe UI", Roboto, Arial, sans-serif; padding: 8px 10px; min-height: 40px;
   border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--ink);
 }
@@ -581,3 +581,7 @@ a.dl-btn:hover { filter: brightness(1.08); }
 .upd-bar[hidden] { display: none; }
 .hist-main > .ws-captions { border-radius: 0; }
 
+/* Comprobación de la clave de DeepL (Ajustes > Traducción). */
+#deepl-status { margin: 0; flex: 1 1 auto; }
+#deepl-status[data-ok="true"] { color: var(--ok); }
+#deepl-status[data-ok="false"] { color: #ff8a84; }

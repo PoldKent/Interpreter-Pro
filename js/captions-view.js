@@ -92,6 +92,9 @@ export class CaptionsView {
     st.setProperty('--cap-weight', s.bold ? '600' : '400');
     this.root.classList.toggle('cap-hide-tags', !s.showLangTags);
     this.root.classList.toggle('cap-hide-time', !s.showTimes);
+    // Traducción: activada o no, y cómo se muestra (debajo, en dos columnas o solo la traducción).
+    this.root.classList.toggle('cap-tr-on', !!s.translate);
+    for (const v of ['below', 'cols', 'only']) this.root.classList.toggle(`cap-trv-${v}`, (s.trView || 'below') === v);
     if (this.follow) this.toBottom();
   }
 
@@ -151,7 +154,8 @@ export class CaptionsView {
 
   filterRow(row) {
     if (!this.query) { row.hidden = false; return; }
-    row.hidden = !fold(row.querySelector('.cap-text').textContent).includes(this.query);
+    const tr = row.querySelector('.cap-tr');
+    row.hidden = !fold(row.querySelector('.cap-text').textContent + ' ' + (tr ? tr.textContent : '')).includes(this.query);
   }
 
   lineNode(l) {
@@ -170,6 +174,11 @@ export class CaptionsView {
     meta.append(time, tag);
     const txt = this.el('span', 'cap-text');
     txt.textContent = l.text;
+    // Original (etiqueta + texto) y, aparte, su traducción: así cada diseño (debajo, columnas, solo la traducción)
+    // se resuelve con estilos, sin rehacer las frases.
+    const src = this.el('span', 'cap-src');
+    src.append(meta, txt);
+    const tr = this.el('span', 'cap-tr');
     if (this.hist) {
       // Botón para escuchar la grabación desde esta frase (solo si hay audio grabado de ese momento).
       const play = this.el('button', 'cap-play');
@@ -178,9 +187,10 @@ export class CaptionsView {
       play.textContent = '▶';
       play.title = 'Escuchar desde aquí';
       play.setAttribute('aria-label', 'Escuchar desde aquí');
-      row.append(play, meta, txt);
+      row.append(play, src, tr);
       this.setAudio(row, l);
-    } else row.append(meta, txt);
+    } else row.append(src, tr);
+    this.setTr(row, l);
     if (this.query) this.filterRow(row);
     return row;
   }
@@ -264,8 +274,22 @@ export class CaptionsView {
     row.__line = l;
     row.querySelector('.cap-tag').textContent = (l.lang || '').toUpperCase();
     row.querySelector('.cap-text').textContent = l.text;
+    this.setTr(row, l);
     this.setAudio(row, l);
     if (this.query) this.filterRow(row);
+  }
+
+  // Traducción de la frase: la definitiva, una franja animada mientras llega, o la anterior atenuada mientras se
+  // traduce de nuevo una frase corregida (así no parpadea).
+  setTr(row, l) {
+    const el = row.querySelector('.cap-tr');
+    if (!el) return;
+    const has = !!l.tr;
+    if (el.textContent !== (l.tr || '')) el.textContent = l.tr || '';
+    el.lang = l.lang === 'en' ? 'es' : l.lang === 'es' ? 'en' : '';
+    row.classList.toggle('has-tr', has);
+    row.classList.toggle('tr-wait', !has && !!l.trWait);
+    row.classList.toggle('tr-stale', has && !!l.trWait);
   }
 
   removeRow(id) {
@@ -276,6 +300,14 @@ export class CaptionsView {
 
   onEvent(ev) {
     if (ev.type === 'reset') { this.renderAll(); return; }
+    if (ev.type === 'tr') {
+      const row = this.rows.get(ev.line.id);
+      if (!row) return;
+      if (this.selectionIn(row)) { this.deferred.set(ev.line.id, ev.line); return; }
+      this.setTr(row, ev.line);
+      if (this.follow && !this.hasSelection()) this.toBottom();
+      return;
+    }
     if (ev.type === 'update' || ev.type === 'remove') {
       const row = this.rows.get(ev.line.id);
       if (!row) return;

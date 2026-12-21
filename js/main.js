@@ -17,6 +17,7 @@ import { NativeAudio, NATIVE, isNative } from './native-audio.js';
 import { setupProgramUpdate, PROGRAM_PAGE } from './program-update.js';
 import { setupUpdateCheck } from './update-check.js';
 import { LcHybrid, LC_SILENT_MS } from './lc-hybrid.js';
+import { LiveTranslator, deeplUsage } from './translate.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -41,6 +42,8 @@ const DEFAULTS = {
   idlePause: true,
   // Información técnica a la vista, debajo de los subtítulos (petición de PolKent, diciembre de 2026).
   techBar: true,
+  // Traducción de cada frase con DeepL (js/translate.js): desactivada hasta que la persona la active y pegue su clave.
+  translate: false, trView: 'below', trEs: 'ES-419', deeplKey: '',
 };
 const SKEY = 'ip.settings.v1';
 const SETTINGS_VERSION = 8;
@@ -116,6 +119,41 @@ if (MOBILE || LOW_MEMORY) {
 }
 
 const transcript = new Transcript();
+
+// ---------- Traducción con DeepL ----------
+// Cada frase cerrada se traduce (js/translate.js). Los avisos llevan su solución, como todos los de la aplicación.
+let trNote = false;
+let trNoteAt = 0;
+function openTrSettings() {
+  if (typeof setSide === 'function') setSide(true);
+  const sec = document.getElementById('tr-section');
+  if (sec) sec.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  const k = document.getElementById('deepl-key');
+  if (k) setTimeout(() => k.focus({ preventScroll: true }), 400);
+}
+const translator = new LiveTranslator(transcript, () => settings, {
+  onProblem(kind) {
+    const now = Date.now();
+    if (kind === 'offline' || kind === 'error') { if (trNote && now - trNoteAt < 60000) return; }
+    trNote = true; trNoteAt = now;
+    const retry = { label: 'Volver a intentar', run: () => { translator.reset(); translator.catchUp(3); hideNote(); trNote = false; } };
+    if (kind === 'key') {
+      showNote('DeepL no aceptó la clave de la traducción, así que las frases no se están traduciendo. Revise que la clave esté completa en Ajustes > Traducción; la traducción se reanuda sola al corregirla.',
+        { help: 'traduccion', actions: [{ label: 'Revisar la clave', run: openTrSettings }] });
+    } else if (kind === 'quota') {
+      showNote('Se agotaron los caracteres de este mes en su cuenta de DeepL, así que las frases no se están traduciendo. Interpreter Pro lo vuelve a intentar solo cada 30 minutos; también puede ampliar el plan en DeepL.',
+        { help: 'traduccion', actions: [retry] });
+      clearTimeout(translator.quotaTimer);
+      translator.quotaTimer = setTimeout(() => { translator.reset(); translator.catchUp(1); }, 30 * 60000);
+    } else if (kind === 'offline') {
+      showNote('No se pudo conectar con DeepL para traducir. La transcripción sigue funcionando sin internet; la traducción se reanuda sola al volver la conexión.',
+        { help: 'traduccion', actions: [retry] });
+    } else {
+      showNote('DeepL no pudo traducir una frase. Interpreter Pro sigue intentándolo con las siguientes.', { help: 'traduccion', actions: [retry] });
+    }
+  },
+  onOk() { if (trNote) { trNote = false; hideNote(); } },
+});
 const views = new Set();
 // Subtítulos del modo acoplado (en esta ventana, junto a los ajustes).
 const dockView = new CaptionsView($('ws-captions'), transcript, settings);
@@ -134,6 +172,9 @@ function showSetting(key) {
   if (key === 'historyMode') {
     for (const el of document.querySelectorAll('[data-when-history]')) el.hidden = el.dataset.whenHistory !== v;
     showStartLabels();
+  }
+  if (key === 'translate') {
+    for (const el of document.querySelectorAll('[data-when-translate]')) el.hidden = !v;
   }
   if (key === 'view') {
     for (const el of document.querySelectorAll('[data-when-view]')) el.hidden = el.dataset.whenView !== v;
@@ -187,6 +228,12 @@ function showEngine() {
 
 function onSettingChanged(key) {
   views.forEach((v) => v.applySettings(settings));
+  if (['translate', 'deeplKey', 'trEs'].includes(key)) {
+    translator.reset();
+    if (key === 'deeplKey') showDeeplStatus('Sin comprobar.');
+    // Al activarla (o al pegar la clave) se traducen también las últimas frases.
+    if (settings.translate && settings.deeplKey) translator.catchUp(3);
+  }
   applyFloatLook();
   if (['engine', 'mModel', 'model', 'device', 'lang'].includes(key)) asr.markStale();
   if (key === 'idlePause') engines.kroko.setIdlePause(settings.idlePause);
@@ -2612,6 +2659,34 @@ const historyUI = initHistoryUI({
   },
 });
 purgeOlderThan(Number(settings.recDays)).catch(() => {});
+
+// «Comprobar la clave» de DeepL: valida la clave y muestra los caracteres usados este mes.
+function showDeeplStatus(msg, ok) {
+  const st = $('deepl-status');
+  if (!st) return;
+  st.textContent = msg;
+  st.dataset.ok = ok == null ? '' : String(ok);
+}
+if ($('deepl-check')) $('deepl-check').addEventListener('click', async () => {
+  const key = (settings.deeplKey || '').trim();
+  if (!key) { showDeeplStatus('Pegue primero su clave de DeepL.', false); return; }
+  const b = $('deepl-check');
+  b.disabled = true;
+  showDeeplStatus('Comprobando…');
+  const n = (x) => Number(x || 0).toLocaleString('es');
+  try {
+    const r = await deeplUsage(key);
+    if (r.status === 200 && r.data) {
+      const used = r.data.character_count, lim = r.data.character_limit;
+      showDeeplStatus(lim ? `Clave válida. Este mes se usaron ${n(used)} de ${n(lim)} caracteres.` : 'Clave válida.', true);
+      translator.reset();
+    } else if (r.status === 401 || r.status === 403) showDeeplStatus('DeepL no aceptó esta clave. Cópiela de nuevo desde su cuenta de DeepL, completa.', false);
+    else if (r.status === 456) showDeeplStatus('La clave es válida, pero se agotaron los caracteres de este mes.', false);
+    else showDeeplStatus(`DeepL no respondió como se esperaba (código ${r.status}). Inténtelo de nuevo en unos minutos.`, false);
+  } catch (e) {
+    showDeeplStatus('No se pudo conectar con DeepL. Compruebe la conexión a internet.', false);
+  } finally { b.disabled = false; }
+});
 const showCount = () => { $('count').textContent = transcript.lines.length ? `· ${transcript.lines.length}` : ''; };
 transcript.subscribe(showCount);
 showCount();

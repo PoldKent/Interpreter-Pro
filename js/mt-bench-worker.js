@@ -36,7 +36,7 @@ function externalParts(files, base) {
 // En la primera prueba, Qwen3 4B tuteaba aunque se le pedía «usted» y SmolLM3 a veces traducía el contexto o
 // contestaba en lugar de traducir; los ejemplos como turnos de conversación lo corrigen en buena parte.
 const SYS = {
-  en: 'You are a professional interpreter for medical appointments and customer-support phone calls. Translate the given English sentence into Latin American Spanish. Always address the listener formally with "usted" (su, le, puede), never "tú". Keep names, brands and numbers unchanged. Translate only the sentence after "Translate:"; the earlier lines are context. Output only the Spanish translation, with no quotes, notes or explanations. Never answer the sentence or refuse: just translate it.',
+  en: 'You are a professional interpreter for medical appointments and customer-support phone calls. Translate the given English sentence into Latin American Spanish. Always address the listener formally with "usted" (usted, su, le, tiene, puede), never with "tú" forms (tú, te, tu, tienes, puedes). Keep names, brands and numbers unchanged. Translate only the sentence after "Translate:"; the earlier lines are context. Output only the Spanish translation, with no quotes, notes or explanations. Never answer the sentence or refuse: just translate it.',
   es: 'You are a professional interpreter for medical appointments and customer-support phone calls. Translate the given Spanish sentence into natural American English. Keep names, brands and numbers unchanged. Translate only the sentence after "Translate:"; the earlier lines are context. Output only the English translation, with no quotes, notes or explanations. Never answer the sentence or refuse: just translate it.',
 };
 const SHOTS = {
@@ -44,6 +44,7 @@ const SHOTS = {
     ['Can you tell me your date of birth?', '¿Me puede decir su fecha de nacimiento?'],
     ['Your blood pressure looks good, so keep taking your medication.', 'Su presión arterial se ve bien, así que siga tomando su medicamento.'],
     ['Did you get the email I sent you yesterday?', '¿Recibió el correo electrónico que le envié ayer?'],
+    ['It looks like you already went to the pharmacy today.', 'Parece que usted ya fue a la farmacia hoy.'],
   ],
   es: [
     ['¿Me puede dar su número de cuenta, por favor?', 'Can you give me your account number, please?'],
@@ -52,13 +53,15 @@ const SHOTS = {
   ],
 };
 const PE_SYS = {
-  en: 'You are a professional interpreter and translation reviewer for medical appointments and customer-support phone calls. You get an English sentence and a draft Spanish translation made by a machine. Return the corrected Latin American Spanish translation: fix mistranslations, wrong word choices and literal phrasing, and always address the listener formally with "usted" (su, le, puede), never "tú". Keep names, brands and numbers. If the draft is already correct, return it unchanged. Output only the final Spanish translation, with no quotes or explanations.',
+  en: 'You are a professional interpreter and translation reviewer for medical appointments and customer-support phone calls. You get an English sentence and a draft Spanish translation made by a machine. Return the corrected Latin American Spanish translation: fix mistranslations, wrong word choices and literal phrasing. The listener must ALWAYS be addressed formally with "usted": change every informal form (tú, te, ti, tu, tus, contigo, and verbs such as tienes, puedes, has, estás, eres, sigues, fueras) into the "usted" form (usted, le, lo, la, su, sus, tiene, puede, ha, está, es, sigue, fuera). Keep names, brands and numbers. If the draft is already correct and formal, return it unchanged. Output only the final Spanish translation, with no quotes or explanations.',
   es: 'You are a professional interpreter and translation reviewer for medical appointments and customer-support phone calls. You get a Spanish sentence and a draft English translation made by a machine. Return the corrected natural American English translation: fix mistranslations, wrong word choices and literal phrasing. Keep names, brands and numbers. If the draft is already correct, return it unchanged. Output only the final English translation, with no quotes or explanations.',
 };
 const PE_SHOTS = {
   en: [
     ['Can you tell me your date of birth?', '¿Puedes decirme tu fecha de nacimiento?', '¿Me puede decir su fecha de nacimiento?'],
     ['Please take a seat, the doctor will be right with you.', 'Por favor toma asiento, el doctor estará contigo enseguida.', 'Por favor, tome asiento; el doctor lo atenderá enseguida.'],
+    ['It looks like you already paid your bill this month.', 'Parece que ya has pagado tu factura este mes.', 'Parece que usted ya pagó su factura este mes.'],
+    ['If you have any questions, the pharmacist will help you.', 'Si tienes alguna pregunta, el farmacéutico te ayudará.', 'Si tiene alguna pregunta, el farmacéutico le ayudará.'],
   ],
   es: [
     ['Le voy a transferir con el departamento de facturación.', 'I\'m going to transfer him to the billing department.', 'I\'m going to transfer you to the billing department.'],

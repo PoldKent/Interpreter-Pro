@@ -3,200 +3,257 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Interpreter Pro · Ayuda y soluciones</title>
-<!-- Cada aviso de la aplicación enlaza aquí («Cómo solucionarlo») con el ancla de su sección. Cada sección explica qué
-     significa el aviso, qué hace la aplicación sola para resolverlo y qué puede hacer la persona si no basta. -->
+<title>Interpreter Pro · Ayuda</title>
+<!-- Cada aviso de la aplicación enlaza aquí («Cómo solucionarlo») con el ancla de su sección (ayuda.html#descarga…).
+     Cada tema está plegado: a la vista, solo lo esencial (qué pasa, qué hace la aplicación sola, qué puede hacer
+     usted); los detalles técnicos, en «Más detalles». El ancla abre su tema; el buscador filtra los temas. -->
 <style>
   /* Mismos colores que la aplicación (css/app.css). */
-  :root { color-scheme: dark; --acento: #8ab4ff; }
-  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.55; max-width: 780px; margin: 0 auto; padding: 24px; background: #0a0f19; color: #e7ecf3; }
-  h1 { font-size: 1.6rem; margin-bottom: .2em; }
-  h2 { font-size: 1.15rem; margin: 0 0 .4em; }
-  h3 { font-size: .8rem; margin: 1.2em 0 .3em; text-transform: uppercase; letter-spacing: .07em; color: #93a1b5; }
-  nav ul { columns: 2; padding-left: 1.2em; }
-  @media (max-width: 600px) { nav ul { columns: 1; } }
-  section { border: 1px solid #243048; background: #111827; border-radius: 14px; padding: 16px 18px; margin: 18px 0; scroll-margin-top: 16px; }
-  section:target { border-color: var(--acento); box-shadow: 0 0 0 3px rgba(59, 130, 246, .3); }
-  .auto { border-left: 4px solid #4ade80; padding: 8px 12px 8px 2.2em; background: rgba(74, 222, 128, .08); border-radius: 0 8px 8px 0; }
-  ol, ul { padding-left: 1.3em; }
-  li { margin: .25em 0; }
+  :root { color-scheme: dark; --acento: #8ab4ff; --linea: #243048; --suave: #93a1b5; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.55; max-width: 760px; margin: 0 auto; padding: 24px 18px 40px; background: #0a0f19; color: #e7ecf3; }
+  h1 { font-size: 1.5rem; margin: 0 0 .2em; }
+  h2 { font-size: .8rem; margin: 1.8em 6px .5em; text-transform: uppercase; letter-spacing: .07em; color: var(--suave); }
+  p.intro { color: var(--suave); margin: 0 0 16px; }
+  input[type="search"] { width: 100%; box-sizing: border-box; padding: 11px 14px; font: inherit; color: inherit; background: #111827; border: 1px solid var(--linea); border-radius: 12px; }
+  input[type="search"]:focus { outline: 2px solid var(--acento); outline-offset: 1px; }
+  details.tema { border: 1px solid var(--linea); background: #111827; border-radius: 14px; margin: 8px 0; scroll-margin-top: 16px; }
+  details.tema > summary { cursor: pointer; padding: 13px 16px; font-weight: 600; list-style: none; display: flex; gap: 10px; align-items: center; }
+  details.tema > summary::-webkit-details-marker { display: none; }
+  details.tema > summary::after { content: ""; margin-left: auto; flex: none; width: 8px; height: 8px; border: solid var(--suave); border-width: 0 1.8px 1.8px 0; transform: rotate(-45deg); transition: transform .15s; }
+  details.tema[open] > summary::after { transform: rotate(45deg); }
+  details.tema:target, details.tema.destacado { border-color: var(--acento); box-shadow: 0 0 0 3px rgba(59, 130, 246, .3); }
+  .cuerpo { padding: 0 16px 14px; }
+  .cuerpo > p:first-child { margin-top: 0; }
+  h3 { font-size: .95rem; margin: 1em 0 .2em; }
+  .auto { border-left: 4px solid #4ade80; padding: 6px 12px 6px 2em; background: rgba(74, 222, 128, .08); border-radius: 0 8px 8px 0; margin: .3em 0; }
+  ol, ul { padding-left: 1.3em; margin: .3em 0; }
+  li { margin: .2em 0; }
+  details.mas { margin-top: 10px; }
+  details.mas > summary { cursor: pointer; color: var(--acento); font-size: .92rem; }
+  details.mas[open] > summary { margin-bottom: .4em; }
+  details.mas, details.mas li, details.mas p { font-size: .93rem; color: #c9d3e0; }
   kbd { font: inherit; font-size: .9em; padding: 1px 6px; border: 1px solid rgba(128,128,128,.5); border-radius: 4px; }
-  .pie { font-size: .9rem; opacity: .8; margin-top: 2em; }
+  code { font-size: .9em; }
+  .vacio { color: var(--suave); margin: 14px 6px; }
+  .pie { font-size: .9rem; color: var(--suave); margin-top: 2em; }
   a { color: var(--acento); }
 </style>
 </head>
 <body>
-<h1>Ayuda y soluciones</h1>
-<p>Interpreter Pro avisa cuando algo no funciona como debería. Casi siempre lo resuelve solo; esta página explica, para cada aviso, qué ha ocurrido, qué hace la aplicación automáticamente y qué puede hacer usted si el aviso se repite.</p>
+<h1>Ayuda</h1>
+<p class="intro">Pulse un tema para verlo. Los avisos de la aplicación traen aquí directamente.</p>
+<input id="buscar" type="search" placeholder="Buscar en la ayuda (por ejemplo: tarjeta gráfica, VB-Cable, traducción)" aria-label="Buscar en la ayuda">
 
-<nav aria-label="Avisos">
-  <ul>
-    <li><a href="#live-captions">Live Captions no oye la conversación</a></li>
-    <li><a href="#tarjeta-grafica">La tarjeta gráfica aparece como lenta</a></li>
-    <li><a href="#descarga">No se pudo descargar un modelo</a></li>
-    <li><a href="#altavoces">Se dejó de escuchar los altavoces</a></li>
-    <li><a href="#error-transcripcion">Error de transcripción</a></li>
-    <li><a href="#ventana-flotante">No se pudo abrir la ventana flotante</a></li>
-    <li><a href="#otra-pestana">Otra pestaña está escuchando</a></li>
-    <li><a href="#actualizaciones">Buscar actualizaciones</a></li>
-    <li><a href="#traduccion">Traducción</a></li>
-  </ul>
-</nav>
+<h2 data-grupo>Uso</h2>
 
-<section id="live-captions">
-  <h2>Los subtítulos en directo de Windows (Live Captions) no oyen la conversación</h2>
-  <p>Solo en el programa para Windows 11. Live Captions escribe el texto en vivo más rápido, pero únicamente oye dos cosas: los <strong>altavoces predeterminados de Windows</strong> y, si está activado, el <strong>micrófono predeterminado de Windows</strong>. Si la conversación llega por otro dispositivo (por ejemplo, el micrófono, o CABLE Output de VB-Cable, que para Windows es un micrófono), Live Captions no la oye.</p>
-  <h3>Qué hace la aplicación sola</h3>
-  <ul class="auto">
-    <li>Al pulsar Empezar, configura Live Captions para que oiga lo mismo que Interpreter Pro: el sonido del equipo, el micrófono o ambos.</li>
-    <li>Si Live Captions no escribe nada mientras Interpreter Pro sí lo hace, mira primero dónde suena el audio (programa 0.8 o posterior). Si la llamada suena en una salida que no es la predeterminada de Windows (por ejemplo, la aplicación de llamadas envía el sonido a unos auriculares y la salida predeterminada son los altavoces), hace de esa salida la predeterminada y vuelve a abrir Live Captions. El aviso tiene un botón para volver a la salida anterior.</li>
-    <li>Si no es eso, activa en Live Captions «Incluir audio del micrófono» y el sonido del equipo, y vuelve a abrir las dos ventanas ocultas de Live Captions. Lo recuerda para las próximas veces.</li>
-    <li>Si Live Captions no se puede abrir, lo vuelve a intentar sola una vez.</li>
-    <li>Mientras tanto, el texto en vivo lo escribe Interpreter Pro, con la misma precisión: la transcripción nunca se detiene.</li>
-  </ul>
-  <h3>Qué puede hacer usted si se repite</h3>
-  <ol>
-    <li>Abra <strong>Configuración de Windows › Sistema › Sonido</strong> y compruebe que, en «Entrada», el dispositivo predeterminado es el mismo micrófono que eligió en los Ajustes de Interpreter Pro. Si usa VB-Cable para la llamada, elija <strong>CABLE Output</strong> como dispositivo de entrada predeterminado.</li>
-    <li>Si la llamada suena por unos auriculares o altavoces concretos, compruebe que son la salida predeterminada de Windows.</li>
-    <li>En Ajustes › Opciones avanzadas › Información técnica, pulse «Comprobar la ruta del audio» durante una llamada: muestra la salida y el micrófono predeterminados de Windows, cuánto suena cada salida y qué oye Live Captions.</li>
-    <li>Pulse el botón «Volver a abrir Live Captions» del aviso.</li>
-    <li>Si prefiere comprobarlo a mano: abra Live Captions con <kbd>Win</kbd> + <kbd>Ctrl</kbd> + <kbd>L</kbd>, pulse el engranaje › Preferencias y active «Incluir audio del micrófono» (en las versiones más recientes de Windows 11: «Sonido del sistema y micrófono»).</li>
-  </ol>
-</section>
+<details class="tema" id="audio">
+  <summary>Qué audio escucha y cómo elegirlo</summary>
+  <div class="cuerpo">
+    <p>En <strong>Ajustes › Audio</strong> elija el micrófono, el sonido del equipo (llamadas, reuniones, vídeos) o ambos.</p>
+    <ul>
+      <li><strong>Programa para Windows:</strong> oye los altavoces directamente.</li>
+      <li><strong>Navegador:</strong> el sonido del equipo llega con VB-Cable (CABLE Output) o compartiendo la pantalla con «Compartir el audio».</li>
+      <li><strong>Teléfonos y tabletas:</strong> solo el micrófono.</li>
+    </ul>
+    <details class="mas"><summary>Más detalles</summary>
+      <ul>
+        <li>Si no elige un dispositivo, se usan los de comunicaciones de Windows.</li>
+        <li>La reducción de ruido quita ruidos constantes (ventilador, aire acondicionado, murmullo) y baja algo la música instrumental. La música con canto se oye como voz. Usa algo más de procesador.</li>
+        <li>Si los dispositivos aparecen sin nombre, pulse «Mostrar los nombres de los dispositivos» en Ajustes › Audio.</li>
+      </ul>
+    </details>
+  </div>
+</details>
 
-<section id="tarjeta-grafica">
-  <h2>La tarjeta gráfica aparece como lenta o no se usa</h2>
-  <p>En un ordenador con tarjeta gráfica, el modelo Whisper large-v3-turbo revisa cada frase en ella para mejorar la precisión. Antes de usarla, la aplicación mide cuánto tarda en revisar una frase de prueba de 3 segundos:</p>
-  <ul>
-    <li><strong>Hasta 1,5 s:</strong> corrección normal; la frase suele salir ya corregida.</li>
-    <li><strong>De 1,5 a 8 s:</strong> corrección diferida. Kroko muestra la frase al momento y la tarjeta gráfica la corrige en su sitio unos segundos después. Las frases muy cortas («Sí», «Okay») solo se quedan con Kroko si ya hay otras esperando.</li>
-    <li><strong>Más de 8 s</strong> (por ejemplo, una gráfica integrada antigua): la corrección no llegaría a tiempo y la aplicación usa solo Kroko.</li>
-  </ul>
-  <p>Una tarjeta gráfica potente puede dar una prueba lenta si en ese momento la ocupa otro programa (un juego, un editor de vídeo, otra pestaña con la aplicación). En Ajustes › Opciones avanzadas › Información técnica se ve el resultado de la prueba con su desglose (audio, codificador y texto), útil para saber dónde se pierde el tiempo.</p>
-  <h3>Qué hace la aplicación sola</h3>
-  <ul class="auto">
-    <li>Si la prueba pasa de 8 s, la repite sola dos veces más (a los 8 y a los 30 segundos). Basta con que una salga por debajo para usar la tarjeta gráfica.</li>
-    <li>Solo si las tres pasan de 8 s, y la ventana estaba a la vista, recuerda el resultado durante 7 días; después vuelve a probar sola.</li>
-    <li>En corrección diferida, si las correcciones reales llegan pronto, pasa sola a la corrección normal.</li>
-    <li>Desde la versión 1.5.0, la corrección no se desactiva sola durante la sesión. Si la tarjeta gráfica se retrasa, pasa a corrección diferida (la frase se corrige en su sitio unos segundos después) y vuelve a la normal cuando se recupera.</li>
-    <li>El texto final de cada frase es el de Whisper. Solo se queda el de Kroko en una frase concreta si Whisper no escribió nada válido (un ruido, una traducción, o una parte omitida en una conversación con los dos idiomas); la frase siguiente vuelve a corregirse.</li>
-    <li>Si el modelo de la tarjeta gráfica falla o deja de responder, se vuelve a cargar solo desde la copia guardada en el equipo, sin descargar nada.</li>
-    <li>El programa para Windows mantiene la prioridad de la aplicación aunque su ventana esté minimizada o tapada por la llamada.</li>
-    <li>Mientras tanto, Kroko escribe y corrige el texto en el procesador: la transcripción nunca se detiene.</li>
-  </ul>
-  <h3>Qué puede hacer usted si se repite</h3>
-  <ol>
-    <li>Cierre los programas que usen la tarjeta gráfica (juegos, editores de vídeo o de imagen, otras pestañas con Interpreter Pro) y pulse <strong>«Volver a probar la tarjeta gráfica»</strong> en el aviso.</li>
-    <li>Actualice el controlador de la tarjeta gráfica desde la página del fabricante (AMD Software: Adrenalin Edition, NVIDIA App o Intel Arc Control) y actualice el navegador.</li>
-    <li>En un portátil, conéctelo a la corriente: con batería, Windows reduce la potencia de la tarjeta gráfica.</li>
-    <li>En Chrome o Edge, compruebe en <code>chrome://gpu</code> que «WebGPU» aparece como disponible por hardware.</li>
-  </ol>
-</section>
+<details class="tema" id="tarjeta-grafica">
+  <summary>Corrección con la tarjeta gráfica</summary>
+  <div class="cuerpo">
+    <p>Kroko escribe el texto mientras se habla, en el procesador. Con una tarjeta gráfica compatible, <strong>Whisper</strong> revisa además cada frase para que tenga menos errores.</p>
+    <p>Se activa o desactiva en <strong>Ajustes › Transcripción › Corregir cada frase con la tarjeta gráfica</strong>. Sin ella, todo sigue funcionando en el procesador. El cambio se aplica al pulsar Empezar.</p>
+    <h3>Si aparece como lenta o no se usa</h3>
+    <ol>
+      <li>Cierre los programas que usen la tarjeta gráfica (juegos, editores de vídeo, otras pestañas con Interpreter Pro) y pulse «Volver a probar la tarjeta gráfica» en el aviso.</li>
+      <li>Actualice el controlador de la tarjeta gráfica y el navegador.</li>
+      <li>En un portátil, conéctelo a la corriente.</li>
+    </ol>
+    <details class="mas"><summary>Más detalles</summary>
+      <p>Antes de usarla se mide cuánto tarda en revisar una frase de prueba de 3 segundos:</p>
+      <ul>
+        <li><strong>Hasta 1,5 s:</strong> corrección normal; la frase suele salir ya corregida.</li>
+        <li><strong>De 1,5 a 8 s:</strong> corrección diferida: la frase aparece al momento y se corrige en su sitio unos segundos después.</li>
+        <li><strong>Más de 8 s:</strong> se usa solo Kroko. La prueba se repite sola a los 8 y a los 30 segundos; solo si las tres son lentas se recuerda durante 7 días.</li>
+      </ul>
+      <p>La aplicación lo resuelve sola:</p>
+      <ul class="auto">
+        <li>Si la tarjeta gráfica se retrasa, pasa a corrección diferida y vuelve a la normal cuando se recupera.</li>
+        <li>Si el modelo falla, se vuelve a cargar desde la copia guardada, sin descargar nada.</li>
+        <li>Si Whisper no escribe nada válido en una frase (un ruido, una traducción o una parte omitida), se queda la de Kroko.</li>
+        <li>La transcripción nunca se detiene.</li>
+      </ul>
+      <p>El resultado de la prueba y su desglose están en Ajustes › Opciones avanzadas › Información técnica. En Chrome o Edge, <code>chrome://gpu</code> indica si WebGPU funciona por hardware. Modelo: Whisper large-v3-turbo (unos 1,3 GB la primera vez).</p>
+    </details>
+  </div>
+</details>
 
-<section id="descarga">
-  <h2>No se pudo descargar un modelo</h2>
-  <p>La primera vez, la aplicación descarga los modelos de reconocimiento (unos 225 MB, y 1,4 GB más con tarjeta gráfica). Si la conexión se corta, la descarga no se completa.</p>
-  <h3>Qué hace la aplicación sola</h3>
-  <ul class="auto">
-    <li>Reintenta cada archivo varias veces y continúa donde quedó, sin empezar de cero.</li>
-    <li>Si aun así no termina, usa un modelo más ligero en esa sesión y sigue descargando en segundo plano; al terminar, activa sola el modelo de máxima precisión.</li>
-    <li>Cada modelo se descarga una sola vez y queda guardado en el equipo. Al pulsar Empezar se comprueba que la copia guardada está completa y se carga desde el disco: la información técnica dice «cargando el modelo guardado en este equipo». Si la copia está dañada, se borra y se descarga de nuevo una sola vez.</li>
-    <li>Si el navegador no pudo guardar el modelo (poco espacio libre o navegación privada), lo avisa, porque se descargaría en cada sesión, y pide al navegador almacenamiento permanente.</li>
-  </ul>
-  <h3>Qué puede hacer usted si se repite</h3>
-  <ol>
-    <li>Compruebe la conexión a Internet y pulse «Reintentar» en el aviso.</li>
-    <li>Si está en una red de empresa o con VPN, pruebe con otra red: algunas bloquean <code>huggingface.co</code>, de donde se descargan los modelos.</li>
-    <li>Compruebe que el disco tiene al menos 3 GB libres.</li>
-  </ol>
-</section>
+<details class="tema" id="traduccion">
+  <summary>Traducción</summary>
+  <div class="cuerpo">
+    <p>Con <strong>Ajustes › Traducción › Traducir cada frase</strong>, el inglés se traduce al español y el español al inglés al terminar cada frase. Todo se hace en este equipo.</p>
+    <ul>
+      <li><strong>Traductor «Automático»:</strong> el de Chrome si está descargado (algo más preciso); si no, Firefox Translations. Elija «Firefox Translations» para usar siempre el traductor libre.</li>
+      <li><strong>Corregir la traducción con la tarjeta gráfica:</strong> Qwen3 4B la mejora unos 2 segundos después y trata de «usted». Desactívelo si el equipo va lento.</li>
+    </ul>
+    <h3>Si no traduce</h3>
+    <ol>
+      <li>«No se pudo cargar el traductor»: compruebe el espacio libre y que la navegación no sea privada, y pulse «Volver a intentar».</li>
+      <li>Si aparece «Descargar el traductor de Chrome», púlselo una vez (Chrome lo exige); mientras tanto se usa Firefox Translations.</li>
+    </ol>
+    <details class="mas"><summary>Más detalles</summary>
+      <ul class="auto">
+        <li>La primera vez descarga el traductor (unos 50 MB) y después funciona sin internet.</li>
+        <li>Si el traductor falla, se vuelve a preparar solo con la frase siguiente.</li>
+        <li>Si la corrección no carga, sigue la traducción rápida. Si se acumulan frases, las más antiguas se quedan sin corregir para no retrasar las nuevas.</li>
+        <li>Cuando una frase se corrige después, se vuelve a traducir; mientras tanto, la traducción anterior se ve atenuada.</li>
+      </ul>
+      <p>En la prueba de traductores (Ajustes › Opciones avanzadas), Firefox + Qwen3 4B obtuvo 73,5 puntos, el traductor de Chrome 70,9 y Firefox solo 69,2. El traductor de Chrome no existe dentro del programa para Windows.</p>
+    </details>
+  </div>
+</details>
 
-<section id="altavoces">
-  <h2>Se dejó de escuchar los altavoces de Windows</h2>
-  <p>Solo en el programa para Windows. Ocurre cuando desaparece la salida de audio que se estaba escuchando, por ejemplo al desconectar unos auriculares o al cambiar la salida predeterminada.</p>
-  <h3>Qué hace la aplicación sola</h3>
-  <ul class="auto">
-    <li>Si sigue «la salida predeterminada de Windows» y esta cambia, pasa a la nueva sin cortar la sesión.</li>
-    <li>Si la salida deja de funcionar, la vuelve a abrir sola tres veces (con la predeterminada si la elegida ya no existe) y, si no lo consigue, vuelve a empezar la escucha una vez.</li>
-  </ul>
-  <h3>Qué puede hacer usted si se repite</h3>
-  <ol>
-    <li>Compruebe en el icono de sonido de la barra de tareas que hay una salida de audio activa.</li>
-    <li>En Ajustes › Audio › Sonido del equipo, elija la opción «Predeterminado - …» para que la aplicación siga siempre a la salida de audio en uso.</li>
-    <li>Pulse «Volver a empezar la escucha» en el aviso.</li>
-  </ol>
-</section>
+<details class="tema" id="actualizaciones">
+  <summary>Actualizaciones</summary>
+  <div class="cuerpo">
+    <p>La página se actualiza sola al abrirse. El programa para Windows busca versiones nuevas al abrirse y cada 6 horas, y se actualiza al reiniciarse.</p>
+    <p>Para comprobarlo ahora: <strong>Ajustes › Versión y actualizaciones › Buscar actualizaciones</strong>.</p>
+    <details class="mas"><summary>Más detalles</summary>
+      <p>«Actualizar ahora» nunca recarga en medio de una transcripción. El programa conserva la carpeta «datos» al actualizarse.</p>
+      <p><a href="https://github.com/PoldKent/Interpreter-Pro/releases" target="_blank" rel="noopener">Todas las versiones</a> · <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Lista de cambios</a></p>
+    </details>
+  </div>
+</details>
 
-<section id="error-transcripcion">
-  <h2>Error de transcripción</h2>
-  <p>El motor de reconocimiento de voz falló a mitad de la sesión, normalmente por falta de memoria en el equipo.</p>
-  <h3>Qué hace la aplicación sola</h3>
-  <ul class="auto">
-    <li>Vuelve a empezar la escucha una vez de forma automática. El texto anterior se conserva.</li>
-  </ul>
-  <h3>Qué puede hacer usted si se repite</h3>
-  <ol>
-    <li>Cierre pestañas y programas que no necesite para liberar memoria y pulse «Volver a empezar la escucha».</li>
-    <li>Si el equipo tiene 4 GB de memoria, evite tener abierta a la vez la prueba de precisión.</li>
-    <li>Si el error continúa, active en Ajustes › Privacidad y datos «Compartir información técnica»: el informe ayuda a corregirlo.</li>
-  </ol>
-</section>
+<h2 data-grupo>Avisos y soluciones</h2>
 
-<section id="ventana-flotante">
-  <h2>No se pudo abrir la ventana flotante</h2>
-  <p>El navegador solo permite abrir la ventana flotante justo después de un clic, y algunos navegadores no admiten ventanas siempre visibles.</p>
-  <h3>Qué hace la aplicación sola</h3>
-  <ul class="auto">
-    <li>Muestra los subtítulos en la ventana principal para no perder nada.</li>
-  </ul>
-  <h3>Qué puede hacer usted si se repite</h3>
-  <ol>
-    <li>Pulse «Abrir la ventana flotante» en el aviso (ese clic basta para que el navegador la permita).</li>
-    <li>Use Google Chrome o Microsoft Edge actualizados; en Firefox y Safari la ventana no puede quedar siempre visible.</li>
-    <li>Si el navegador bloqueó la ventana emergente, permítalas para este sitio desde el icono de la barra de direcciones.</li>
-  </ol>
-</section>
+<details class="tema" id="descarga">
+  <summary>No se pudo descargar un modelo</summary>
+  <div class="cuerpo">
+    <p>La primera vez se descargan los modelos (unos 225 MB, y 1,3 GB más con tarjeta gráfica). Si la conexión se corta, la descarga no termina.</p>
+    <ul class="auto">
+      <li>Reintenta cada archivo y continúa donde quedó. Mientras tanto usa un modelo más ligero.</li>
+    </ul>
+    <ol>
+      <li>Compruebe la conexión y pulse «Reintentar».</li>
+      <li>En una red de empresa o con VPN, pruebe otra red: algunas bloquean <code>huggingface.co</code>.</li>
+      <li>Deje al menos 3 GB libres en el disco.</li>
+    </ol>
+    <details class="mas"><summary>Más detalles</summary>
+      <ul>
+        <li>Cada modelo se descarga una sola vez y queda guardado. Al pulsar Empezar se comprueba que la copia está completa; si está dañada, se descarga de nuevo una vez.</li>
+        <li>Si el navegador no pudo guardarlo (poco espacio o navegación privada), lo avisa, porque se descargaría en cada sesión.</li>
+      </ul>
+    </details>
+  </div>
+</details>
 
-<section id="otra-pestana">
-  <h2>Otra pestaña de Interpreter Pro está escuchando</h2>
-  <p>Cada pestaña carga sus propios modelos. Con dos trabajando a la vez, el procesador se reparte y el texto llega con retraso.</p>
-  <h3>Qué puede hacer usted</h3>
-  <ol>
-    <li>Pulse «Detener la otra pestaña» en el aviso: las demás pestañas de la aplicación se detienen solas.</li>
-    <li>Si la otra pestaña es la prueba de precisión, deténgala o ciérrela desde esa pestaña.</li>
-  </ol>
-</section>
+<details class="tema" id="live-captions">
+  <summary>Live Captions no oye la conversación</summary>
+  <div class="cuerpo">
+    <p>Solo en el programa para Windows 11. Live Captions solo oye la <strong>salida</strong> y el <strong>micrófono predeterminados de Windows</strong>.</p>
+    <ul class="auto">
+      <li>Al pulsar Empezar, la aplicación configura Live Captions para que oiga lo mismo que ella, y lo corrige sola si deja de oír.</li>
+      <li>Mientras tanto, el texto en vivo lo escribe Interpreter Pro: la transcripción no se detiene.</li>
+    </ul>
+    <ol>
+      <li>En Configuración de Windows › Sistema › Sonido, ponga como predeterminados la salida de la llamada y el micrófono que usa (con VB-Cable, <strong>CABLE Output</strong>).</li>
+      <li>Pulse «Volver a abrir Live Captions» en el aviso.</li>
+    </ol>
+    <details class="mas"><summary>Más detalles</summary>
+      <ul>
+        <li>Si la llamada suena en una salida que no es la predeterminada, la aplicación la hace predeterminada y vuelve a abrir Live Captions. El aviso permite volver a la anterior.</li>
+        <li>Si no basta, activa en Live Captions «Incluir audio del micrófono» y lo recuerda. Si no se abre, lo intenta otra vez.</li>
+        <li>«Comprobar la ruta del audio» (Ajustes › Opciones avanzadas › Información técnica) muestra durante una llamada qué oye cada dispositivo.</li>
+        <li>A mano: <kbd>Win</kbd> + <kbd>Ctrl</kbd> + <kbd>L</kbd> › engranaje › Preferencias › «Incluir audio del micrófono».</li>
+      </ul>
+    </details>
+  </div>
+</details>
 
-<section id="actualizaciones">
-  <h2>Buscar actualizaciones</h2>
-  <p>La aplicación web se actualiza sola cada vez que se abre. El programa para Windows busca versiones nuevas al abrirse y cada 6 horas, las descarga en segundo plano y las instala al reiniciarse, sin tocar la carpeta «datos».</p>
-  <p>Para comprobarlo en el momento, abra <strong>Ajustes › Versión y actualizaciones › Buscar actualizaciones</strong>. Si hay una versión nueva de la página, el botón «Actualizar ahora» la carga (nunca en medio de una transcripción). Si la hay del programa para Windows (versión 0.7 o posterior), se descarga y aparece el aviso «Reiniciar y actualizar».</p>
-  <p>Todas las versiones: <a href="https://github.com/PoldKent/Interpreter-Pro/releases" target="_blank" rel="noopener">página de versiones en GitHub</a> · <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener">lista de cambios</a>.</p>
-</section>
+<details class="tema" id="altavoces">
+  <summary>Se dejó de escuchar los altavoces</summary>
+  <div class="cuerpo">
+    <p>Solo en el programa para Windows: desapareció la salida de audio (por ejemplo, se desconectaron unos auriculares).</p>
+    <ul class="auto">
+      <li>Pasa sola a la nueva salida predeterminada o vuelve a abrir la anterior, sin cortar la sesión.</li>
+    </ul>
+    <ol>
+      <li>Compruebe que hay una salida de audio activa en la barra de tareas.</li>
+      <li>En Ajustes › Audio › Sonido del equipo, elija «Predeterminado» para seguir siempre la salida en uso.</li>
+      <li>Pulse «Volver a empezar la escucha» en el aviso.</li>
+    </ol>
+  </div>
+</details>
 
-<section id="traduccion">
-  <h2>Traducción</h2>
-  <p>Con «Traducir cada frase» activado (Ajustes › Traducción), cada frase en inglés se traduce al español y cada frase en español al inglés en cuanto termina. Todo se hace en este equipo, sin enviar nada a internet.</p>
-  <ul>
-    <li><strong>Traducción rápida</strong>, al instante: en Chrome, su traductor integrado (algo más preciso); en el programa para Windows y en otros navegadores, Firefox Translations, el traductor libre de Mozilla. Con «Traductor» puede elegir siempre Firefox Translations.</li>
-    <li><strong>Corrección con la tarjeta gráfica</strong>, unos 2 segundos después, si el equipo tiene una tarjeta gráfica compatible: Qwen3 4B (libre) revisa la traducción al español, trata de «usted» y traduce el español al inglés con el contexto de la conversación. La primera vez descarga unos 2,8 GB.</li>
-  </ul>
-  <h3>Qué hace la aplicación por sí sola</h3>
-  <ul>
-    <li>La primera vez descarga el traductor (unos 50 MB) y lo guarda en el equipo; después funciona sin internet. El avance se ve en Ajustes › Traducción.</li>
-    <li>Si la descarga se interrumpe o el traductor falla, lo vuelve a preparar solo con la frase siguiente, con Firefox Translations.</li>
-    <li>Si la corrección con la tarjeta gráfica no carga, sigue con la traducción rápida y lo vuelve a intentar en la próxima sesión. Si una corrección no parece una traducción, se queda la traducción rápida. Si se acumulan frases, las más antiguas se quedan sin corregir para no retrasar las nuevas.</li>
-    <li>Cuando una frase se corrige después (por ejemplo, con Whisper), la vuelve a traducir; mientras tanto, la traducción anterior se ve atenuada.</li>
-  </ul>
-  <h3>Qué puede hacer usted</h3>
-  <ul>
-    <li><strong>«No se pudo cargar el traductor»</strong>: compruebe que hay espacio libre en el disco y que la navegación no es privada, y pulse «Volver a intentar». La primera descarga necesita conexión a internet.</li>
-    <li><strong>Traductor de Chrome</strong>: Chrome solo permite descargarlo después de pulsar un botón. Si Ajustes › Traducción muestra «Descargar el traductor de Chrome», púlselo una vez; mientras tanto se usa Firefox Translations.</li>
-    <li>Si el equipo va lento durante las llamadas, desactive «Mejorar la traducción con la tarjeta gráfica»: la tarjeta gráfica queda libre para la transcripción.</li>
-    <li>Para elegir cómo se ve la traducción (debajo, en dos columnas o solo la traducción), use «Cómo mostrarla» en Ajustes › Traducción.</li>
-  </ul>
-</section>
+<details class="tema" id="error-transcripcion">
+  <summary>Error de transcripción</summary>
+  <div class="cuerpo">
+    <p>El reconocimiento de voz falló, normalmente por falta de memoria. La aplicación vuelve a empezar sola una vez y conserva el texto.</p>
+    <ol>
+      <li>Cierre pestañas y programas que no necesite y pulse «Volver a empezar la escucha».</li>
+      <li>Si se repite, active «Compartir información técnica» en Ajustes › Privacidad y datos: ayuda a corregirlo.</li>
+    </ol>
+  </div>
+</details>
 
+<details class="tema" id="ventana-flotante">
+  <summary>No se pudo abrir la ventana flotante</summary>
+  <div class="cuerpo">
+    <p>El navegador solo la abre justo después de un clic. Mientras tanto, los subtítulos se muestran en la ventana principal.</p>
+    <ol>
+      <li>Pulse «Abrir la ventana flotante» en el aviso.</li>
+      <li>Use Chrome o Edge actualizados: en Firefox y Safari no puede quedar siempre visible.</li>
+      <li>Si se bloqueó la ventana emergente, permítala desde la barra de direcciones.</li>
+    </ol>
+  </div>
+</details>
+
+<details class="tema" id="otra-pestana">
+  <summary>Otra pestaña está escuchando</summary>
+  <div class="cuerpo">
+    <p>Dos pestañas a la vez se reparten el procesador y el texto se retrasa.</p>
+    <ol>
+      <li>Pulse «Detener la otra pestaña» en el aviso.</li>
+      <li>Si la otra es la prueba de precisión, deténgala desde esa pestaña.</li>
+    </ol>
+  </div>
+</details>
+
+<p id="vacio" class="vacio" hidden>No hay temas con esas palabras.</p>
 <p class="pie"><a href="./">Volver a Interpreter Pro</a></p>
+
+<script>
+  // El ancla (#tarjeta-grafica…) abre su tema; el buscador muestra solo los temas que contienen todas las palabras.
+  const temas = [...document.querySelectorAll('details.tema')];
+  function abrirAncla() {
+    const t = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (t && t.matches('details.tema')) { t.open = true; t.scrollIntoView({ block: 'start' }); }
+  }
+  addEventListener('hashchange', abrirAncla);
+  abrirAncla();
+  const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  document.getElementById('buscar').addEventListener('input', (e) => {
+    const palabras = norm(e.target.value).split(/\s+/).filter(Boolean);
+    let n = 0;
+    for (const t of temas) {
+      const si = palabras.every((p) => norm(t.textContent).includes(p));
+      t.hidden = !si;
+      t.classList.toggle('destacado', si && palabras.length > 0);
+      if (si) n++;
+      if (palabras.length) t.open = si;
+      for (const m of t.querySelectorAll('details.mas')) m.open = si && palabras.length > 0 && palabras.some((p) => norm(m.textContent).includes(p));
+    }
+    for (const h of document.querySelectorAll('h2[data-grupo]')) h.hidden = palabras.length > 0;
+    document.getElementById('vacio').hidden = n > 0;
+  });
+</script>
 </body>
 </html>

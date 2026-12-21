@@ -5,15 +5,13 @@
 import { MT_SENTENCES } from './mt-bench-data.js';
 import { LocalMT } from './local-mt.js';
 
-const TJS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
-
 export const CANDIDATES = [
   { id: 'firefox', name: 'Firefox Translations (el actual)', note: 'Libre (MPL-2.0) · procesador · 50 MB', kind: 'firefox', def: true },
-  { id: 'opus', name: 'Opus-MT de la Universidad de Helsinki', note: 'Libre (CC-BY 4.0) · tarjeta gráfica · unos 600 MB', kind: 'marian', models: { en: 'onnx-community/opus-mt-en-es', es: 'onnx-community/opus-mt-es-en' }, def: true },
-  { id: 'qwen3-1.7b', name: 'Qwen3 1.7B con contexto', note: 'Libre (Apache 2.0) · tarjeta gráfica · unos 1,3 GB', kind: 'llm', ids: ['onnx-community/Qwen3-1.7B-ONNX'], def: true },
-  { id: 'smollm3', name: 'SmolLM3 3B con contexto', note: 'Libre (Apache 2.0) · tarjeta gráfica · unos 2 GB', kind: 'llm', ids: ['HuggingFaceTB/SmolLM3-3B-ONNX', 'onnx-community/SmolLM3-3B-ONNX'], noThink: '/no_think', def: true },
-  { id: 'qwen3-4b', name: 'Qwen3 4B con contexto', note: 'Libre (Apache 2.0) · tarjeta gráfica · unos 2,8 GB', kind: 'llm', ids: ['onnx-community/Qwen3-4B-ONNX', 'webgpu/Qwen3-4B-ONNX'], def: true },
-  { id: 'chrome', name: 'Traductor integrado de Chrome (de Google)', note: 'NO libre, como referencia · sin conexión · solo Chrome 138+', kind: 'chrome', def: true },
+  { id: 'opus', name: 'Opus-MT de la Universidad de Helsinki', note: 'Libre (CC-BY 4.0) · tarjeta gráfica o procesador · unos 600 MB', kind: 'marian', models: { en: 'onnx-community/opus-mt-en-es', es: 'onnx-community/opus-mt-es-en' }, def: true },
+  { id: 'qwen3-1.7b', name: 'Qwen3 1.7B con contexto', note: 'Libre (Apache 2.0) · tarjeta gráfica · unos 1,3 GB', kind: 'llm', ids: ['onnx-community/Qwen3-1.7B-ONNX'], dtypes: ['q4f16', 'fp16'], def: true },
+  { id: 'smollm3', name: 'SmolLM3 3B con contexto', note: 'Libre (Apache 2.0) · tarjeta gráfica · unos 2 GB', kind: 'llm', ids: ['HuggingFaceTB/SmolLM3-3B-ONNX'], noThink: '/no_think', def: true },
+  { id: 'qwen3-4b', name: 'Qwen3 4B con contexto', note: 'Libre (Apache 2.0) · tarjeta gráfica · unos 2,8 GB', kind: 'llm', ids: ['onnx-community/Qwen3-4B-ONNX'], dtypes: ['q4f16', 'fp16'], def: true },
+  { id: 'chrome', name: 'Traductor integrado de Chrome (de Google)', note: 'NO libre, como referencia · sin conexión · solo Chrome 138+ · antes pulse «Preparar el traductor de Chrome»', kind: 'chrome', def: true },
 ];
 
 // ---------- chrF (caracteres, n = 1..6, beta = 2), como sacrebleu sin espacios ----------
@@ -42,95 +40,124 @@ export function chrf(hyp, ref) {
 
 const quantile = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : 0; };
 
-function prompts(lang, ctx, text, noThink) {
-  if (lang === 'en') {
-    return [
-      { role: 'system', content: `${noThink ? noThink + '\n' : ''}Eres intérprete profesional en llamadas telefónicas y consultas médicas. Traduce del inglés al español de Latinoamérica. Trata de «usted» a la otra persona. Conserva nombres propios y marcas. Responde solo con la traducción de la frase indicada, sin comillas ni explicaciones.` },
-      { role: 'user', content: `${ctx ? `Contexto de la conversación (no lo traduzcas):\n${ctx}\n\n` : ''}Frase a traducir:\n${text}` },
-    ];
+// ---------- Traductor integrado de Chrome ----------
+// Chrome solo deja descargar sus modelos de traducción justo después de un clic, y en la primera prueba no aceptó
+// pedir los dos sentidos con el mismo clic. Por eso la página tiene un botón propio, «Preparar el traductor de
+// Chrome»: cada pulsación pide UN sentido que aún no esté listo. Cuando los dos dicen «available», la prueba los
+// crea sin clic.
+const CHROME_DIRS = [['en', 'es'], ['es', 'en']];
+const chromeTr = {};
+export async function chromeState() {
+  if (!('Translator' in self)) return { ok: false, text: 'Este navegador no tiene el traductor integrado (necesita Chrome 138 o posterior en el ordenador).' };
+  const st = {};
+  for (const [a, b] of CHROME_DIRS) {
+    // availability() a veces no responde (por ejemplo, sin el componente de traducción): máximo 8 s.
+    try { st[a] = chromeTr[a] ? 'available' : await Promise.race([self.Translator.availability({ sourceLanguage: a, targetLanguage: b }), new Promise((r) => setTimeout(() => r('sin respuesta'), 8000))]); } catch (e) { st[a] = 'error'; }
   }
-  return [
-    { role: 'system', content: `${noThink ? noThink + '\n' : ''}You are a professional interpreter for phone calls and medical appointments. Translate from Spanish into natural American English. Keep names and brands. Reply only with the translation of the given sentence, without quotes or explanations.` },
-    { role: 'user', content: `${ctx ? `Conversation context (do not translate it):\n${ctx}\n\n` : ''}Sentence to translate:\n${text}` },
-  ];
+  const name = { available: 'listo', downloadable: 'sin descargar', downloading: 'descargando', unavailable: 'no disponible', error: 'error', 'sin respuesta': 'Chrome no responde' };
+  return { ok: st.en === 'available' && st.es === 'available', st, text: `Inglés → español: ${name[st.en] || st.en}. Español → inglés: ${name[st.es] || st.es}.` };
+}
+// Llamar directamente desde el manejador del clic, sin ningún await antes.
+export function prepareChrome(onProgress = () => {}) {
+  if (!('Translator' in self)) return Promise.reject(new Error('Este navegador no tiene el traductor integrado.'));
+  const next = CHROME_DIRS.find(([a]) => !chromeTr[a]);
+  if (!next) return Promise.resolve();
+  const [a, b] = next;
+  return self.Translator.create({
+    sourceLanguage: a, targetLanguage: b,
+    monitor: (m) => m.addEventListener('downloadprogress', (e) => onProgress(`${a.toUpperCase()} → ${b.toUpperCase()}: descargando ${Math.round(e.loaded * 100)} %`)),
+  }).then((t) => { chromeTr[a] = t; });
 }
 
-const clean = (t) => (t || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/^\s*(Traducción|Translation)\s*:\s*/i, '').replace(/^["«“]|["»”]$/g, '').trim().split('\n').filter(Boolean)[0] || '';
-
-// El traductor de Chrome solo puede descargarse justo después de un clic: se pide al pulsar «Empezar la prueba».
-let chromeReady = null;
-let chromeProgress = () => {};
-export function primeChrome() {
-  if (chromeReady) return chromeReady;
-  if (!('Translator' in self)) { chromeReady = Promise.reject(new Error('Este navegador no tiene el traductor integrado (necesita Chrome 138 o posterior en el ordenador).')); chromeReady.catch(() => {}); return chromeReady; }
-  const mon = (m) => m.addEventListener('downloadprogress', (e) => chromeProgress(`descargando ${Math.round(e.loaded * 100)} %`));
-  chromeReady = Promise.all([
-    self.Translator.create({ sourceLanguage: 'en', targetLanguage: 'es', monitor: mon }),
-    self.Translator.create({ sourceLanguage: 'es', targetLanguage: 'en', monitor: mon }),
-  ]).then(([en, es]) => ({ en, es }));
-  chromeReady.catch(() => {});
-  return chromeReady;
+// ---------- Modelos de Transformers.js, cada intento en un worker nuevo ----------
+// Intentos en orden; se usa el primero que carga. El motivo de cada fallo se guarda en el resultado.
+function attempts(c, gpu) {
+  const out = [];
+  if (c.kind === 'marian') {
+    if (gpu) out.push({ device: 'webgpu', dtype: 'fp32' });
+    out.push({ device: 'wasm', dtype: 'fp32' }, { device: 'wasm', dtype: 'q8' });
+    return out;
+  }
+  if (!gpu) return out;
+  for (const id of c.ids) for (const dtype of c.dtypes || ['q4f16', 'q4', 'fp16']) out.push({ id, device: 'webgpu', dtype });
+  return out;
 }
 
-// Crea el traductor de un candidato. onProgress(texto) para mostrar la descarga.
-async function makeEngine(c, onProgress) {
+class WorkerEngine {
+  constructor(c, a) { this.c = c; this.a = a; this.w = null; this.n = 0; this.wait = new Map(); }
+  load(onTick) {
+    this.w = new Worker(new URL('./mt-bench-worker.js', import.meta.url), { type: 'module' });
+    return new Promise((resolve, reject) => {
+      this.w.onerror = (e) => reject(new Error(e.message || 'el worker se cerró'));
+      this.w.onmessage = (ev) => {
+        const m = ev.data;
+        if (m.type === 'tick') onTick(m.text);
+        else if (m.type === 'ready') resolve();
+        else if (m.type === 'error') reject(new Error(m.message));
+        else if (m.type === 'out') { const f = this.wait.get(m.n); this.wait.delete(m.n); if (f) f(m); }
+      };
+      this.w.postMessage({ type: 'load', kind: this.c.kind, models: this.c.models, noThink: this.c.noThink, ...this.a });
+    });
+  }
+  translate(s, ctx) {
+    const n = ++this.n;
+    return new Promise((resolve, reject) => {
+      this.wait.set(n, (m) => (m.error ? reject(new Error(m.error)) : resolve(m.text)));
+      this.w.postMessage({ type: 'tr', n, s, ctx });
+    });
+  }
+  close() { if (this.w) this.w.terminate(); this.w = null; }
+}
+
+// Crea el traductor de un candidato. onProgress(texto) para mostrar la descarga; tries recibe cada fallo.
+async function makeEngine(c, onProgress, tries) {
   if (c.kind === 'firefox') {
     const mt = new LocalMT((s) => { if (s.state === 'loading') onProgress(`descargando ${s.pct} %`); });
     await mt.translate('Hello.', 'en', 'es'); await mt.translate('Hola.', 'es', 'en');
     return { device: 'procesador', translate: (s) => mt.translate(s.text, s.lang, s.lang === 'en' ? 'es' : 'en') };
   }
   if (c.kind === 'chrome') {
-    if (!chromeReady) primeChrome();
-    chromeProgress = onProgress;
-    const t = await chromeReady;
-    return { device: 'Chrome', translate: (s) => t[s.lang].translate(s.text) };
+    const st = await chromeState();
+    if (!st.ok) throw new Error(`antes pulse «Preparar el traductor de Chrome» hasta que los dos sentidos digan «listo» (${st.text})`);
+    for (const [a, b] of CHROME_DIRS) if (!chromeTr[a]) chromeTr[a] = await self.Translator.create({ sourceLanguage: a, targetLanguage: b });
+    return { device: 'Chrome', translate: (s) => chromeTr[s.lang].translate(s.text) };
   }
-  const T = await import(TJS);
-  T.env.allowLocalModels = false;
   const gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null));
-  const files = new Map();
-  const progress_callback = (p) => {
-    if (p.status === 'progress' && p.total) { files.set(p.file, [p.loaded, p.total]); let a = 0, b = 0; for (const [x, y] of files.values()) { a += x; b += y; } onProgress(`descargando ${Math.round((a / b) * 100)} % de ${Math.round(b / 1e6)} MB`); }
-  };
-  if (c.kind === 'marian') {
-    const make = (id) => T.pipeline('translation', id, { device: gpu ? 'webgpu' : 'wasm', dtype: gpu ? 'fp32' : 'q8', progress_callback });
-    const p = { en: await make(c.models.en), es: await make(c.models.es) };
-    return { device: gpu ? 'tarjeta gráfica' : 'procesador', translate: async (s) => (await p[s.lang](s.text, { max_new_tokens: 256 }))[0].translation_text };
-  }
-  if (!gpu) throw new Error('Este modelo necesita una tarjeta gráfica con WebGPU.');
-  let lastErr = null;
-  for (const id of c.ids) {
+  const list = attempts(c, gpu);
+  if (!list.length) throw new Error('Este modelo necesita una tarjeta gráfica con WebGPU.');
+  for (const a of list) {
+    const label = `${a.id ? a.id.split('/')[0] + ' · ' : ''}${a.device === 'webgpu' ? 'tarjeta gráfica' : 'procesador'} ${a.dtype}`;
+    onProgress(`probando ${label}`);
+    const eng = new WorkerEngine(c, a);
+    tries.loading = eng; // para cerrarlo si la carga se queda parada
     try {
-      const tok = await T.AutoTokenizer.from_pretrained(id, { progress_callback });
-      const model = await T.AutoModelForCausalLM.from_pretrained(id, { dtype: 'q4f16', device: 'webgpu', progress_callback });
-      return {
-        device: 'tarjeta gráfica', id,
-        translate: async (s, ctx) => {
-          const inputs = tok.apply_chat_template(prompts(s.lang, ctx, s.text, c.noThink), { add_generation_prompt: true, return_dict: true, enable_thinking: false });
-          const n = inputs.input_ids.dims[1];
-          const out = await model.generate({ ...inputs, max_new_tokens: Math.min(200, 24 + s.text.length), do_sample: false });
-          return clean(tok.batch_decode(out.slice(null, [n, null]), { skip_special_tokens: true })[0]);
-        },
-      };
-    } catch (e) { lastErr = e; console.warn(id, e); }
+      await eng.load((t) => onProgress(t ? `${label}: ${t}` : null));
+      return { device: label, id: a.id || '', dtype: a.dtype, translate: (s, ctx) => eng.translate(s, ctx), close: () => eng.close() };
+    } catch (e) {
+      eng.close();
+      tries.push(`${label}: ${e.message}`);
+      console.warn(c.id, label, e);
+    }
   }
-  throw lastErr || new Error('No se pudo cargar el modelo');
+  throw new Error(tries.join(' | '));
 }
 
 // Ejecuta un candidato con todas las frases. onRow(i, salida, ms) por frase.
 export async function runCandidate(c, { onProgress, onRow }) {
   const t0 = performance.now();
-  // Si la carga pasa 3 minutos sin ningún avance, se da por fallida y se sigue con el siguiente traductor.
+  // Si la carga pasa 10 minutos sin ningún avance (ni bytes descargados ni pasos), se da por fallida.
   let last = Date.now();
-  const tick = (t) => { last = Date.now(); onProgress(t); };
+  const tick = (t) => { last = Date.now(); if (t) onProgress(t); };
   let timer;
-  const stall = new Promise((_, reject) => { timer = setInterval(() => { if (Date.now() - last > 180000) reject(new Error('la carga se detuvo (3 minutos sin avance)')); }, 5000); });
-  let eng;
-  try { eng = await Promise.race([makeEngine(c, tick), stall]); } finally { clearInterval(timer); }
-  const loadMs = performance.now() - t0;
+  const stall = new Promise((_, reject) => { timer = setInterval(() => { if (Date.now() - last > 600000) reject(new Error('la carga se detuvo (10 minutos sin avance)')); }, 5000); });
+  const tries = [];
+  let eng, loadMs = 0;
+  const rows = [];
+  try { eng = await Promise.race([makeEngine(c, tick, tries), stall]); } catch (e) { if (tries.loading) tries.loading.close(); throw e; } finally { clearInterval(timer); }
+  try {
+  loadMs = performance.now() - t0;
   onProgress('calentando');
   await eng.translate({ lang: 'en', text: 'Good morning.' }, '');
-  const rows = [];
   for (let i = 0; i < MT_SENTENCES.length; i++) {
     const s = MT_SENTENCES[i];
     const ctx = MT_SENTENCES.slice(Math.max(0, i - 2), i).map((x) => x.text).join('\n');
@@ -143,10 +170,11 @@ export async function runCandidate(c, { onProgress, onRow }) {
     rows.push({ i, lang: s.lang, out, ms: Math.round(ms), chrf: Math.round(score * 10) / 10 });
     onRow(i, out, ms, score);
   }
+  } finally { if (eng.close) eng.close(); }
   const by = (l) => rows.filter((r) => r.lang === l);
   const avg = (xs) => xs.reduce((n, r) => n + r.chrf, 0) / (xs.length || 1);
   return {
-    id: c.id, name: c.name, device: eng.device, model: eng.id || '', loadS: Math.round(loadMs / 100) / 10,
+    id: c.id, name: c.name, device: eng.device, model: eng.id || '', dtype: eng.dtype || '', intentosFallidos: [...tries], loadS: Math.round(loadMs / 100) / 10,
     chrf: Math.round(avg(rows) * 10) / 10, chrfEnEs: Math.round(avg(by('en')) * 10) / 10, chrfEsEn: Math.round(avg(by('es')) * 10) / 10,
     msMedian: Math.round(quantile(rows.map((r) => r.ms), 0.5)), msP90: Math.round(quantile(rows.map((r) => r.ms), 0.9)),
     rows,

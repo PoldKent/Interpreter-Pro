@@ -26,8 +26,13 @@ internal sealed class SpeakerCapture : IDisposable
     public event Action<string, string>? Status;
 
     readonly object gate = new();
+    // Se toma al entregar los trozos a la página: Stop y Dispose lo esperan, así que después de volver ya no sale
+    // ningún trozo de la captura anterior. (Samples solo pone el mensaje en cola, no bloquea.)
+    readonly object deliver = new();
     WasapiLoopbackCapture? capture;
     WasapiOut? keepAlive;
+    // Salida que se captura: se libera al cerrar (cada MMDevice es un objeto COM).
+    MMDevice? device;
     BufferedWaveProvider? buffer;
     ISampleProvider? mono16k;
     readonly float[] read = new float[Chunk * 8];
@@ -68,10 +73,16 @@ internal sealed class SpeakerCapture : IDisposable
 
     // deviceId vacío: la salida predeterminada de Windows (la que se oye). Si la salida elegida ya no existe
     // (por ejemplo, se desconectaron los auriculares), se usa la predeterminada.
+    // Si ya se está capturando (por ejemplo, se eligió otra salida en Ajustes), se cierra y se abre la pedida.
     public void Start(string? deviceId = null)
     {
-        lock (gate) { wanted = deviceId; ask++; }
-        if (Open(deviceId, out var error)) Status?.Invoke("running", DeviceName);
+        int me;
+        lock (gate) { wanted = deviceId; me = ++ask; StopLocked(); }
+        var ok = Open(deviceId, out var error, me);
+        // Solo se avisa si nadie pidió otra cosa mientras se abría (un Detener que llegó justo después, por ejemplo):
+        // si no, la página vería «running» después de «stopped».
+        lock (gate) { if (me != ask || (ok && capture == null)) return; }
+        if (ok) Status?.Invoke("running", DeviceName);
         else if (error != null) Status?.Invoke("error", error);
     }
 
@@ -116,15 +127,16 @@ internal sealed class SpeakerCapture : IDisposable
             try
             {
                 using var enumerator = new MMDeviceEnumerator();
-                MMDevice? device = null;
                 if (!string.IsNullOrEmpty(deviceId))
                 {
+                    MMDevice? d = null;
                     try
                     {
-                        var d = enumerator.GetDevice(deviceId);
-                        if (d.DataFlow == DataFlow.Render && d.State == DeviceState.Active) device = d;
+                        d = enumerator.GetDevice(deviceId);
+                        if (d.DataFlow == DataFlow.Render && d.State == DeviceState.Active) { device = d; d = null; }
                     }
                     catch { /* ya no existe */ }
+                    d?.Dispose(); // existe pero no sirve (desactivada o no es una salida)
                 }
                 device ??= enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
                 DeviceName = device.FriendlyName;
@@ -171,6 +183,7 @@ internal sealed class SpeakerCapture : IDisposable
     {
         bool was;
         lock (gate) { was = capture != null; ask++; StopLocked(); }
+        lock (deliver) { } // espera a que termine una entrega en curso
         if (was) Status?.Invoke("stopped", "");
     }
 
@@ -188,6 +201,8 @@ internal sealed class SpeakerCapture : IDisposable
         try { keepAlive?.Stop(); } catch { /* */ }
         keepAlive?.Dispose();
         keepAlive = null;
+        try { device?.Dispose(); } catch { /* */ }
+        device = null;
         buffer = null;
         mono16k = null;
     }
@@ -195,6 +210,8 @@ internal sealed class SpeakerCapture : IDisposable
     void OnData(object? sender, WaveInEventArgs e)
     {
         List<short[]> ready = new();
+        lock (deliver)
+        {
         lock (gate)
         {
             if (sender != capture || buffer == null || mono16k == null) return;
@@ -216,6 +233,7 @@ internal sealed class SpeakerCapture : IDisposable
             }
         }
         foreach (var c in ready) Samples?.Invoke(c);
+        }
     }
 
     void OnStopped(object? sender, StoppedEventArgs e)
@@ -236,6 +254,7 @@ internal sealed class SpeakerCapture : IDisposable
     public void Dispose()
     {
         lock (gate) { disposed = true; StopLocked(); }
+        lock (deliver) { }
     }
 
     // Promedio de todos los canales.

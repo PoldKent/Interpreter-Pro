@@ -178,9 +178,15 @@ async function begin() {
   setStatus('Hay otra pestaña de Interpreter Pro trabajando. Deténgala o ciérrela antes de medir.');
 }
 
+// Mientras se mide no se puede cambiar de audio ni de prueba: el informe usa los de la medición en curso.
+function lockChoices(on) {
+  $('elegir').disabled = on;
+  for (const r of document.querySelectorAll('input[name=prueba]')) r.disabled = on;
+}
+
 async function run() {
   $('empezar').disabled = true;
-  $('elegir').disabled = true;
+  lockChoices(true);
   $('informe-caja').hidden = true;
   $('progreso').hidden = false;
   state.corrected = null;
@@ -213,7 +219,7 @@ async function run() {
   if (state.mix.clean) {
     setStatus('Aplicando la reducción de ruido al audio…');
     try { feed = await denoiseSamples(audio); }
-    catch (err) { setStatus('No se pudo aplicar la reducción de ruido: ' + (err && err.message || err)); $('empezar').disabled = false; $('elegir').disabled = false; releaseLock(); return; }
+    catch (err) { setStatus('No se pudo aplicar la reducción de ruido: ' + (err && err.message || err)); $('empezar').disabled = false; lockChoices(false); releaseLock(); return; }
   }
   state.segments = segments;
   state.lc = null; state.lcError = '';
@@ -240,7 +246,7 @@ async function run() {
     releaseLock();
     setStatus('Error: ' + (err && err.message || err));
     $('empezar').disabled = false;
-    $('elegir').disabled = false;
+    lockChoices(false);
     state.audio = speech;
     return;
   }
@@ -314,10 +320,10 @@ async function correctPass(corr) {
 
   const audioSecs = state.result.seconds || PRUEBAS[state.prueba].ref.segundos || 1;
   const chooser = makeChooser();
-  const cw = correctedWer({ corr, chooser, whisper, segments: state.refSegments() });
+  const cw = correctedWer({ corr, chooser, whisper, segments: state.segments });
   // La misma corrección con la regla anterior (v1.4: Whisper solo si coincidía con Kroko, y se desactivaba si dejaba
   // de coincidir), para ver cuánto aporta el motor nuevo en este equipo.
-  const legacy = correctedWer({ corr, chooser: makeChooser({ legacy: true }), whisper, segments: state.refSegments() });
+  const legacy = correctedWer({ corr, chooser: makeChooser({ legacy: true }), whisper, segments: state.segments });
   const totalMs = compute.reduce((a, b) => a + b, 0);
   const sorted = compute.slice().sort((a, b) => a - b);
   state.corrected = {
@@ -477,7 +483,7 @@ ${lcText}=================================================`;
   $('informe').value = report;
   $('informe-caja').hidden = false;
   $('empezar').disabled = false;
-  $('elegir').disabled = false;
+  lockChoices(false);
   if (own) state.audio = state.ownAudio;
   else loadReferenceAudio().then((a) => { state.audio = a; }).catch(() => {});
 }

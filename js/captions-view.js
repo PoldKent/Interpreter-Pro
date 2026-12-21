@@ -11,7 +11,8 @@ const fold = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').t
 export function dayLabel(t) {
   const d = new Date(t);
   const today = new Date();
-  const y = new Date(today.getTime() - 86400000);
+  // El día anterior por calendario (restar 24 h falla los días de cambio de hora).
+  const y = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
   if (dayKey(d) === dayKey(today)) return 'Hoy';
   if (dayKey(d) === dayKey(y)) return 'Ayer';
   const s = d.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -298,11 +299,20 @@ export class CaptionsView {
       while (this.list.firstChild && this.list.firstChild.classList && this.list.firstChild.classList.contains('cap-day')
         && (!this.list.firstChild.nextSibling || this.list.firstChild.nextSibling.classList.contains('cap-day'))) this.list.firstChild.remove();
       if (this.rows.size > 6000) for (const [id, r] of this.rows) { if (!r.isConnected) this.rows.delete(id); }
+      let newDay = null;
       if (this.hist) {
         const k = dayKey(ev.line.t);
-        if (k !== this.lastDay) { this.list.append(this.dayNode(ev.line.t)); this.lastDay = k; }
+        if (k !== this.lastDay) { newDay = this.dayNode(ev.line.t); this.list.append(newDay); this.lastDay = k; }
       }
-      this.list.append(this.lineNode(ev.line));
+      const row = this.lineNode(ev.line);
+      this.list.append(row);
+      // Con una búsqueda activa, el día se ve solo si tiene alguna frase que coincida.
+      if (this.hist && this.query) {
+        let h = row.previousElementSibling;
+        while (h && !h.classList.contains('cap-day')) h = h.previousElementSibling;
+        if (h && !row.hidden) h.hidden = false;
+        else if (h && h === newDay) h.hidden = true;
+      }
       if (ev.clearLive) { if (this.selectionIn(this.liveEl)) this.pendingLive = null; else this.renderLive(null); }
     } else if (ev.type === 'live') {
       if (this.selectionIn(this.liveEl)) { this.pendingLive = ev.live; return; }

@@ -59,7 +59,7 @@ export class LcCapture {
     this.streams = { en: new LcStream({ keep: true }), es: new LcStream({ keep: true }) };
     this.status = '';
     this.bridge.onText = (lang, text, now, baseline) => { if (this.streams[lang]) this.streams[lang].update(text, baseline ? -Infinity : now); };
-    this.bridge.onStatus = (state, detail) => { this.status = detail ? `${state}: ${detail}` : state; if (this.onStatus) this.onStatus(state, detail); };
+    this.bridge.onStatus = (state, detail) => { this.state = state; this.status = detail ? `${state}: ${detail}` : state; if (this.onStatus) this.onStatus(state, detail); };
   }
 
   // true dentro del programa de Windows 11 con Live Captions disponible.
@@ -70,11 +70,12 @@ export class LcCapture {
     return new Promise((resolve) => {
       const t = setTimeout(() => resolve('Live Captions no estuvo lista a tiempo'), timeout);
       this.onStatus = (state, detail) => {
-        if (state === 'ready') { clearTimeout(t); this.detail = detail; this.wasReady = true; setTimeout(() => resolve(''), 1500); }
+        if (state === 'ready') { clearTimeout(t); this.detail = detail; setTimeout(() => resolve(''), 1500); }
         else if (state === 'error') { clearTimeout(t); resolve(detail || 'error desconocido'); }
       };
-      // Ya abiertas en una medición anterior: el programa 0.1 no repite el aviso de «lista».
-      if (this.wasReady) { clearTimeout(t); setTimeout(() => resolve(''), 500); }
+      // Ya abiertas en una medición anterior: el programa 0.1 no repite el aviso de «lista». Solo si siguen listas:
+      // si se cerraron por estar sin usar (o fallaron), hay que esperar a que se abran de nuevo.
+      if (this.state === 'ready') { clearTimeout(t); setTimeout(() => resolve(''), 500); }
       this.bridge.start();
     });
   }
@@ -113,7 +114,10 @@ export class LcCapture {
         const ref = segments.filter((s) => s.lang === lang).map((s) => s.text).join(' ');
         by[lang] = ref ? wer(ref, spellNumbers(out.lang[lang].text, lang)) : null;
       }
-      const dist = (by.en ? by.en.dist : 0) + (by.es ? by.es.dist : 0);
+      // Un idioma sin texto correcto no tiene WER propio, pero lo que escribió su Live Captions son palabras de
+      // más y cuentan como errores en el global (igual que cuentan cuando el idioma sí tiene texto correcto).
+      const extra = (lang) => (by[lang] ? 0 : spellNumbers(out.lang[lang].text, lang).split(/\s+/).filter(Boolean).length);
+      const dist = (by.en ? by.en.dist : 0) + (by.es ? by.es.dist : 0) + extra('en') + extra('es');
       const refWords = (by.en ? by.en.refWords : 0) + (by.es ? by.es.refWords : 0);
       out.wer = { global: { dist, refWords, rate: refWords ? dist / refWords : 0 }, en: by.en, es: by.es };
     }

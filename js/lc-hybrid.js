@@ -22,6 +22,19 @@ export const LC_SILENT_MS = 5000;
 const norm = (w) => w.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9ñ']/g, '');
 const split = (text) => (text || '').replace(/\r/g, '').split(/\s+/).filter(Boolean);
 
+// Quita del principio de `list` las palabras `words` (normalizadas), en orden, saltando los signos sueltos; se para
+// en la primera que no coincide.
+function cutRepeated(list, words) {
+  let i = 0, j = 0, end = 0;
+  while (i < list.length && j < words.length) {
+    if (!list[i].n) { i++; continue; }
+    if (list[i].n !== words[j]) break;
+    i++; j++; end = i;
+  }
+  if (j > 0) while (end < list.length && !list[end].n) end++;
+  return list.slice(end);
+}
+
 // Texto de una ventana de Live Captions convertido en palabras, cada una con el momento en que apareció.
 // La ventana muestra el historial con lo más reciente al final (como lo lee LiveCaptions-Translator), revisa las
 // últimas palabras mientras se habla y puede descartar texto antiguo por el principio.
@@ -99,7 +112,7 @@ export class LcHybrid {
     // instancia de su idioma; antes toda la frase iba con la del último idioma y la parte anterior salía como texto
     // sin sentido (la instancia española escribiendo inglés).
     this.hintParts = null;
-    this.trim = null;      // { lang, n }: primeras palabras en vivo que ya están en la frase final anterior
+    this.trim = null;      // { lang, words }: primeras palabras en vivo (normalizadas) que ya están en la frase final anterior
   }
 
   // baseline: texto que la ventana ya mostraba al empezar la sesión (el programa lo envía primero); sus palabras
@@ -124,8 +137,8 @@ export class LcHybrid {
 
   span(from, to, hint, trim = null, parts = null) {
     let en = this.streams.en.between(from, to, this.lat), es = this.streams.es.between(from, to, this.lat);
-    if (trim && trim.lang === 'en') en = en.slice(trim.n);
-    if (trim && trim.lang === 'es') es = es.slice(trim.n);
+    if (trim && trim.lang === 'en') en = cutRepeated(en, trim.words);
+    if (trim && trim.lang === 'es') es = cutRepeated(es, trim.words);
     // Tramos por idioma dentro del intervalo: cada uno con su instancia.
     const cuts = parts ? parts.filter((p, i) => i > 0 && p.at > from && p.at < to) : [];
     if (cuts.length) {
@@ -179,10 +192,13 @@ export class LcHybrid {
     if (!text || this.closed.length) return;
     const tail = split(text).map(norm).filter(Boolean).slice(-3);
     const l = lang || p.lang;
-    const head = this.streams[l].between(this.liveFrom, Infinity, this.lat).slice(0, 3);
+    // Los signos sueltos («-», «…») no cuentan como palabras al comparar.
+    const head = this.streams[l].between(this.liveFrom, Infinity, this.lat).filter((x) => x.n).slice(0, 3);
     for (let k = Math.min(tail.length, head.length); k >= 1; k--) {
       const same = head.slice(0, k).every((x, j) => x.n === tail[tail.length - k + j]);
-      if (same) { this.trim = { lang: l, n: k }; return; }
+      // Se guardan las palabras, no cuántas son: si Live Captions revisa o desplaza su texto, se quitan solo
+      // mientras sigan siendo las mismas.
+      if (same) { this.trim = { lang: l, words: head.slice(0, k).map((x) => x.n) }; return; }
     }
   }
 

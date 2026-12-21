@@ -6,7 +6,7 @@
 // DeepL no acepta llamadas directas desde un navegador, así que cada frase pasa por un pequeño puente
 // (supabase/functions/deepl) con la clave de DeepL de la propia persona, que se guarda solo en este equipo.
 
-export const TR_ENDPOINT = 'https://wxasanawkyutvpfqqlzz.supabase.co/functions/v1/deepl';
+export const TR_ENDPOINT = 'https://rfgkoqkvkixdqcitxqef.supabase.co/functions/v1/deepl';
 
 const CONTEXT_LINES = 3;       // frases anteriores que se envían como contexto (DeepL no las cobra)
 const CONTEXT_WINDOW = 120000; // solo si se dijeron en los últimos 2 minutos

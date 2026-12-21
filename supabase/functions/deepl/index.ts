@@ -1,7 +1,7 @@
 // Puente entre Interpreter Pro (página web y programa para Windows) y la API de DeepL.
 // DeepL no acepta llamadas directas desde un navegador (bloqueo CORS), así que la página envía aquí cada frase con la
 // clave de DeepL de la propia persona y esta función la reenvía tal cual. No guarda ni registra textos ni claves.
-// Desplegada en el proyecto de Supabase «Interpreter-Pro» con verify_jwt = false: la autorización es la clave de DeepL.
+// Desplegada en el proyecto de Supabase «PolKent Projects» (antes Arena Live, rfgkoqkvkixdqcitxqef) con verify_jwt = false: la autorización es la clave de DeepL.
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',

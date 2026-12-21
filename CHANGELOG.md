@@ -11,7 +11,7 @@ Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](http
 - Calidad: se envían a DeepL las frases anteriores como contexto (DeepL no las cobra), el idioma de origen ya detectado y el modelo de mayor calidad disponible. Español de Latinoamérica (predeterminado) o de España.
 - «Comprobar la clave» muestra los caracteres usados este mes. Los avisos (clave rechazada, caracteres agotados, sin conexión) llevan su solución y la aplicación se recupera sola cuando puede. Nueva sección en la ayuda: cómo obtener una clave gratuita.
 - «Copiar texto» y «Descargar texto» incluyen la traducción debajo de cada frase cuando la traducción está activada.
-- DeepL no acepta llamadas directas desde un navegador, así que la página usa un pequeño puente (`supabase/functions/deepl`) que reenvía cada frase con la clave de la persona y no guarda nada.
+- DeepL no acepta llamadas directas desde un navegador, así que la página usa un pequeño puente (`supabase/functions/deepl`, en el proyecto de Supabase «PolKent Projects») que reenvía cada frase con la clave de la persona y no guarda nada.
 - Prueba: `bench/traduccion/navegador.mjs` (DeepL simulado) 17/17.
 
 ## [1.5.1] - 2026-12-21

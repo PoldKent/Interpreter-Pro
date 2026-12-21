@@ -75,7 +75,37 @@ async function download({ modelKey, devicePref }) {
   // Archivos pequeños: configuración, tokenizador y preprocesador (Transformers.js los guarda en su caché).
   await AutoTokenizer.from_pretrained(id);
   await AutoProcessor.from_pretrained(id);
-  for (const url of await modelFiles(id, dtype)) await downloadToCache('transformers-cache', url);
+  // La pantalla de inicio muestra el progreso: primero cuánto falta (tamaños de la lista de archivos del modelo en
+  // Hugging Face, si responde) y después lo descargado. Los archivos ya guardados cuentan como completos.
+  const urls = await modelFiles(id, dtype);
+  const st = await cacheState(urls).catch(() => ({ cached: false, missing: urls.length }));
+  self.postMessage({ type: 'cache', cached: st.cached, missing: st.missing, files: urls.length });
+  if (st.cached) return;
+  const sizes = await fileSizes(id);
+  const known = urls.map((u) => sizes[u.split('/').pop()] || 0);
+  let done = 0;
+  for (let i = 0; i < urls.length; i++) {
+    const file = urls[i].split('/').pop();
+    let total = known[i];
+    const report = (loaded, t) => { total = t || total; self.postMessage({ type: 'progress', file, loaded, total, status: 'progress' }); };
+    report(0, total);
+    const fresh = await downloadToCache('transformers-cache', urls[i], report);
+    if (!fresh) report(total, total);
+    done++;
+  }
+  return done;
+}
+
+// Tamaño de cada archivo .onnx del modelo, según la lista de Hugging Face. Sin respuesta, {}: el total se conoce
+// al empezar cada archivo.
+async function fileSizes(id) {
+  try {
+    const r = await fetch(`${env.remoteHost.replace(/\/+$/, '')}/api/models/${id}/tree/main/onnx`);
+    if (!r.ok) return {};
+    const out = {};
+    for (const f of await r.json()) out[String(f.path || '').split('/').pop()] = (f.lfs && f.lfs.size) || f.size || 0;
+    return out;
+  } catch (e) { return {}; }
 }
 
 // Archivos .onnx que necesita el modelo en este equipo (con sus partes de datos externos, si las tiene).

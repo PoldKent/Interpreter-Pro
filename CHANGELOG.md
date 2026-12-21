@@ -2,6 +2,22 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.10.0] - 2026-12-21
+
+### Pantalla de inicio y primeros pasos
+- Al abrir la aplicación aparece una **pantalla de inicio** con el progreso de la preparación, para que el inicio nunca parezca detenido: comprueba el equipo (procesador y tarjeta gráfica) y descarga, o carga del disco, los modelos que ese equipo va a usar, cada uno con su barra, los megabytes y el porcentaje total.
+  - Imprescindible: el reconocimiento de voz en inglés y español (Kroko, unos 225 MB; Moonshine en teléfonos). Queda cargado, así que «Empezar» responde al momento.
+  - Opcionales, en segundo plano: la corrección de alta precisión con la tarjeta gráfica (Whisper large-v3-turbo) y, con la traducción activada, el traductor y su corrección (Qwen3 4B). Si se continúa antes de que terminen, su progreso sigue en la portada y se usan en cuanto están listos; «Empezar» ya no descarga Whisper por segunda vez.
+  - Si la descarga se interrumpe: «Reintentar» continúa donde quedó, o «Continuar» para intentarlo al pulsar Empezar.
+  - La primera vez espera al botón «Empezar a usar Interpreter Pro»; las siguientes se cierra sola en cuanto todo está listo.
+- **Primeros pasos** con dibujos, como las guías de VB-Cable y de compartir la pantalla: qué escuchar, Empezar, leer y copiar el texto, ventana flotante y programa para Windows. Se muestran abiertos la primera vez y siempre desde «Instrucciones», en el pie de la portada.
+- **Programa para Windows:** en Windows, la pantalla de inicio y el pie de la portada ofrecen la descarga directa del ZIP (unos 65 MB) y los pasos para usarlo. No aparece dentro del propio programa ni en teléfonos.
+
+### Informes de las pruebas por correo
+- La prueba de precisión y la prueba de traductores tienen «Enviar por correo» y «Abrir en Gmail»: abren un correo para pol.d.kent@gmail.com con el informe, lo descargan como archivo para adjuntarlo y lo copian al portapapeles.
+
+- Prueba: `bench/inicio/pantalla.mjs` 17/17.
+
 ## [1.9.0] - 2026-12-21
 
 ### Ajustes detallados de los subtítulos

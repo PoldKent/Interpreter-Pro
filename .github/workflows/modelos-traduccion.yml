@@ -6,13 +6,15 @@ name: Modelos de traducción
 # Modelos hasta la versión 2.x («base-memory», los que usa Firefox hoy; comprobados con el motor Bergamot 0.4.9 de
 # vendor/bergamot). Para limitar o ampliar la versión,
 # cree la variable TRADUCCION_VERSION_MAXIMA en Settings › Variables.
-# Se ejecuta a mano (Actions › Modelos de traducción › Run workflow) o al cambiar este archivo en una rama.
+# Se ejecuta a mano (Actions › Modelos de traducción › Run workflow) o al cambiar este archivo en una rama que no sea
+# main (en main, solo a mano).
 # Resultado: vendor/bergamot/models/{enes,esen}/ con los archivos .gz y models.json con sus huellas SHA-256
 # (de los archivos ya descomprimidos), que js/local-mt.js comprueba al cargarlos.
 
 on:
   workflow_dispatch:
   push:
+    branches-ignore: [main]
     paths: ['.github/workflows/modelos-traduccion.yml']
 
 permissions:
@@ -59,7 +61,8 @@ jobs:
                   if hashlib.sha256(raw).hexdigest() != r['attachment']['hash']: raise SystemExit('huella distinta: ' + r['name'])
                   if raw[:2] == b'\x1f\x8b': raw = gzip.decompress(raw)
                   name = r['name'].removesuffix('.gz') + '.gz'
-                  with gzip.open(f'{d}/{name}', 'wb', compresslevel=9) as g: g.write(raw)
+                  # mtime=0: el mismo modelo da siempre el mismo archivo, así no se crean commits sin cambios.
+                  with open(f'{d}/{name}', 'wb') as fh, gzip.GzipFile(filename='', fileobj=fh, mode='wb', compresslevel=9, mtime=0) as g: g.write(raw)
                   kind = {'model': 'model', 'lex': 'lex', 'vocab': 'vocab', 'qualityModel': 'qualityModel', 'srcvocab': 'srcvocab', 'trgvocab': 'trgvocab'}.get(k, k)
                   files[kind] = {'name': name, 'size': len(raw), 'gzSize': os.path.getsize(f'{d}/{name}'), 'sha256': hashlib.sha256(raw).hexdigest(), 'version': r['version'], 'architecture': r.get('architecture')}
               out['pares'][pair] = {'files': files}

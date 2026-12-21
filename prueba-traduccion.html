@@ -56,6 +56,7 @@
   <button id="go" class="primario" type="button">Empezar la prueba</button>
   <button id="copy" type="button" disabled>Copiar los resultados</button>
   <span id="copied" class="estado"></span>
+  <div id="correo"></div>
 </div>
 
 <h2>Resultados</h2>
@@ -72,6 +73,7 @@
 <script type="module">
 import { CANDIDATES, runCandidate, chromeState, prepareChrome } from './js/mt-bench.js';
 import { MT_SENTENCES } from './js/mt-bench-data.js';
+import { mountReportMail } from './js/report-mail.js';
 
 const $ = (id) => document.getElementById(id);
 const box = $('cands');
@@ -173,8 +175,15 @@ $('go').addEventListener('click', async () => {
   $('go').disabled = false;
 });
 
+const reportText = () => JSON.stringify({ prueba: 'traductores', fecha: new Date().toISOString(), equipo: $('equipo').textContent, navegador: navigator.userAgent, resultados: results, combinacion: combinacion() }, null, 1);
+mountReportMail($('correo'), () => ($('copy').disabled ? null : {
+  subject: `Interpreter Pro: informe de la prueba de traductores (${new Date().toISOString().slice(0, 10)})`,
+  text: reportText(),
+  file: `InterpreterPro-traductores-${new Date().toISOString().slice(0, 10)}.json`,
+  type: 'application/json',
+}));
 $('copy').addEventListener('click', async () => {
-  const txt = JSON.stringify({ prueba: 'traductores', fecha: new Date().toISOString(), equipo: $('equipo').textContent, navegador: navigator.userAgent, resultados: results, combinacion: combinacion() }, null, 1);
+  const txt = reportText();
   try { await navigator.clipboard.writeText(txt); $('copied').textContent = 'Copiado. Péguelo en el chat.'; }
   catch (e) { const ta = document.createElement('textarea'); ta.value = txt; document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove(); $('copied').textContent = 'Copiado.'; }
 });

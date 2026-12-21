@@ -7,7 +7,7 @@ import { Recording, purgeOlderThan } from './sessions.js';
 import { initHistoryUI } from './history-ui.js';
 import { DualStream, partPieces, SPLIT_SHIFT } from './kroko.js';
 import { audioRoute, loudOtherOutput } from './audio-route.js';
-import { krokoThreads } from './kroko-models.js';
+import { krokoThreads, KROKO_MODELS } from './kroko-models.js';
 import { diag } from './diagnostics.js';
 import { takeEngineLock } from './engine-lock.js';
 import { SilenceGate } from './silence-gate.js';
@@ -21,6 +21,7 @@ import { LiveTranslator, deeplUsage } from './translate.js';
 import { LocalMT } from './local-mt.js';
 import { ChromeMT } from './chrome-mt.js';
 import { TrRefiner } from './tr-refiner.js';
+import { introPages, renderIntro, PROGRAM_ZIP } from './intro-guide.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -54,6 +55,9 @@ const DEFAULTS = {
   // Reparto decidido por PolKent (21-12-2026): Chrome en el navegador y en equipos sin tarjeta gráfica; con tarjeta
   // gráfica, Qwen3 4B corrige la traducción (trRefine), en el navegador y en el programa para Windows.
   trEngine: 'auto', trRefine: true,
+  // Pantalla de inicio: ya se vieron los primeros pasos (la pantalla se cierra sola desde entonces) y perfil de
+  // modelos que ya se preparó por completo en este equipo («kroko», «kroko+turbo», «moonshine»).
+  introSeen: false, modelsReady: '',
 };
 const SKEY = 'ip.settings.v1';
 const SETTINGS_VERSION = 9;
@@ -145,6 +149,7 @@ function openTrSettings() {
 }
 // Estado del traductor sin conexión, a la vista en Ajustes › Traducción.
 function showTrStatus(st) {
+  if (bootTrHook) bootTrHook(st);
   const el = document.getElementById('tr-status');
   if (!el) return;
   if (st.state === 'loading') el.textContent = `Descargando el traductor (unos ${st.mb * 2} MB, solo la primera vez): ${st.pct} %`;
@@ -191,6 +196,7 @@ let refineGpu = false; // WebGPU con un adaptador real y fp16 (lo que necesita Q
 const refiner = new TrRefiner(transcript, showRefineStatus);
 const refineOn = () => settings.translate && settings.trRefine && refineGpu && settings.trEngine !== 'deepl';
 function showRefineStatus(st) {
+  if (bootRefineHook) bootRefineHook(st);
   const el = document.getElementById('tr-refine-status');
   if (!el) return;
   el.textContent = st.text || '';
@@ -223,9 +229,8 @@ function showTrBase(base) {
   }
   if (prep) prep.hidden = !(chromeMT && base !== chromeMT && settings.trEngine !== 'local' && chromeSt && chromeSt.possible);
 }
-// Con la traducción ya activada, el traductor se prepara en segundo plano al abrir la página.
-setTimeout(() => { if (settings.translate) pickTrBase(); }, 3000);
-capableGpu().then(async (ok) => {
+// Con la traducción ya activada, el traductor se prepara al abrir la página (pantalla de inicio, «boot»).
+const refineGpuReady = capableGpu().then(async (ok) => {
   if (!ok || !navigator.gpu) return;
   try { const a = await navigator.gpu.requestAdapter(); refineGpu = !!(a && a.features.has('shader-f16')); } catch (e) { refineGpu = false; }
   const row = document.getElementById('tr-gpu');
@@ -399,12 +404,19 @@ function renderMeters(levels, active) {
 // definitiva; con una tarjeta gráfica rápida, Whisper large-v3-turbo corrige cada frase (ver corrector). En el teléfono,
 // o si Kroko no puede cargarse, Moonshine transcribe frase por frase. Parakeet solo se usa en el modo de pruebas.
 const downloads = {}; // progreso de descarga de todos los motores
+let bootTrHook = null, bootRefineHook = null;
+// Descarga del modelo de la tarjeta gráfica que empezó la pantalla de inicio: la corrección espera a que termine
+// en lugar de descargar los mismos archivos otra vez.
+let bootGpuDownload = null;
 const engineInfo = {};
 
 // Mensajes de progreso de la descarga y de estado, comunes a todos los motores. Devuelve true si lo atendió.
 // Motores cuyo modelo ya estaba guardado en este equipo: su progreso es la lectura del disco, no una descarga.
 const fromDisk = {};
+// Pantalla de inicio: recibe también el progreso de las descargas (ver «boot», al final).
+let bootHook = null;
 function loadMessage(kind, m) {
+  if (bootHook) bootHook(kind, m);
   // ¿El modelo ya estaba descargado? (Whisper lo comprueba antes de cargarse, ver asr-worker.js.)
   if (m.type === 'cache') {
     fromDisk[kind] = !!m.cached;
@@ -752,7 +764,7 @@ const asr = {
       // Perfil con tarjeta gráfica: se empieza en cuanto Kroko está listo. Whisper se prepara en segundo plano
       // (la primera vez descarga unos 1,4 GB) y corrige las frases desde que termina, si la GPU es lo bastante rápida.
       await engines.kroko.load();
-      corrector.start();
+      if (bootGpuDownload) bootGpuDownload.then(() => { if (running || starting) corrector.start(); }); else corrector.start();
     } else await Promise.all([...need].map((e) => e.load()));
     setProgress(null);
     showEngineInfo();
@@ -1064,7 +1076,7 @@ const GPU_RETRY_WAITS = [20e3, 60e3, 180e3, 300e3, 600e3];
 const gpuRetry = { state: 'idle' }; // idle · downloading · ready · failed
 let GPU_RETRY_NOW = false; // «Reintentar la descarga ahora»: el primer intento sin esperar
 const bgWorkers = new Set(); // descargas en segundo plano (se detienen antes de «Borrar todos los datos»)
-function downloadOnly(file, msg) {
+function downloadOnly(file, msg, onMsg = null) {
   return new Promise((resolve, reject) => {
     const w = new Worker(new URL(file, import.meta.url), { type: 'module' });
     bgWorkers.add(w);
@@ -1072,6 +1084,7 @@ function downloadOnly(file, msg) {
     w.terminate = () => { bgWorkers.delete(w); end(); };
     w.onmessage = (e) => {
       const m = e.data;
+      if (onMsg) onMsg(m);
       if (m.type === 'downloaded') { w.terminate(); resolve(); }
       else if (m.type === 'error') { w.terminate(); reject(loadError(m)); }
     };
@@ -2835,6 +2848,284 @@ if (MOBILE) {
 }
 if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
   setStatus(window.isSecureContext ? 'Este navegador no permite capturar audio.' : 'La captura de audio requiere abrir la página con https://.', 'error');
+}
+
+// ---------- Pantalla de inicio ----------
+// Al abrir la página: comprueba el equipo, descarga (la primera vez) o carga del disco los modelos que este equipo
+// va a usar, y muestra el progreso de cada uno, para que el inicio no parezca detenido (petición de PolKent,
+// 21-12-2026). Los modelos imprescindibles (Kroko en el ordenador, Moonshine en el teléfono) quedan cargados, así
+// que «Empezar» responde al momento. Los grandes y opcionales (Whisper para la tarjeta gráfica, la corrección de la
+// traducción) siguen en segundo plano si la persona continúa antes. La primera vez muestra además los primeros
+// pasos y el programa para Windows y espera a que se pulse el botón; después se cierra sola en cuanto todo está listo.
+// En los navegadores automatizados de las pruebas (navigator.webdriver) no aparece, salvo con ?inicio.
+const BOOT_PARAMS = new URLSearchParams(location.search);
+const BOOT_SKIP = !!navigator.webdriver && !BOOT_PARAMS.has('inicio');
+const fmtSize = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(1).replace('.', ',')} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`);
+const boot = {
+  rows: new Map(), // id → { el, st, loaded, total, essential }
+  closed: false,
+  page: 0,
+  el: $('boot'),
+};
+const INTRO_PAGES = introPages({ mobile: MOBILE, win: WIN, program: lcBridge.available });
+
+// Primeros pasos, en la pantalla de inicio y en el diálogo «Instrucciones»: barra de pasos, página y Anterior/Siguiente.
+function bindIntro(root, body, onDone) {
+  let n = 0;
+  const show = (i) => {
+    n = renderIntro(body, INTRO_PAGES, i);
+    const prev = root.querySelector('[data-intro-prev]');
+    const next = root.querySelector('[data-intro-next]');
+    prev.disabled = n === 0;
+    prev.style.visibility = n === 0 ? 'hidden' : '';
+    next.textContent = n === INTRO_PAGES.length - 1 ? (onDone ? 'Listo' : 'Volver al principio') : 'Siguiente';
+  };
+  root.addEventListener('click', (e) => {
+    const p = e.target.closest('[data-intro-page]');
+    if (p) { show(Number(p.dataset.introPage)); return; }
+    if (e.target.closest('[data-intro-prev]')) show(n - 1);
+    else if (e.target.closest('[data-intro-next]')) {
+      if (n < INTRO_PAGES.length - 1) show(n + 1);
+      else if (onDone) onDone(); else show(0);
+    }
+  });
+  show(0);
+  return show;
+}
+const showBootIntro = bindIntro($('boot-intro'), $('boot-intro-body'));
+const showDlgIntro = bindIntro($('intro-dlg'), $('intro-body'), () => $('intro-dlg').close());
+function openIntro(id = '') {
+  const i = Math.max(0, INTRO_PAGES.findIndex((p) => p.id === id));
+  showDlgIntro(i);
+  openDialog('intro-dlg');
+}
+$('open-intro').addEventListener('click', () => openIntro());
+$('open-program').addEventListener('click', () => openIntro('programa'));
+if (lcBridge.available) $('open-program').hidden = true;
+
+function bootRow(id, title, sub, { essential = false, size = '' } = {}) {
+  const li = document.createElement('li');
+  li.dataset.row = id;
+  li.innerHTML = '<span class="bl-ico" aria-hidden="true"></span><span><b></b><small></small></span><span class="bl-size"></span><span class="bl-bar"><i></i></span>';
+  li.querySelector('b').textContent = title;
+  $('boot-list').append(li);
+  const row = { el: li, st: 'wait', loaded: 0, total: 0, files: {}, essential, size };
+  boot.rows.set(id, row);
+  bootSet(id, 'wait', sub);
+  return row;
+}
+function bootSet(id, st, sub, size) {
+  const r = boot.rows.get(id);
+  if (!r) return;
+  r.st = st;
+  r.el.dataset.st = st;
+  if (sub != null) r.el.querySelector('small').textContent = sub;
+  const sz = size != null ? size : r.total ? (st === 'ok' ? fmtSize(r.total) : `${fmtSize(r.loaded)} de ${fmtSize(r.total)}`) : r.size;
+  r.el.querySelector('.bl-size').textContent = sz || '';
+  r.el.querySelector('.bl-bar i').style.width = `${r.total ? Math.min(100, (r.loaded / r.total) * 100) : 0}%`;
+  bootTotal();
+}
+// Progreso por archivo de un modelo (los mensajes «progress» de sus workers).
+function bootFile(id, file, loaded, total) {
+  const r = boot.rows.get(id);
+  if (!r || !file || r.st === 'ok') return;
+  const f = r.files[file] || (r.files[file] = { loaded: 0, total: 0 });
+  f.loaded = Math.max(f.loaded, loaded || 0); f.total = Math.max(f.total, total || 0, f.loaded);
+  const all = Object.values(r.files);
+  r.loaded = all.reduce((x, y) => x + y.loaded, 0);
+  // Total conocido de antemano (los dos modelos Kroko): la barra no salta cuando empieza el segundo modelo.
+  r.total = Math.max(r.minTotal || 0, all.reduce((x, y) => x + y.total, 0));
+  bootSet(id, r.st === 'wait' ? 'run' : r.st);
+}
+function bootTotal() {
+  let loaded = 0, total = 0, done = 0, n = 0;
+  for (const r of boot.rows.values()) {
+    if (r.st === 'skip') continue;
+    n++;
+    if (r.st === 'ok' || r.st === 'err') { done++; if (r.total) { loaded += r.total; total += r.total; } continue; }
+    loaded += r.loaded; total += r.total;
+  }
+  // Sin tamaños conocidos (lectura del disco), el avance es por pasos terminados.
+  const pct = total ? loaded / total : n ? done / n : 0;
+  const v = Math.round(Math.min(1, pct) * 100);
+  $('boot-fill').style.width = `${v}%`;
+  $('boot-pct').textContent = `${v} %`;
+  bootBackground();
+}
+// Después de cerrar la pantalla, lo que sigue descargándose se ve en la portada.
+function bootBackground() {
+  const line = $('bg-dl');
+  const bg = [...boot.rows.values()].find((r) => r.st === 'bg' || (r.st === 'run' && !r.essential));
+  if (!boot.closed || !bg) { line.hidden = true; return; }
+  line.hidden = false;
+  const name = bg.el.querySelector('b').textContent;
+  line.firstElementChild.textContent = bg.total
+    ? `${name}: descargando en segundo plano, ${fmtSize(bg.loaded)} de ${fmtSize(bg.total)}.`
+    : `${name}: preparando en segundo plano…`;
+  line.querySelector('b').style.width = `${bg.total ? Math.min(100, (bg.loaded / bg.total) * 100) : 5}%`;
+}
+function bootClose() {
+  if (boot.closed) return;
+  boot.closed = true;
+  settings.introSeen = true; saveSettings();
+  const done = () => { document.body.dataset.boot = 'false'; boot.el.classList.remove('leaving'); };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) done();
+  else { boot.el.classList.add('leaving'); setTimeout(done, 300); }
+  bootBackground();
+  const go = document.querySelector('.cover .start-btn');
+  if (go) go.focus();
+}
+$('boot-go').addEventListener('click', bootClose);
+$('boot-retry').addEventListener('click', () => { $('boot-retry').hidden = true; $('boot-error').hidden = true; runBoot(); });
+$('boot-program-how').addEventListener('click', () => {
+  $('boot-intro').open = true;
+  showBootIntro(INTRO_PAGES.findIndex((p) => p.id === 'programa'));
+  $('boot-intro').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+$('boot-program-dl').href = PROGRAM_ZIP;
+
+let bootRun = null;
+async function runBoot() {
+  const first = !settings.introSeen;
+  boot.el.dataset.state = 'loading';
+  $('boot-title').textContent = first ? 'Preparando Interpreter Pro' : 'Cargando Interpreter Pro';
+  $('boot-go').disabled = true; $('boot-go').textContent = 'Preparando…';
+  $('boot-list').textContent = ''; boot.rows.clear();
+  bootRow('equipo', 'Comprobar este equipo', 'Procesador, memoria y tarjeta gráfica.');
+  bootSet('equipo', 'run');
+  $('boot-sub').textContent = 'Comprobando este equipo…';
+  await engineDefaultReady;
+  const gpu = gpuProfile();
+  const threads = navigator.hardwareConcurrency || 0;
+  bootSet('equipo', 'ok', MOBILE ? 'Teléfono o tableta: se usa el micrófono y un modelo ligero.'
+    : gpu ? `Tarjeta gráfica compatible: el texto se escribe en el procesador${threads ? ` (${threads} hilos)` : ''} y se corrige con la tarjeta gráfica.`
+      : `Sin tarjeta gráfica compatible: todo funciona en el procesador${threads ? ` (${threads} hilos)` : ''}.`);
+
+  // Perfil de modelos de este equipo; si ya se preparó entero antes, todo se lee del disco.
+  const profile = MOBILE ? 'moonshine' : gpu ? 'kroko+turbo' : 'kroko';
+  const cached = settings.modelsReady === profile || settings.modelsReady === 'kroko+turbo';
+  const verb = cached ? 'Cargando desde este equipo' : 'Descarga única; después funciona sin conexión';
+  const essentialId = MOBILE ? 'moonshine' : 'kroko';
+  bootRow(essentialId, 'Reconocimiento de voz en inglés y español', `${MOBILE ? 'Moonshine' : 'Kroko'}: escribe el texto mientras se habla. ${verb}.`,
+    { essential: true, size: MOBILE ? 'unos 130 MB' : 'unos 225 MB' });
+  if (!MOBILE) boot.rows.get('kroko').minTotal = Object.values(KROKO_MODELS).reduce((t, m) => t + Object.values(m.sizes).reduce((a, b) => a + b, 0), 0);
+  if (gpu) bootRow('whisper', 'Corrección de alta precisión', `Whisper large-v3-turbo, en la tarjeta gráfica. ${cached ? 'Guardado en este equipo' : 'Puede seguir descargándose en segundo plano'}.`, { size: 'unos 1,3 GB' });
+  if (settings.translate) bootRow('traductor', 'Traducción de cada frase', 'Traductor sin conexión (inglés ↔ español).');
+  await refineGpuReady;
+  if (refineOn()) bootRow('refine', 'Corrección de la traducción', 'Qwen3 4B, en la tarjeta gráfica. Se prepara en segundo plano.', { size: 'unos 2,8 GB' });
+  $('boot-sub').textContent = cached ? 'Cargando los modelos guardados en este equipo…'
+    : 'Descargando los modelos que usará este equipo. Solo ocurre la primera vez: después la aplicación funciona sin conexión.';
+
+  // Progreso de los motores (loadMessage).
+  bootHook = (kind, m) => {
+    const id = kind === 'kroko' || kind === 'moonshine' ? essentialId : null;
+    if (!id) return;
+    if (m.type === 'progress') bootFile(id, m.file, m.loaded, m.total);
+    else if (m.type === 'status') bootSet(id, 'run', m.message);
+  };
+  bootSet(essentialId, 'run');
+  const essential = (async () => {
+    const need = new Set([asr.live(), asr.final()]);
+    if (streaming()) await engines.kroko.load(); else await Promise.all([...need].map((e) => e.load()));
+    setProgress(null);
+    if (!running && !starting) setStatus('');
+    showEngineInfo();
+  })();
+
+  // Opcionales, en paralelo y sin bloquear: Whisper (solo se descarga; se carga al pulsar Empezar), traductor y
+  // corrección de la traducción.
+  const optional = [];
+  if (gpu && !bootGpuDownload) {
+    bootSet('whisper', 'run');
+    bootGpuDownload = downloadOnly('./asr-worker.js', { modelKey: 'turbo', devicePref: settings.device }, (m) => {
+      if (m.type === 'progress') bootFile('whisper', m.file, m.loaded, m.total);
+      else if (m.type === 'cache' && m.cached) bootSet('whisper', boot.rows.get('whisper').st, 'Whisper large-v3-turbo, en la tarjeta gráfica. Guardado en este equipo.', '');
+    }).then(() => { bootSet('whisper', 'ok', 'Whisper large-v3-turbo, en la tarjeta gráfica. Listo: se usará al pulsar Empezar.'); return true; },
+      (e) => {
+        bootSet('whisper', 'err', `No se pudo descargar (${(e.download && e.download.reason) || e.message || e}). Se volverá a intentar al pulsar Empezar; mientras tanto, Kroko escribe y corrige el texto.`);
+        bootGpuDownload = null;
+        return false;
+      });
+    optional.push(bootGpuDownload);
+  } else if (gpu) optional.push(bootGpuDownload.then(() => bootSet('whisper', 'ok')));
+  if (settings.translate) {
+    bootSet('traductor', 'run');
+    bootTrHook = (st) => {
+      if (st.state === 'loading' && st.pct != null) { const r = boot.rows.get('traductor'); r.total = (st.mb || 0) * 2e6; r.loaded = r.total * st.pct / 100; bootSet('traductor', 'run'); }
+    };
+    optional.push((async () => {
+      await pickTrBase();
+      if (translator.local === localMT) await Promise.all([localMT.preload('en', 'es'), localMT.preload('es', 'en')]);
+      bootTrHook = null;
+      bootSet('traductor', 'ok', translator.local === localMT ? 'Firefox Translations, sin conexión. Listo.' : 'Traductor integrado de Chrome, sin conexión. Listo.');
+    })().catch((e) => bootSet('traductor', 'err', `No se pudo preparar (${e.message || e}). Se volverá a intentar con la primera frase.`)));
+  }
+  if (refineOn()) {
+    bootSet('refine', 'run');
+    bootRefineHook = (st) => {
+      if (st.state === 'ready') { bootRefineHook = null; bootSet('refine', 'ok', 'Qwen3 4B, en la tarjeta gráfica. Listo.', ''); }
+      else if (st.state === 'error') { bootRefineHook = null; bootSet('refine', 'err', st.text); }
+      else if (st.text) bootSet('refine', boot.rows.get('refine').st, st.text);
+    };
+    refiner.start();
+  }
+
+  try {
+    await essential;
+    bootHook = null;
+    bootSet(essentialId, 'ok', `${MOBILE ? 'Moonshine' : 'Kroko'}: escribe el texto mientras se habla. Listo.`);
+  } catch (e) {
+    bootHook = null;
+    console.warn('Pantalla de inicio: el modelo no se pudo preparar.', e);
+    bootSet(essentialId, 'err', friendlyError(e).replace(' y pulse Empezar de nuevo', ''));
+    boot.el.dataset.state = 'error';
+    $('boot-sub').textContent = 'No se pudo preparar el reconocimiento de voz.';
+    $('boot-error').hidden = false;
+    $('boot-error').textContent = e.download
+      ? 'La descarga se interrumpió. Lo ya descargado queda guardado: pulse «Reintentar» para continuar donde quedó, o «Continuar» para intentarlo de nuevo al pulsar Empezar.'
+      : 'Pulse «Reintentar», o «Continuar» para usar la aplicación (al pulsar Empezar se usará el modelo ligero si el principal no carga).';
+    $('boot-retry').hidden = false;
+    $('boot-go').disabled = false; $('boot-go').textContent = 'Continuar';
+    return;
+  }
+  const pending = [...boot.rows.values()].some((r) => r.st === 'run');
+  boot.el.dataset.state = pending ? 'loading' : 'ready';
+  $('boot-title').textContent = 'Interpreter Pro está listo';
+  $('boot-sub').textContent = pending
+    ? 'Ya puede empezar. Lo que falta se sigue descargando en segundo plano y se usará en cuanto termine.'
+    : 'Todo está preparado en este equipo.';
+  $('boot-go').disabled = false;
+  $('boot-go').textContent = first ? 'Empezar a usar Interpreter Pro' : 'Continuar';
+  // Las siguientes veces la pantalla se cierra sola (con lo que falte en segundo plano).
+  if (!first) setTimeout(bootClose, 350);
+  Promise.all(optional).then(() => {
+    const all = [...boot.rows.values()].every((r) => r.st === 'ok' || r.st === 'skip');
+    if (all) { settings.modelsReady = profile; saveSettings(); }
+    if (![...boot.rows.values()].some((r) => r.st === 'run' || r.st === 'bg')) {
+      boot.el.dataset.state = 'ready';
+      if (!boot.closed) $('boot-sub').textContent = 'Todo está preparado en este equipo.';
+    }
+    bootBackground();
+  });
+  // En la portada se marcan como «en segundo plano» las descargas que siguen.
+  for (const [id, r] of boot.rows) if (r.st === 'run') bootSet(id, 'bg');
+}
+
+if (BOOT_SKIP) {
+  // Pruebas automáticas: sin pantalla de inicio; el traductor se prepara como antes.
+  document.body.dataset.boot = 'false';
+  setTimeout(() => { if (settings.translate) pickTrBase(); }, 3000);
+} else {
+  if (!settings.introSeen) $('boot-intro').open = true;
+  $('boot-program').hidden = !(WIN && !lcBridge.available);
+  // Primera visita: la página se recarga una vez para usar varios núcleos (aislamiento de origen, ver index.html).
+  // Mientras tanto solo se muestra «Cargando…»; si la recarga no llega en 5 s, se prepara todo igualmente.
+  const go = () => { if (!bootRun) bootRun = runBoot(); };
+  if (window.ipCoiReloadPending) {
+    $('boot-sub').textContent = 'Cargando…';
+    const t0 = Date.now();
+    const wait = setInterval(() => { if (!window.ipCoiReloadPending || Date.now() - t0 > 5000) { clearInterval(wait); setTimeout(go, window.ipCoiReloadPending ? 0 : 1500); } }, 250);
+  } else go();
 }
 
 // ---------- Privacidad y datos ----------

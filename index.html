@@ -34,7 +34,53 @@
 }());
 </script>
 </head>
-<body data-running="false" data-floating="false" data-view="cover">
+<body data-running="false" data-floating="false" data-view="cover" data-boot="true">
+
+<!-- Pantalla de inicio: comprueba el equipo y descarga (o carga del disco) los modelos que se usarán, con su
+     progreso, para que la aplicación no parezca detenida. La primera vez muestra además los primeros pasos y el
+     programa para Windows. Las siguientes veces se cierra sola en cuanto todo está listo (js/main.js, «boot»). -->
+<section id="boot" class="boot" aria-labelledby="boot-title">
+  <div class="boot-inner">
+    <header class="boot-head">
+      <div class="logo boot-logo" aria-hidden="true"><span></span><span></span></div>
+      <div>
+        <h1 id="boot-title">Preparando Interpreter Pro</h1>
+        <p id="boot-sub" class="muted">Cargando…</p>
+      </div>
+    </header>
+
+    <div class="boot-card">
+      <div class="boot-total">
+        <div class="boot-bar" aria-hidden="true"><i id="boot-fill"></i></div>
+        <span id="boot-pct" class="boot-pct">0 %</span>
+      </div>
+      <p id="boot-detail" class="boot-detail" role="status" aria-live="polite"></p>
+      <ul id="boot-list" class="boot-list" aria-label="Preparación"></ul>
+      <p id="boot-error" class="guide-error" role="alert" hidden></p>
+      <div class="boot-actions">
+        <button id="boot-go" type="button" class="primary big" disabled>Preparando…</button>
+        <button id="boot-retry" type="button" class="ghost" hidden>Reintentar</button>
+      </div>
+    </div>
+
+    <!-- Programa para Windows: solo en Windows y fuera del propio programa. -->
+    <div id="boot-program" class="boot-program" hidden>
+      <span class="bp-ico" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M3 5.5 10.5 4.5v7H3zM12 4.3 21 3v8.5h-9zM3 12.5h7.5v7L3 18.5zM12 12.5h9V21l-9-1.3z"/></svg></span>
+      <span class="bp-text"><strong>Programa para Windows</strong><small>Escucha el sonido de los altavoces sin compartir la pantalla ni instalar VB-Cable. Portátil: no se instala nada.</small></span>
+      <a class="dl-btn" id="boot-program-dl" href="#" rel="noopener">⬇ Descargar (65 MB)</a>
+      <button type="button" class="inline-link" id="boot-program-how">Cómo se usa</button>
+    </div>
+
+    <details id="boot-intro" class="boot-intro">
+      <summary>Primeros pasos <span class="muted">· cómo usar Interpreter Pro en un minuto</span></summary>
+      <div id="boot-intro-body" class="intro-body"></div>
+      <div class="intro-nav">
+        <button type="button" class="ghost" data-intro-prev>Anterior</button>
+        <button type="button" class="secondary" data-intro-next>Siguiente</button>
+      </div>
+    </details>
+  </div>
+</section>
 
 <!-- Portada: lo imprescindible para empezar. Lo demás («Cómo funciona», enlaces) queda plegado o en el pie. -->
 <main id="cover" class="cover">
@@ -71,6 +117,8 @@
     <p class="status-line"><span id="status" data-status role="status">Cargando…</span></p>
     <progress data-progress max="1" value="0" hidden></progress>
     <p class="note" data-note hidden><span></span><button type="button" class="note-close" aria-label="Cerrar el aviso">✕</button></p>
+    <!-- Descargas que siguen en segundo plano después de la pantalla de inicio (por ejemplo, el modelo de la tarjeta gráfica). -->
+    <p id="bg-dl" class="bg-dl" role="status" hidden><span></span><i class="bg-dl-bar"><b></b></i></p>
   </div>
 
   <!-- Cómo funciona: plegado; solo se abre si se busca. -->
@@ -92,10 +140,12 @@
 
   <footer class="cover-foot">
     <nav aria-label="Información del proyecto">
+      <button type="button" class="foot-link" id="open-intro">Instrucciones</button>
+      <button type="button" class="foot-link win-only" id="open-program">Programa para Windows</button>
       <a href="ayuda.html" target="_blank" rel="noopener">Ayuda</a>
       <a href="https://github.com/PoldKent/Interpreter-Pro#readme" target="_blank" rel="noopener">Guía de uso</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.9.0</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.10.0</a>
     </nav>
   </footer>
 </main>
@@ -443,9 +493,9 @@
 
         <!-- Versión y actualizaciones (js/update-check.js): comprobar ahora, sin esperar al aviso automático. -->
         <details id="update-section" class="set-more">
-          <summary><span>Versión y actualizaciones</span><span class="set-val" id="upd-summary">v1.9.0</span></summary>
+          <summary><span>Versión y actualizaciones</span><span class="set-val" id="upd-summary">v1.10.0</span></summary>
           <div class="set-more-body">
-            <p id="upd-versions" class="hint">Interpreter Pro v1.9.0</p>
+            <p id="upd-versions" class="hint">Interpreter Pro v1.10.0</p>
             <div class="row">
               <button id="upd-check" type="button" class="secondary small-btn">Buscar actualizaciones</button>
               <button id="upd-apply" type="button" class="primary small-btn" hidden>Actualizar ahora</button>
@@ -564,6 +614,17 @@
       <button id="guide-mic" type="button" class="ghost">Usar solo el micrófono</button>
     </div>
   </section>
+</dialog>
+
+<!-- Primeros pasos (instrucciones con dibujos), desde el pie de la portada. Mismo contenido que en la pantalla de inicio. -->
+<dialog id="intro-dlg" class="guide cable" aria-labelledby="intro-title">
+  <button type="button" class="close guide-close" data-close aria-label="Cerrar">✕</button>
+  <h2 id="intro-title">Primeros pasos</h2>
+  <div id="intro-body" class="intro-body"></div>
+  <div class="guide-actions sticky">
+    <button type="button" class="ghost" data-intro-prev>Anterior</button>
+    <button type="button" class="primary" data-intro-next>Siguiente</button>
+  </div>
 </dialog>
 
 <!-- Guía ilustrada de VB-Cable: escuchar el sonido del equipo sin compartir la pantalla (Windows). -->

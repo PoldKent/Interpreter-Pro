@@ -10,6 +10,7 @@ const PRUEBAS = {
 };
 import { correctedWer } from './bench-core.js';
 import { runLive } from './bench-live.js';
+import { mountReportMail } from './report-mail.js';
 import { SPLIT_SILENCE, SPLIT_TURN } from './kroko.js';
 import { denoiseSamples } from './audio.js';
 import { makeChooser } from './bench-choose.js';
@@ -558,3 +559,10 @@ ${lcText}=================================================`;
     a.click();
   };
 })();
+
+// Enviar el informe por correo a la dirección del proyecto (js/report-mail.js).
+mountReportMail(document.getElementById('correo'), () => ({
+  subject: `Interpreter Pro: informe de la prueba de precisión (${new Date().toISOString().slice(0, 10)})`,
+  text: document.getElementById('informe').value,
+  file: `InterpreterPro-precision-${state.lc ? 'y-live-captions-' : 'web-'}${new Date().toISOString().slice(0, 10)}.txt`,
+}));

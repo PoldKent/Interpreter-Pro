@@ -2,6 +2,12 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.7.1] - 2026-12-21
+
+### Prueba de traductores en Ajustes
+- Ajustes › Avanzadas tiene el botón «Abrir la prueba de traductores», que también funciona dentro del programa para Windows. Así se puede comparar el programa con el navegador.
+- La prueba compara Firefox Translations, el traductor integrado de Chrome y modelos libres que corrigen la traducción con la tarjeta gráfica. Hasta ahora, el mejor es Qwen3 4B en modo mixto: 73,5, frente a 70,9 de Chrome y 69,2 de Firefox, en una RX 9070.
+
 ## [1.7.0] - 2026-12-21
 
 ### Traducción libre y sin conexión

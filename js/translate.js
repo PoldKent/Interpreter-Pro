@@ -1,4 +1,5 @@
-// Traducción automática de cada frase con DeepL (inglés <-> español).
+// Traducción automática de cada frase (inglés <-> español). Motor predeterminado: Firefox Translations, libre y sin
+// conexión (js/local-mt.js). DeepL queda disponible en el código (trEngine = 'deepl'), oculto en los ajustes.
 // En cuanto una frase se cierra se envía a DeepL y su traducción aparece junto a ella. Si después la frase se corrige
 // (por ejemplo, con Whisper), se vuelve a traducir solo si el texto cambió. La línea en vivo no se traduce: cambia
 // a cada momento y la traducción parpadearía.
@@ -16,7 +17,10 @@ const CACHE_MAX = 400;
 
 const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
 
+export const useDeepl = (s) => s.trEngine === 'deepl';
+
 export function targetFor(lang, settings) {
+  if (!useDeepl(settings)) return lang === 'en' ? 'es' : lang === 'es' ? 'en' : '';
   if (lang === 'en') return settings.trEs === 'ES' ? 'ES' : 'ES-419';
   if (lang === 'es') return 'EN-US';
   return '';
@@ -48,7 +52,9 @@ export async function deeplUsage(key, opts) {
 export class LiveTranslator {
   // getSettings(): ajustes actuales. hooks.onProblem(kind, detail): 'key' | 'quota' | 'offline' | 'error'.
   // hooks.onOk(): una traducción llegó bien (para quitar un aviso anterior).
-  constructor(transcript, getSettings, hooks = {}, opts = {}) {
+  // local: traductor sin conexión (LocalMT de js/local-mt.js).
+  constructor(transcript, getSettings, hooks = {}, opts = {}, local = null) {
+    this.local = local;
     this.t = transcript;
     this.get = getSettings;
     this.hooks = hooks;
@@ -67,7 +73,7 @@ export class LiveTranslator {
 
   get active() {
     const s = this.get();
-    return !!(s.translate && norm(s.deeplKey));
+    return !!(s.translate && (useDeepl(s) ? norm(s.deeplKey) : this.local));
   }
 
   // Al cambiar la clave o activar la traducción se vuelve a intentar.
@@ -104,7 +110,9 @@ export class LiveTranslator {
   }
 
   pump() {
-    while (this.running < MAX_PARALLEL && this.queue.length) {
+    // El traductor local trabaja de una frase en una (y tarda unas decenas de milisegundos).
+    const max = useDeepl(this.get()) ? MAX_PARALLEL : 1;
+    while (this.running < max && this.queue.length) {
       const line = this.queue.shift();
       this.running++;
       this.translate(line).finally(() => { this.running--; this.pump(); });
@@ -143,6 +151,25 @@ export class LiveTranslator {
     const ck = `${source}>${target}|${text}`;
     if (this.cache.has(ck)) { this.finish(line, this.cache.get(ck), text, target); return; }
     const t0 = Date.now();
+    if (!useDeepl(s)) {
+      let tr;
+      try { tr = norm(await this.local.translate(text, line.lang, target)); } catch (e) {
+        this.stats.errors++;
+        console.warn('Traducción local:', e);
+        this.finish(line, null);
+        this.hooks.onProblem && this.hooks.onProblem('local', e);
+        return;
+      }
+      this.stats.sent++; this.stats.chars += text.length;
+      this.stats.ms.push(Date.now() - t0); if (this.stats.ms.length > 50) this.stats.ms.shift();
+      this.cache.set(ck, tr);
+      if (this.cache.size > CACHE_MAX) this.cache.delete(this.cache.keys().next().value);
+      const changed = norm(line.text) !== text;
+      this.finish(line, tr, text, target);
+      if (changed) this.schedule(line);
+      this.hooks.onOk && this.hooks.onOk();
+      return;
+    }
     let r;
     try {
       r = await callDeepl(norm(s.deeplKey), { text: [text], source, target, context: this.context(line) }, this.opts);

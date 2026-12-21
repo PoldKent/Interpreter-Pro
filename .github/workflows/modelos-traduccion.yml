@@ -1,0 +1,76 @@
+name: Modelos de traducción
+
+# Copia en el repositorio los modelos de traducción inglés <-> español que usa Firefox (Firefox Translations, Mozilla,
+# licencia MPL-2.0), tomados del mismo servicio del que los descarga Firefox (Remote Settings), para que la página los
+# sirva desde su propio dominio: el almacenamiento de Mozilla no permite descargarlos desde otra página (CORS).
+# Modelos hasta la versión 2.x («base-memory», los que usa Firefox hoy; comprobados con el motor Bergamot 0.4.9 de
+# vendor/bergamot). Para limitar o ampliar la versión,
+# cree la variable TRADUCCION_VERSION_MAXIMA en Settings › Variables.
+# Se ejecuta a mano (Actions › Modelos de traducción › Run workflow) o al cambiar este archivo en una rama.
+# Resultado: vendor/bergamot/models/{enes,esen}/ con los archivos .gz y models.json con sus huellas SHA-256
+# (de los archivos ya descomprimidos), que js/local-mt.js comprueba al cargarlos.
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/modelos-traduccion.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  copiar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar los modelos de Mozilla (Remote Settings de Firefox)
+        env:
+          MAX_MAJOR: ${{ vars.TRADUCCION_VERSION_MAXIMA || '2' }}
+        run: |
+          set -e
+          python3 - <<'PY'
+          import gzip, hashlib, json, os, urllib.request
+          API = 'https://firefox.settings.services.mozilla.com/v1'
+          recs = json.load(urllib.request.urlopen(f'{API}/buckets/main/collections/translations-models/records'))['data']
+          base = json.load(urllib.request.urlopen(f'{API}/'))['capabilities']['attachments']['base_url']
+          mine = [r for r in recs if {r.get('fromLang'), r.get('toLang')} == {'en', 'es'}]
+          for r in sorted(mine, key=lambda r: (r['fromLang'], r['toLang'], r.get('version', ''))):
+              print(r['fromLang'], r['toLang'], r.get('version'), r.get('fileType'), r.get('architecture'), r.get('filter_expression'), r['attachment']['size'], r['name'])
+          def ver(v):
+              out = []
+              for x in v.replace('a', '.').replace('b', '.').split('.'):
+                  out.append(int(x) if x.isdigit() else 0)
+              return out
+          maxmajor = int(os.environ['MAX_MAJOR'])
+          out = {'origen': 'Firefox Remote Settings, translations-models', 'licencia': 'MPL-2.0', 'pares': {}}
+          for f, t in [('en', 'es'), ('es', 'en')]:
+              pair = f + t
+              cand = [r for r in mine if r['fromLang'] == f and r['toLang'] == t and ver(r.get('version', '0'))[0] <= maxmajor
+                      and not (r.get('filter_expression') or '').strip()]
+              best = {}
+              for r in cand:
+                  k = r['fileType']
+                  if k not in best or ver(r['version']) > ver(best[k]['version']): best[k] = r
+              d = f'vendor/bergamot/models/{pair}'
+              os.makedirs(d, exist_ok=True)
+              files = {}
+              for k, r in best.items():
+                  raw = urllib.request.urlopen(base + r['attachment']['location']).read()
+                  if hashlib.sha256(raw).hexdigest() != r['attachment']['hash']: raise SystemExit('huella distinta: ' + r['name'])
+                  if raw[:2] == b'\x1f\x8b': raw = gzip.decompress(raw)
+                  name = r['name'].removesuffix('.gz') + '.gz'
+                  with gzip.open(f'{d}/{name}', 'wb', compresslevel=9) as g: g.write(raw)
+                  kind = {'model': 'model', 'lex': 'lex', 'vocab': 'vocab', 'qualityModel': 'qualityModel', 'srcvocab': 'srcvocab', 'trgvocab': 'trgvocab'}.get(k, k)
+                  files[kind] = {'name': name, 'size': len(raw), 'gzSize': os.path.getsize(f'{d}/{name}'), 'sha256': hashlib.sha256(raw).hexdigest(), 'version': r['version'], 'architecture': r.get('architecture')}
+              out['pares'][pair] = {'files': files}
+          json.dump(out, open('vendor/bergamot/models/models.json', 'w'), indent=1)
+          print(json.dumps(out, indent=1))
+          PY
+      - name: Guardar en la rama
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vendor/bergamot/models
+          if git diff --cached --quiet; then echo "Sin cambios"; exit 0; fi
+          git commit -m "Modelos de traducción inglés <-> español (Firefox Translations, base-memory)"
+          git push

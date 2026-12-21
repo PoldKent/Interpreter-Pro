@@ -18,6 +18,7 @@ import { setupProgramUpdate, PROGRAM_PAGE } from './program-update.js';
 import { setupUpdateCheck } from './update-check.js';
 import { LcHybrid, LC_SILENT_MS } from './lc-hybrid.js';
 import { LiveTranslator, deeplUsage } from './translate.js';
+import { LocalMT } from './local-mt.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -44,6 +45,9 @@ const DEFAULTS = {
   techBar: true,
   // Traducción de cada frase con DeepL (js/translate.js): desactivada hasta que la persona la active y pegue su clave.
   translate: false, trView: 'below', trEs: 'ES-419', deeplKey: '',
+  // Motor de traducción: 'local' (Firefox Translations, libre y sin conexión). 'deepl' existe en el código, sin opción
+  // visible (decisión de PolKent, diciembre de 2026: solo software libre por ahora).
+  trEngine: 'local',
 };
 const SKEY = 'ip.settings.v1';
 const SETTINGS_VERSION = 8;
@@ -131,12 +135,29 @@ function openTrSettings() {
   const k = document.getElementById('deepl-key');
   if (k) setTimeout(() => k.focus({ preventScroll: true }), 400);
 }
+// Estado del traductor sin conexión, a la vista en Ajustes › Traducción.
+function showTrStatus(st) {
+  const el = document.getElementById('tr-status');
+  if (!el) return;
+  if (st.state === 'loading') el.textContent = `Descargando el traductor (unos ${st.mb * 2} MB, solo la primera vez): ${st.pct} %`;
+  else if (st.state === 'ready') el.textContent = 'Traductor listo. Funciona sin conexión a internet.';
+  else if (st.state === 'error') el.textContent = 'No se pudo cargar el traductor.';
+}
+let localMT = new LocalMT(showTrStatus);
 const translator = new LiveTranslator(transcript, () => settings, {
   onProblem(kind) {
     const now = Date.now();
     if (kind === 'offline' || kind === 'error') { if (trNote && now - trNoteAt < 60000) return; }
     trNote = true; trNoteAt = now;
     const retry = { label: 'Volver a intentar', run: () => { translator.reset(); translator.catchUp(3); hideNote(); trNote = false; } };
+    if (kind === 'local') {
+      showTrStatus({ state: 'error' });
+      showNote('No se pudo cargar el traductor, así que las frases no se están traduciendo. Suele deberse a una descarga interrumpida o a poco espacio libre en el disco. Interpreter Pro lo vuelve a intentar con la siguiente frase.',
+        { help: 'traduccion', actions: [{ label: 'Volver a intentar', run: () => { localMT = new LocalMT(showTrStatus); translator.local = localMT; translator.reset(); translator.catchUp(3); hideNote(); trNote = false; } }] });
+      // Arreglo automático: un traductor nuevo para la próxima frase (descarta lo que quedó a medias).
+      localMT = new LocalMT(showTrStatus); translator.local = localMT;
+      return;
+    }
     if (kind === 'key') {
       showNote('DeepL no aceptó la clave de la traducción, así que las frases no se están traduciendo. Revise que la clave esté completa en Ajustes > Traducción; la traducción se reanuda sola al corregirla.',
         { help: 'traduccion', actions: [{ label: 'Revisar la clave', run: openTrSettings }] });
@@ -153,7 +174,9 @@ const translator = new LiveTranslator(transcript, () => settings, {
     }
   },
   onOk() { if (trNote) { trNote = false; hideNote(); } },
-});
+}, {}, localMT);
+// Con la traducción ya activada, el traductor se prepara en segundo plano al abrir la página.
+if (settings.translate && settings.trEngine !== 'deepl') setTimeout(() => { localMT.preload('en', 'es'); localMT.preload('es', 'en'); }, 3000);
 const views = new Set();
 // Subtítulos del modo acoplado (en esta ventana, junto a los ajustes).
 const dockView = new CaptionsView($('ws-captions'), transcript, settings);
@@ -231,8 +254,9 @@ function onSettingChanged(key) {
   if (['translate', 'deeplKey', 'trEs'].includes(key)) {
     translator.reset();
     if (key === 'deeplKey') showDeeplStatus('Sin comprobar.');
-    // Al activarla (o al pegar la clave) se traducen también las últimas frases.
-    if (settings.translate && settings.deeplKey) translator.catchUp(3);
+    // Al activarla se prepara el traductor y se traducen también las últimas frases.
+    if (settings.translate && settings.trEngine !== 'deepl') { localMT.preload('en', 'es'); localMT.preload('es', 'en'); }
+    if (translator.active) translator.catchUp(3);
   }
   applyFloatLook();
   if (['engine', 'mModel', 'model', 'device', 'lang'].includes(key)) asr.markStale();
@@ -2755,4 +2779,4 @@ privacyUI = initPrivacyUI({
 });
 
 // Para pruebas automáticas.
-window.__ip = { get floating() { return floating; }, historyUI, setNav, startRecording, stop, get recording() { return recording; }, transcript, settings, asr, segmenter, capture, onSamples, onResult, commitFinal, correctLines, openFloating, MOBILE, corrector, dock, undock, showWorkspace, showCover, openCable, setStatus, showNote };
+window.__ip = { get floating() { return floating; }, translator, historyUI, setNav, startRecording, stop, get recording() { return recording; }, transcript, settings, asr, segmenter, capture, onSamples, onResult, commitFinal, correctLines, openFloating, MOBILE, corrector, dock, undock, showWorkspace, showCover, openCable, setStatus, showNote };

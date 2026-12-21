@@ -2,6 +2,16 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.7.0] - 2026-12-21
+
+### Traducción libre y sin conexión
+- **La traducción de cada frase ya no usa DeepL**: ahora se hace en el propio equipo, sin internet y sin enviar nada fuera, con Firefox Translations, el traductor libre de Mozilla (motor Bergamot y los modelos inglés ↔ español «base-memory» que usa Firefox hoy; licencia MPL-2.0). La opción de DeepL queda oculta.
+- Rápida en cualquier equipo: unos 33 ms por frase en la CPU (medido con 120 frases de la consulta médica con intérprete), así que la traducción aparece prácticamente a la vez que la frase. La primera vez se descarga el traductor (unos 50 MB) y queda guardado; el avance se ve en Ajustes › Traducción.
+- Se mantienen los tres diseños (debajo, en dos columnas o solo la traducción), la actualización cuando Whisper corrige la frase y la copia y descarga con la traducción.
+- Si el traductor no carga, el aviso lleva su solución y la aplicación lo vuelve a preparar sola con la frase siguiente.
+- Calidad publicada por Mozilla (COMET, Flores): inglés → español 85,3 y español → inglés 85,7, frente a 86,7 y 87,1 de Google Translate.
+- Los modelos se copian al repositorio con `.github/workflows/modelos-traduccion.yml` desde el mismo servicio del que los descarga Firefox. Prueba: `bench/traduccion/navegador.mjs` 15/15.
+
 ## [1.6.1] - 2026-12-21
 
 ### Informes técnicos: nuevo destino

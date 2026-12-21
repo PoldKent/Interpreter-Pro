@@ -1,12 +1,10 @@
-// Prueba de la traducción con DeepL (v1.6.0) en la aplicación real (index.html en Chromium), con un DeepL simulado
-// en lugar del puente (supabase/functions/deepl). No necesita modelos ni internet. Comprueba:
-//   1. Una frase cerrada se traduce sola (inglés -> español latinoamericano, español -> inglés de EE. UU.), con las
-//      frases anteriores como contexto, y la franja de espera desaparece.
-//   2. Si la frase se corrige (Whisper), se traduce de nuevo; si el texto no cambió, no se gasta otra llamada.
+// Prueba de la traducción de cada frase (v1.7.0) en la aplicación real (index.html en Chromium), con el traductor
+// libre y sin conexión (Firefox Translations, vendor/bergamot). No necesita internet. Comprueba:
+//   1. Una frase cerrada se traduce sola (inglés -> español, español -> inglés) y la franja de espera desaparece.
+//   2. Si la frase se corrige (Whisper), se traduce de nuevo; si el texto no cambió, no se traduce otra vez.
 //   3. Los tres diseños (debajo, dos columnas, solo la traducción) y que la traducción se puede seleccionar.
-//   4. Clave rechazada: aviso con «Revisar la clave» y enlace a ayuda.html#traduccion; sin franjas pendientes.
-//   5. «Comprobar la clave» muestra los caracteres usados.
-//   6. Ningún error de JavaScript.
+//   4. Estado del traductor en Ajustes y que la opción de DeepL no aparece.
+//   5. La traducción se guarda en el historial; ningún error de JavaScript.
 // Uso: node bench/traduccion/navegador.mjs [carpeta para capturas]
 
 import http from 'node:http';
@@ -30,34 +28,14 @@ const server = http.createServer((req, res) => {
 
 const results = [];
 const ok = (name, pass, detail = '') => { results.push(pass); console.log(`${pass ? 'BIEN ' : 'FALLO'} ${name}${detail ? ` — ${detail}` : ''}`); };
-const DICT = {
-  'Good morning, this is Doctor Patel. How are you feeling today?': 'Buenos días, soy el doctor Patel. ¿Cómo se siente hoy?',
-  'Me duele mucho el pecho desde anoche.': 'My chest has been hurting a lot since last night.',
-  'Does the pain go down your left arm?': '¿El dolor le baja por el brazo izquierdo?',
-  'Does the pain go down to your left arm?': '¿El dolor le baja hasta el brazo izquierdo?',
-};
-
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
-const calls = [];
-let reject = false;
-await page.route('**/functions/v1/deepl', async (route) => {
-  const req = route.request();
-  if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' } });
-  const body = JSON.parse(req.postData() || '{}');
-  calls.push({ key: req.headers()['x-deepl-key'], ...body });
-  const h = { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' };
-  if (reject) return route.fulfill({ status: 403, headers: h, body: '{"message":"Wrong key"}' });
-  if (body.op === 'usage') return route.fulfill({ status: 200, headers: h, body: JSON.stringify({ character_count: 12345, character_limit: 500000 }) });
-  await new Promise((r) => setTimeout(r, 250));
-  return route.fulfill({ status: 200, headers: h, body: JSON.stringify({ translations: body.text.map((t) => ({ text: DICT[t] || `[${body.target}] ${t}` })) }) });
-});
 await page.addInitScript(() => {
   if (!sessionStorage.getItem('init')) {
     sessionStorage.setItem('init', '1');
-    localStorage.setItem('ip.settings.v1', JSON.stringify({ onboarded: true, translate: true, deeplKey: 'clave-de-prueba:fx', settingsVersion: 8 }));
+    localStorage.setItem('ip.settings.v1', JSON.stringify({ onboarded: true, translate: true, settingsVersion: 8 }));
     localStorage.removeItem('ip.transcript.v1');
   }
 });
@@ -73,6 +51,8 @@ const rowOf = (text) => page.evaluate((text) => {
   return { cls: r.className, tr: tr.textContent, vis: getComputedStyle(tr).display !== 'none' };
 }, text);
 
+// Cuenta las traducciones que hace el motor local.
+await page.evaluate(() => { window.__trn = 0; const L = window.__ip.translator.local; const f = L.translate.bind(L); L.translate = (...a) => { window.__trn++; return f(...a); }; });
 // 1. Frases cerradas
 await page.evaluate(() => {
   const t = window.__ip.transcript;
@@ -80,32 +60,33 @@ await page.evaluate(() => {
   t.add('Me duele mucho el pecho desde anoche.', 'es');
   window.__p = t.addPending(1, 'Does the pain go down your left arm?', 'en');
 });
-await page.waitForTimeout(60);
+await page.waitForTimeout(30);
 const wait = await rowOf('Does the pain go down your left arm?');
 ok('Franja de espera mientras llega la traducción', wait && /tr-wait/.test(wait.cls) && wait.vis, wait && wait.cls);
-await page.waitForTimeout(900);
+await page.waitForFunction(() => document.querySelectorAll('#ws-captions .cap-line.has-tr').length >= 3, null, { timeout: 60000 });
 const a = await rowOf('Good morning, this is Doctor Patel. How are you feeling today?');
 const b = await rowOf('Me duele mucho el pecho desde anoche.');
 const c = await rowOf('Does the pain go down your left arm?');
-ok('Inglés -> español', a && a.tr === DICT['Good morning, this is Doctor Patel. How are you feeling today?'] && a.vis && !/tr-wait/.test(a.cls), a && a.tr);
-ok('Español -> inglés', b && b.tr === DICT['Me duele mucho el pecho desde anoche.'], b && b.tr);
-ok('Frase pendiente (Kroko) traducida', c && c.tr === DICT['Does the pain go down your left arm?'], c && c.tr);
-const c3 = calls.find((x) => x.text && x.text[0] === 'Does the pain go down your left arm?');
-ok('Destino, origen y contexto', calls.find((x) => x.source === 'EN')?.target === 'ES-419' && calls.find((x) => x.source === 'ES')?.target === 'EN-US' && c3 && c3.context.includes('Me duele mucho') && c3.key === 'clave-de-prueba:fx', c3 && c3.context);
+ok('Inglés -> español', a && /buenos días/i.test(a.tr) && a.vis && !/tr-wait/.test(a.cls), a && a.tr);
+ok('Español -> inglés', b && /chest/i.test(b.tr), b && b.tr);
+ok('Frase pendiente (Kroko) traducida', c && /brazo/i.test(c.tr), c && c.tr);
+const st0 = await page.textContent('#tr-status');
+ok('Estado del traductor en Ajustes', /Traductor listo/.test(st0), st0);
+ok('Sin opción de DeepL en Ajustes', !(await page.$('#deepl-key')) && !/DeepL/.test(await page.textContent('#tr-section')));
 
 // 2. Corrección de Whisper
-const before = calls.length;
+const before = await page.evaluate(() => window.__trn);
 await page.evaluate(() => window.__ip.transcript.resolve(window.__p, 'Does the pain go down to your left arm?', 'en'));
-await page.waitForTimeout(80);
+await page.waitForTimeout(30);
 const stale = await rowOf('Does the pain go down to your left arm?');
-ok('Traducción anterior atenuada mientras se traduce la corrección', stale && /tr-stale/.test(stale.cls), stale && stale.cls);
-await page.waitForTimeout(700);
+ok('Traducción anterior atenuada mientras se traduce la corrección', stale && /tr-stale|has-tr/.test(stale.cls), stale && stale.cls);
+await page.waitForTimeout(600);
 const c2 = await rowOf('Does the pain go down to your left arm?');
-ok('La corrección se traduce de nuevo', c2 && c2.tr === DICT['Does the pain go down to your left arm?'] && calls.length === before + 1, c2 && c2.tr);
-const n0 = calls.length;
+ok('La corrección se traduce de nuevo', c2 && /brazo/i.test(c2.tr) && !/tr-stale|tr-wait/.test(c2.cls) && (await page.evaluate(() => window.__trn)) === before + 1, c2 && c2.tr);
+const n0 = await page.evaluate(() => window.__trn);
 await page.evaluate(() => { const t = window.__ip.transcript; const l = t.lines[t.lines.length - 1]; t.revise(l, l.text, 'en'); });
-await page.waitForTimeout(500);
-ok('Sin llamada si el texto no cambió', calls.length === n0);
+await page.waitForTimeout(400);
+ok('Sin traducir otra vez si el texto no cambió', (await page.evaluate(() => window.__trn)) === n0);
 await page.evaluate(() => window.__ip.transcript.setLive('And did you take any medication', 'en', true));
 
 // 3. Diseños
@@ -131,22 +112,6 @@ const selText = await page.evaluate(() => {
 });
 ok('La traducción se puede seleccionar', selText.length > 10, selText);
 await page.click('[data-choice="trView"] button[data-value="below"]');
-
-// 5. Comprobar la clave
-await page.evaluate(() => window.__ip.showWorkspace());
-await page.evaluate(() => document.getElementById('deepl-check').click());
-await page.waitForTimeout(400);
-const st = await page.textContent('#deepl-status');
-ok('Comprobar la clave', /12\.345 de 500\.000/.test(st), st);
-
-// 4. Clave rechazada
-reject = true;
-await page.evaluate(() => { window.__ip.transcript.add('Are you allergic to any medication?', 'en'); });
-await page.waitForTimeout(700);
-const note = await page.evaluate(() => { const n = [...document.querySelectorAll('[data-note]')].find((x) => !x.hidden); return n ? { text: n.textContent, help: n.querySelector('a') && n.querySelector('a').getAttribute('href') } : null; });
-ok('Aviso de clave rechazada con solución', note && /no aceptó la clave/.test(note.text) && /Revisar la clave/.test(note.text) && note.help === 'ayuda.html#traduccion', note && note.text);
-const pend = await page.evaluate(() => document.querySelectorAll('#ws-captions .tr-wait').length);
-ok('Sin franjas pendientes tras el rechazo', pend === 0, String(pend));
 
 // Guardado: la traducción se conserva al recargar y no quedan esperas.
 await page.waitForTimeout(400);

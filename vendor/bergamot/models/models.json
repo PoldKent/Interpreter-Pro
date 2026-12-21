@@ -6,54 +6,54 @@
    "files": {
     "model": {
      "name": "model.enes.intgemm.alphas.bin.gz",
-     "size": 17140755,
-     "gzSize": 12602858,
-     "sha256": "fa7460037a3163e03fe1d23602f964bff2331da6ee813637e092ddf37156ef53",
-     "version": "1.0",
-     "architecture": null
-    },
-    "lex": {
-     "name": "lex.50.50.enes.s2t.bin.gz",
-     "size": 3347104,
-     "gzSize": 1720700,
-     "sha256": "3a113d713dec3cf1d12bba5b138ae616e28bba4bbc7fe7fd39ba145e26b86d7f",
-     "version": "1.0",
+     "size": 31561787,
+     "gzSize": 22690476,
+     "sha256": "3b1c399511c01c84c36fae5c0524df44096288efdc8236e182b5c97d7ad2244c",
+     "version": "2.1",
      "architecture": null
     },
     "vocab": {
      "name": "vocab.enes.spm.gz",
-     "size": 825463,
-     "gzSize": 413866,
-     "sha256": "909b1eea1face0d7f90a474fe29a8c0fef8d104b6e41e65616f864c964ba8845",
-     "version": "1.0",
+     "size": 816054,
+     "gzSize": 408057,
+     "sha256": "5ae254fa9b15aa182e70fd2a6186b1333c63a29a48043a9224c6aa4fcac058ad",
+     "version": "2.1",
+     "architecture": null
+    },
+    "lex": {
+     "name": "lex.50.50.enes.s2t.bin.gz",
+     "size": 4198436,
+     "gzSize": 2213518,
+     "sha256": "7d51237c0a07027dcd61643cfbbb0f8c48597d19907ef53d2cae9d6bec2cf25c",
+     "version": "2.1",
      "architecture": null
     }
    }
   },
   "esen": {
    "files": {
+    "model": {
+     "name": "model.esen.intgemm.alphas.bin.gz",
+     "size": 31561787,
+     "gzSize": 23282187,
+     "sha256": "4aed7734152ae0045d1a69ae49c86cfda18f53c61f90e95e1d1de1c7c7c3b033",
+     "version": "2.0",
+     "architecture": null
+    },
     "lex": {
      "name": "lex.50.50.esen.s2t.bin.gz",
-     "size": 3860888,
-     "gzSize": 1978538,
-     "sha256": "f11a2c23ef85ab1fee1c412b908d69bc20d66fd59faa8f7da5a5f0347eddf969",
-     "version": "1.0",
+     "size": 4636248,
+     "gzSize": 2482467,
+     "sha256": "e2610211d3b9577d012638fe7e7e74ed7b4b708ce96b9e792e67c282a6492daa",
+     "version": "2.0",
      "architecture": null
     },
     "vocab": {
      "name": "vocab.esen.spm.gz",
-     "size": 825463,
-     "gzSize": 413866,
-     "sha256": "909b1eea1face0d7f90a474fe29a8c0fef8d104b6e41e65616f864c964ba8845",
-     "version": "1.0",
-     "architecture": null
-    },
-    "model": {
-     "name": "model.esen.intgemm.alphas.bin.gz",
-     "size": 17140755,
-     "gzSize": 13215965,
-     "sha256": "4b6b7f451094aaa447d012658af158ffc708fc8842dde2f871a58404f5457fe0",
-     "version": "1.0",
+     "size": 816054,
+     "gzSize": 408057,
+     "sha256": "5ae254fa9b15aa182e70fd2a6186b1333c63a29a48043a9224c6aa4fcac058ad",
+     "version": "2.0",
      "architecture": null
     }
    }

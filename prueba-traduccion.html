@@ -37,6 +37,7 @@
   th { color: #93a1b5; font-weight: 600; }
   td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   tr.mejor td { background: rgba(74, 222, 128, .08); }
+  tr.combo td { border-top: 2px solid #243048; color: #c7d2e0; }
   .estado { font-size: .85rem; color: #93a1b5; }
   .frases td { font-size: .88rem; }
   .frases td.ref { color: #93a1b5; }
@@ -46,7 +47,7 @@
 </head>
 <body>
 <h1>Prueba de traductores</h1>
-<p class="nota">Compara la precisión y la velocidad de varios traductores en este equipo, con 48 frases de llamadas reales (consulta médica con intérprete y soporte técnico), en inglés → español y español → inglés. La precisión (chrF, de 0 a 100) compara cada traducción con una traducción de referencia de calidad profesional; sirve para comparar los traductores entre sí. Los modelos grandes se descargan la primera vez (en total, unos 7 GB si se eligen todos) y quedan guardados en el equipo. Mientras dure la prueba, cierre Interpreter Pro en las demás pestañas.</p>
+<p class="nota">Compara la precisión y la velocidad de varios traductores en este equipo, con 48 frases de llamadas reales (consulta médica con intérprete y soporte técnico), en inglés → español y español → inglés. La precisión (chrF, de 0 a 100) compara cada traducción con una traducción de referencia de calidad profesional; sirve para comparar los traductores entre sí. Los modelos grandes se descargan la primera vez (Qwen3 4B en precisión completa, unos 8 GB más) y quedan guardados en el equipo. Mientras dure la prueba, cierre Interpreter Pro en las demás pestañas.</p>
 
 <div class="caja">
   <div id="cands"></div>
@@ -112,6 +113,25 @@ function fill(tr, r) {
   td[1].textContent = r.device; td[2].textContent = r.chrf.toFixed(1); td[3].textContent = r.chrfEnEs.toFixed(1); td[4].textContent = r.chrfEsEn.toFixed(1);
   td[5].textContent = `${r.msMedian} ms`; td[6].textContent = `${r.msP90} ms`; td[7].textContent = `${r.loadS} s`; td[8].textContent = 'terminado';
 }
+// Mejor traductor para cada sentido (por ejemplo, uno para inglés → español y otro para español → inglés).
+function combinacion() {
+  const ok = results.filter((r) => !r.error);
+  if (ok.length < 2) return null;
+  const en = ok.reduce((a, b) => (b.chrfEnEs > a.chrfEnEs ? b : a));
+  const es = ok.reduce((a, b) => (b.chrfEsEn > a.chrfEsEn ? b : a));
+  if (en === es) return null;
+  const rows = MT_SENTENCES.map((s, i) => (s.lang === 'en' ? en : es).rows[i]);
+  const avg = rows.reduce((n, r) => n + r.chrf, 0) / rows.length;
+  return { nombre: `${en.name} (EN → ES) + ${es.name} (ES → EN)`, chrf: Math.round(avg * 10) / 10, chrfEnEs: en.chrfEnEs, chrfEsEn: es.chrfEsEn };
+}
+function filaCombinacion() {
+  let tr = document.getElementById('r-combo');
+  const c = combinacion();
+  if (!c) { if (tr) tr.remove(); return; }
+  if (!tr) { tr = document.createElement('tr'); tr.id = 'r-combo'; tr.className = 'combo'; }
+  tbody.append(tr);
+  tr.innerHTML = `<td><b>Mejor combinación por sentido</b><br><small>${esc(c.nombre)}</small></td><td></td><td class="num">${c.chrf.toFixed(1)}</td><td class="num">${c.chrfEnEs.toFixed(1)}</td><td class="num">${c.chrfEsEn.toFixed(1)}</td><td></td><td></td><td></td><td class="estado">calculada</td>`;
+}
 function marcarMejor() {
   const ok = results.filter((r) => !r.error);
   const best = Math.max(...ok.map((r) => r.chrf));
@@ -146,14 +166,14 @@ $('go').addEventListener('click', async () => {
       results.push({ id: c.id, name: c.name, error: String(e && e.message || e) });
       st.textContent = 'no se pudo: ' + String(e && e.message || e).slice(0, 400);
     }
-    marcarMejor(); frases();
+    marcarMejor(); filaCombinacion(); frases();
     $('copy').disabled = false;
   }
   $('go').disabled = false;
 });
 
 $('copy').addEventListener('click', async () => {
-  const txt = JSON.stringify({ prueba: 'traductores', fecha: new Date().toISOString(), equipo: $('equipo').textContent, navegador: navigator.userAgent, resultados: results }, null, 1);
+  const txt = JSON.stringify({ prueba: 'traductores', fecha: new Date().toISOString(), equipo: $('equipo').textContent, navegador: navigator.userAgent, resultados: results, combinacion: combinacion() }, null, 1);
   try { await navigator.clipboard.writeText(txt); $('copied').textContent = 'Copiado. Péguelo en el chat.'; }
   catch (e) { const ta = document.createElement('textarea'); ta.value = txt; document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove(); $('copied').textContent = 'Copiado.'; }
 });

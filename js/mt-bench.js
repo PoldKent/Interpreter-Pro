@@ -7,11 +7,13 @@ import { LocalMT } from './local-mt.js';
 
 export const CANDIDATES = [
   { id: 'firefox', name: 'Firefox Translations (el actual)', note: 'Libre (MPL-2.0) · procesador · 50 MB', kind: 'firefox', def: true },
-  { id: 'opus', name: 'Opus-MT de la Universidad de Helsinki', note: 'Libre (CC-BY 4.0) · tarjeta gráfica o procesador · unos 600 MB', kind: 'marian', models: { en: 'onnx-community/opus-mt-en-es', es: 'onnx-community/opus-mt-es-en' }, def: true },
-  { id: 'qwen3-1.7b', name: 'Qwen3 1.7B con contexto', note: 'Libre (Apache 2.0) · tarjeta gráfica · unos 1,3 GB', kind: 'llm', ids: ['onnx-community/Qwen3-1.7B-ONNX'], dtypes: ['q4f16', 'fp16'], def: true },
-  { id: 'smollm3', name: 'SmolLM3 3B con contexto', note: 'Libre (Apache 2.0) · tarjeta gráfica · unos 2 GB', kind: 'llm', ids: ['HuggingFaceTB/SmolLM3-3B-ONNX'], noThink: '/no_think', def: true },
-  { id: 'qwen3-4b', name: 'Qwen3 4B con contexto', note: 'Libre (Apache 2.0) · tarjeta gráfica · unos 2,8 GB', kind: 'llm', ids: ['onnx-community/Qwen3-4B-ONNX'], dtypes: ['q4f16', 'fp16'], def: true },
   { id: 'chrome', name: 'Traductor integrado de Chrome (de Google)', note: 'NO libre, como referencia · sin conexión · solo Chrome 138+ · antes pulse «Preparar el traductor de Chrome»', kind: 'chrome', def: true },
+  { id: 'qwen3-4b', name: 'Qwen3 4B con contexto', note: 'Libre (Apache 2.0) · tarjeta gráfica · 2,8 GB (ya descargado)', kind: 'llm', ids: ['onnx-community/Qwen3-4B-ONNX'], dtypes: ['q4f16'], def: true },
+  { id: 'ff+qwen3-4b', name: 'Firefox + corrección de Qwen3 4B', note: 'Libre · Firefox traduce al instante y Qwen3 4B revisa la frase (como Whisper corrige el texto en vivo)', kind: 'llm', postedit: true, ids: ['onnx-community/Qwen3-4B-ONNX'], dtypes: ['q4f16'], def: true },
+  { id: 'qwen3-4b-fp16', name: 'Qwen3 4B con contexto, precisión completa (fp16)', note: 'Libre (Apache 2.0) · tarjeta gráfica con 10 GB o más · descarga de 8 GB', kind: 'llm', ids: ['onnx-community/Qwen3-4B-ONNX'], dtypes: ['fp16'], def: true },
+  { id: 'ff+qwen3-4b-fp16', name: 'Firefox + corrección de Qwen3 4B fp16', note: 'Libre · igual que la anterior, con el modelo en precisión completa', kind: 'llm', postedit: true, ids: ['onnx-community/Qwen3-4B-ONNX'], dtypes: ['fp16'], def: true },
+  { id: 'opus', name: 'Opus-MT de la Universidad de Helsinki', note: 'Libre (CC-BY 4.0) · procesador · en la prueba anterior: 65,6, más lento y menos preciso que Firefox', kind: 'marian', models: { en: 'onnx-community/opus-mt-en-es', es: 'onnx-community/opus-mt-es-en' } },
+  { id: 'smollm3', name: 'SmolLM3 3B con contexto', note: 'Libre (Apache 2.0) · tarjeta gráfica · en la prueba anterior: 55,3', kind: 'llm', ids: ['HuggingFaceTB/SmolLM3-3B-ONNX'], noThink: '/no_think' },
 ];
 
 // ---------- chrF (caracteres, n = 1..6, beta = 2), como sacrebleu sin espacios ----------
@@ -99,23 +101,39 @@ class WorkerEngine {
       this.w.postMessage({ type: 'load', kind: this.c.kind, models: this.c.models, noThink: this.c.noThink, ...this.a });
     });
   }
-  translate(s, ctx) {
+  translate(s, ctx, draft) {
     const n = ++this.n;
     return new Promise((resolve, reject) => {
       this.wait.set(n, (m) => (m.error ? reject(new Error(m.error)) : resolve(m.text)));
-      this.w.postMessage({ type: 'tr', n, s, ctx });
+      this.w.postMessage({ type: 'tr', n, s, ctx, draft });
     });
   }
   close() { if (this.w) this.w.terminate(); this.w = null; }
 }
 
+let firefoxShared = null;
+async function firefoxEngine(onProgress) {
+  if (!firefoxShared) {
+    const mt = new LocalMT((st) => { if (st.state === 'loading') onProgress(`descargando ${st.pct} %`); });
+    firefoxShared = (async () => {
+      await mt.translate('Hello.', 'en', 'es'); await mt.translate('Hola.', 'es', 'en');
+      return { device: 'procesador', translate: (s) => mt.translate(s.text, s.lang, s.lang === 'en' ? 'es' : 'en') };
+    })();
+    firefoxShared.catch(() => { firefoxShared = null; });
+  }
+  return firefoxShared;
+}
+
+const REFUSAL = /\b(I'm sorry|I am sorry|I can't|I cannot|I don't have|as an AI|Lo siento|no puedo)\b/i;
+export function plausible(fix, src, draft) {
+  if (!fix || (REFUSAL.test(fix) && !REFUSAL.test(src))) return false;
+  const r = fix.length / Math.max(1, draft.length);
+  return r > 0.5 && r < 1.8;
+}
+
 // Crea el traductor de un candidato. onProgress(texto) para mostrar la descarga; tries recibe cada fallo.
 async function makeEngine(c, onProgress, tries) {
-  if (c.kind === 'firefox') {
-    const mt = new LocalMT((s) => { if (s.state === 'loading') onProgress(`descargando ${s.pct} %`); });
-    await mt.translate('Hello.', 'en', 'es'); await mt.translate('Hola.', 'es', 'en');
-    return { device: 'procesador', translate: (s) => mt.translate(s.text, s.lang, s.lang === 'en' ? 'es' : 'en') };
-  }
+  if (c.kind === 'firefox') return firefoxEngine(onProgress);
   if (c.kind === 'chrome') {
     const st = await chromeState();
     if (!st.ok) throw new Error(`antes pulse «Preparar el traductor de Chrome» hasta que los dos sentidos digan «listo» (${st.text})`);
@@ -132,7 +150,20 @@ async function makeEngine(c, onProgress, tries) {
     tries.loading = eng; // para cerrarlo si la carga se queda parada
     try {
       await eng.load((t) => onProgress(t ? `${label}: ${t}` : null));
-      return { device: label, id: a.id || '', dtype: a.dtype, translate: (s, ctx) => eng.translate(s, ctx), close: () => eng.close() };
+      if (!c.postedit) return { device: label, id: a.id || '', dtype: a.dtype, translate: (s, ctx) => eng.translate(s, ctx), close: () => eng.close() };
+      // Revisión: Firefox da el borrador y el modelo de lenguaje lo corrige. Si la corrección no parece una
+      // traducción (vacía, una respuesta, mucho más larga o corta), se queda el borrador, como haría la aplicación.
+      onProgress('cargando Firefox Translations');
+      const mt = await firefoxEngine(onProgress);
+      return {
+        device: `Firefox + ${label}`, id: a.id || '', dtype: a.dtype, close: () => eng.close(),
+        translate: async (s, ctx) => {
+          const draft = await mt.translate(s);
+          let fix = '';
+          try { fix = String(await eng.translate(s, ctx, draft) || '').trim(); } catch (e) { return draft; }
+          return plausible(fix, s.text, draft) ? fix : draft;
+        },
+      };
     } catch (e) {
       eng.close();
       tries.push(`${label}: ${e.message}`);

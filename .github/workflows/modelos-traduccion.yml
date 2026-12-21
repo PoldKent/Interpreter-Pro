@@ -3,7 +3,8 @@ name: Modelos de traducción
 # Copia en el repositorio los modelos de traducción inglés <-> español que usa Firefox (Firefox Translations, Mozilla,
 # licencia MPL-2.0), tomados del mismo servicio del que los descarga Firefox (Remote Settings), para que la página los
 # sirva desde su propio dominio: el almacenamiento de Mozilla no permite descargarlos desde otra página (CORS).
-# Solo modelos de versión 1.x (compatibles con el motor Bergamot 0.4.9 de vendor/bergamot); para probar otra versión,
+# Modelos hasta la versión 2.x («base-memory», los que usa Firefox hoy; comprobados con el motor Bergamot 0.4.9 de
+# vendor/bergamot). Para limitar o ampliar la versión,
 # cree la variable TRADUCCION_VERSION_MAXIMA en Settings › Variables.
 # Se ejecuta a mano (Actions › Modelos de traducción › Run workflow) o al cambiar este archivo en una rama.
 # Resultado: vendor/bergamot/models/{enes,esen}/ con los archivos .gz y models.json con sus huellas SHA-256
@@ -24,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Descargar los modelos de Mozilla (Remote Settings de Firefox)
         env:
-          MAX_MAJOR: ${{ vars.TRADUCCION_VERSION_MAXIMA || '1' }}
+          MAX_MAJOR: ${{ vars.TRADUCCION_VERSION_MAXIMA || '2' }}
         run: |
           set -e
           python3 - <<'PY'

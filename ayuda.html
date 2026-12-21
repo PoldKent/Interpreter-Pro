@@ -68,7 +68,7 @@
   <p>En un ordenador con tarjeta gráfica, el modelo Whisper large-v3-turbo revisa cada frase en ella para mejorar la precisión. Antes de usarla, la aplicación mide cuánto tarda en revisar una frase de prueba de 3 segundos:</p>
   <ul>
     <li><strong>Hasta 1,5 s:</strong> corrección normal; la frase suele salir ya corregida.</li>
-    <li><strong>De 1,5 a 8 s:</strong> corrección diferida. Kroko muestra la frase al momento y la tarjeta gráfica la corrige en su sitio unos segundos después; las frases muy cortas («Sí», «Okay») se quedan con Kroko.</li>
+    <li><strong>De 1,5 a 8 s:</strong> corrección diferida. Kroko muestra la frase al momento y la tarjeta gráfica la corrige en su sitio unos segundos después. Las frases muy cortas («Sí», «Okay») solo se quedan con Kroko si ya hay otras esperando.</li>
     <li><strong>Más de 8 s</strong> (por ejemplo, una gráfica integrada antigua): la corrección no llegaría a tiempo y la aplicación usa solo Kroko.</li>
   </ul>
   <p>Una tarjeta gráfica potente puede dar una prueba lenta si en ese momento la ocupa otro programa (un juego, un editor de vídeo, otra pestaña con la aplicación). En Ajustes › Opciones avanzadas › Información técnica se ve el resultado de la prueba con su desglose (audio, codificador y texto), útil para saber dónde se pierde el tiempo.</p>
@@ -77,8 +77,9 @@
     <li>Si la prueba pasa de 8 s, la repite sola dos veces más (a los 8 y a los 30 segundos). Basta con que una salga por debajo para usar la tarjeta gráfica.</li>
     <li>Solo si las tres pasan de 8 s, y la ventana estaba a la vista, recuerda el resultado durante 7 días; después vuelve a probar sola.</li>
     <li>En corrección diferida, si las correcciones reales llegan pronto, pasa sola a la corrección normal.</li>
-    <li>Si en plena sesión la tarjeta gráfica se retrasa, pausa la corrección un minuto y la reanuda sola, en lugar de desactivarla.</li>
-    <li>Si la corrección deja de coincidir con lo que se oye, la aparta 3 minutos y vuelve a probarla.</li>
+    <li>Desde la versión 1.5.0, la corrección no se desactiva sola durante la sesión. Si la tarjeta gráfica se retrasa, pasa a corrección diferida (la frase se corrige en su sitio unos segundos después) y vuelve a la normal cuando se recupera.</li>
+    <li>El texto final de cada frase es el de Whisper. Solo se queda el de Kroko en una frase concreta si Whisper no escribió nada válido (un ruido, una traducción, o una parte omitida en una conversación con los dos idiomas); la frase siguiente vuelve a corregirse.</li>
+    <li>Si el modelo de la tarjeta gráfica falla o deja de responder, se vuelve a cargar solo desde la copia guardada en el equipo, sin descargar nada.</li>
     <li>El programa para Windows mantiene la prioridad de la aplicación aunque su ventana esté minimizada o tapada por la llamada.</li>
     <li>Mientras tanto, Kroko escribe y corrige el texto en el procesador: la transcripción nunca se detiene.</li>
   </ul>
@@ -98,6 +99,8 @@
   <ul class="auto">
     <li>Reintenta cada archivo varias veces y continúa donde quedó, sin empezar de cero.</li>
     <li>Si aun así no termina, usa un modelo más ligero en esa sesión y sigue descargando en segundo plano; al terminar, activa sola el modelo de máxima precisión.</li>
+    <li>Cada modelo se descarga una sola vez y queda guardado en el equipo. Al pulsar Empezar se comprueba que la copia guardada está completa y se carga desde el disco: la información técnica dice «cargando el modelo guardado en este equipo». Si la copia está dañada, se borra y se descarga de nuevo una sola vez.</li>
+    <li>Si el navegador no pudo guardar el modelo (poco espacio libre o navegación privada), lo avisa, porque se descargaría en cada sesión, y pide al navegador almacenamiento permanente.</li>
   </ul>
   <h3>Qué puede hacer usted si se repite</h3>
   <ol>

@@ -73,17 +73,42 @@ async function download({ modelKey, devicePref }) {
   const device = await pickDevice(devicePref);
   const dtype = dtypeFor(modelKey, device);
   // Archivos pequeños: configuración, tokenizador y preprocesador (Transformers.js los guarda en su caché).
-  const config = await AutoConfig.from_pretrained(id);
   await AutoTokenizer.from_pretrained(id);
   await AutoProcessor.from_pretrained(id);
+  for (const url of await modelFiles(id, dtype)) await downloadToCache('transformers-cache', url);
+}
+
+// Archivos .onnx que necesita el modelo en este equipo (con sus partes de datos externos, si las tiene).
+async function modelFiles(id, dtype) {
+  const config = await AutoConfig.from_pretrained(id);
   const ext = (config['transformers.js_config'] || {}).use_external_data_format;
   const base = `${env.remoteHost.replace(/\/+$/, '')}/${id}/resolve/main/onnx/`;
+  const urls = [];
   for (const [name, dt] of Object.entries(dtype)) {
     const file = `${name}${SUFFIX[dt]}.onnx`;
-    await downloadToCache('transformers-cache', base + file);
+    urls.push(base + file);
     const chunks = +(ext && typeof ext === 'object' ? (ext[file] ?? ext[name] ?? false) : (ext || false));
-    for (let i = 0; i < chunks; i++) await downloadToCache('transformers-cache', `${base}${file}_data${i ? '_' + i : ''}`);
+    for (let i = 0; i < chunks; i++) urls.push(`${base}${file}_data${i ? '_' + i : ''}`);
   }
+  return urls;
+}
+
+// Comprueba qué archivos del modelo ya están guardados en este equipo (caché del navegador), sin leerlos.
+// Los modelos se descargan una sola vez: las siguientes veces se leen del disco. Antes, la lectura desde la caché
+// mostraba el mismo mensaje que la descarga («descargando… solo la primera vez») y parecía que se descargaba
+// de nuevo en cada Empezar.
+async function cacheState(urls) {
+  let cache = null;
+  try { cache = await caches.open('transformers-cache'); } catch (e) { return { cached: false, missing: urls.length, urls }; }
+  const missing = [];
+  for (const u of urls) { if (!(await cache.match(u))) missing.push(u); }
+  return { cached: !missing.length, missing: missing.length, urls };
+}
+
+// Copias guardadas dañadas (por ejemplo, una escritura cortada al apagar el equipo): se borran para que la
+// próxima carga las descargue de nuevo.
+async function dropCached(urls) {
+  try { const cache = await caches.open('transformers-cache'); for (const u of urls) await cache.delete(u); } catch (e) { /* */ }
 }
 
 async function load({ modelKey, devicePref }) {
@@ -104,9 +129,35 @@ async function load({ modelKey, devicePref }) {
     }
   };
 
+  // ¿Ya está descargado? La página lo indica: «cargando el modelo guardado en este equipo» o «descargando».
+  let files = [];
+  try {
+    files = await modelFiles(id, dtype);
+    const st = await cacheState(files);
+    self.postMessage({ type: 'cache', cached: st.cached, missing: st.missing, files: files.length });
+  } catch (e) { /* sin caché o sin conexión: la carga lo dirá */ }
+
   tokenizer = await AutoTokenizer.from_pretrained(id, { progress_callback });
   processor = await AutoProcessor.from_pretrained(id, { progress_callback });
-  model = await WhisperForConditionalGeneration.from_pretrained(id, { dtype, device, progress_callback });
+  try {
+    model = await WhisperForConditionalGeneration.from_pretrained(id, { dtype, device, progress_callback });
+  } catch (err) {
+    // Un error que no es de descarga con los archivos ya guardados puede ser una copia dañada: se borra y se
+    // descarga de nuevo una sola vez.
+    if (downloadInfo(err).download || !files.length) throw err;
+    self.postMessage({ type: 'warn-quiet', message: 'Copia guardada del modelo dañada; se descarga de nuevo: ' + String(err && err.message || err) });
+    await dropCached(files);
+    self.postMessage({ type: 'cache', cached: false, missing: files.length, files: files.length });
+    model = await WhisperForConditionalGeneration.from_pretrained(id, { dtype, device, progress_callback });
+  }
+  // Después de la primera descarga, se comprueba que el modelo quedó guardado (si el disco está lleno, el navegador
+  // no lo guarda y se descargaría en cada sesión).
+  if (files.length) {
+    try {
+      const st = await cacheState(files);
+      self.postMessage({ type: 'stored', ok: st.cached, missing: st.missing });
+    } catch (e) { /* */ }
+  }
 
   const gc = model.generation_config;
   sotId = gc.decoder_start_token_id;

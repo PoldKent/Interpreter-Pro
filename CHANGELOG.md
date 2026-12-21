@@ -2,6 +2,28 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.5.0] - 2026-12-21
+
+### Motor nuevo con tarjeta gráfica: el texto final es el de Whisper y la corrección ya no se apaga sola
+- **El texto final de cada frase es el de Whisper large-v3-turbo.** Antes, Kroko hacía de juez: la versión de Whisper solo valía si coincidía al menos en una cuarta parte de las palabras con la de Kroko, que se equivoca en una de cada cinco palabras, así que se descartaban correcciones buenas justo donde más falta hacían. Ahora Whisper es la versión final y Kroko solo queda en una frase concreta cuando Whisper no aporta nada válido: no escribió nada, es un ruido (menos de 3 palabras donde Kroko no oyó nada), omitió la parte del otro idioma en una conversación bilingüe, escribió la frase en el otro idioma (una traducción) o no comparte casi ninguna palabra con Kroko (texto sin sentido). Esa decisión vale solo para esa frase.
+- **La corrección no se desactiva sola durante la sesión.** Antes podía apagarse por cuatro vías y la precisión se quedaba en la de Kroko hasta el final: tres retrasos seguidos de la tarjeta gráfica, «no coincide con lo que se oye» dos veces, un error al iniciar repetido, o el proceso del modelo bloqueado o cerrado sin que la aplicación lo notara (la información técnica seguía diciendo «corrección con Whisper», pero no llegaba ninguna). Ahora:
+  - si las correcciones se retrasan, pasa a corrección diferida (la frase de Kroko se ve al momento y Whisper la corrige en su sitio) y vuelve a la normal cuando se recupera;
+  - todas las frases van a Whisper; solo si se acumulan más de 45 s de audio esperando, las más antiguas se quedan con Kroko;
+  - si el modelo da errores seguidos, deja de responder 20 s o su proceso se cierra, se vuelve a cargar solo desde la copia guardada en el equipo, sin descargar nada (hasta 5 veces por sesión);
+  - un error al iniciar se reintenta solo hasta tres veces.
+- **Información técnica**: muestra en cuántas frases el texto final es de Whisper («texto final de Whisper en 42 de 45 frases») y cuántas se quedaron sin corregir por falta de tiempo. El informe técnico opcional lo incluye.
+- Precisión medida con las cinco llamadas reales (llamada de 70 s, español 13 min, inglés 3 min, inglés con acento, consulta médica con intérprete) y Whisper large-v3-turbo: solo Kroko 19,3 %, solo Whisper 18,4 %, regla anterior 15,4 % (cuando no se desactivaba), **regla nueva 15,2 %**. Llamada de 70 s 7,9 → 6,7 %; inglés con acento 25,8 → 23,9 %; inglés 3 min 11,3 → 10,9 %; español 14,2 → 14,7 %; consulta con intérprete 14,2 → 14,3 %. La mayor diferencia en uso real es que la corrección sigue funcionando toda la sesión. Reproducir: `bench/streaming/final-whisper.mjs`.
+
+### Los modelos se descargan una sola vez
+- Comprobado: el modelo de Whisper (1,3 GB) ya quedaba guardado en el equipo después de la primera descarga. Lo que se veía al pulsar Empezar era la lectura del modelo desde el disco, que mostraba el mismo mensaje que la descarga («descargando… solo la primera vez»); además, cuando la corrección se apagaba, el modelo se descartaba y se volvía a leer entero en el siguiente Empezar.
+- Ahora, antes de cargar el modelo, la aplicación comprueba qué archivos ya están guardados: si lo están, dice «cargando el modelo guardado en este equipo (no se descarga de nuevo)»; si falta alguno, «descargando (solo la primera vez)».
+- Al terminar la primera descarga, comprueba que el navegador guardó el modelo. Si no pudo (poco espacio en el disco o navegación privada), lo avisa, porque se descargaría en cada sesión, y pide al navegador almacenamiento permanente.
+- Si la copia guardada está dañada (por ejemplo, el equipo se apagó mientras se guardaba), se borra y se descarga de nuevo una sola vez, sin intervención.
+- Detener y Empezar no vuelve a cargar el modelo: sigue cargado en la tarjeta gráfica mientras la página esté abierta.
+
+### Prueba de precisión
+- El bloque «CON tarjeta gráfica» usa la regla nueva y muestra también el resultado con la regla anterior, para comparar en cada equipo.
+
 ## [1.4.6] - 2026-12-16
 
 ### Cambios de idioma sin pausa: la palabra del borde va a su línea

@@ -3,12 +3,11 @@
 // depender de este archivo ni al revés, para no arriesgar la app en vivo. Si se cambia chooseFinal en main.js,
 // hay que reflejarlo aquí. main.js es la fuente de verdad.
 //
-// Reproduce el perfil con tarjeta gráfica: Whisper large-v3-turbo vuelve a transcribir cada frase y sustituye a
-// Kroko solo si coincide razonablemente; además, si Whisper no coincide con Kroko en demasiadas frases, se deja de
-// usar como en la app: la primera vez se vuelve a probar a los 3 minutos (MISMATCH_RETRY_MS en main.js) y, si vuelve a
-// fallar, durante el resto de la medición. Así el WER corregido es el que vería el usuario.
-// makeChooser({ distrust: false }) nunca deja de usar Whisper: el informe lo muestra aparte, para saber cuánto se
-// gana o se pierde con esa regla en el audio medido.
+// Reproduce el perfil con tarjeta gráfica (v1.5.0): Whisper large-v3-turbo vuelve a transcribir cada frase y su
+// versión es la final, salvo que no aporte nada válido (vacía, ruido, más corta en una conversación bilingüe o sin
+// casi ninguna palabra en común con Kroko: traducción o texto sin sentido). Nada desactiva la corrección.
+// makeChooser({ legacy: true }) reproduce la regla anterior (v1.4.x: Whisper solo si coincidía al menos en un 25 %
+// con Kroko, y se dejaba de usar si dejaba de coincidir), para medir la diferencia.
 
 const HALLUCINATIONS = [
   'gracias por ver el video', 'gracias por ver', 'subtitulos realizados por la comunidad de amaraorg',
@@ -67,17 +66,16 @@ function spokenLength(t) {
 }
 const textOf = (r) => (r.parts && r.parts.length > 1 ? r.parts.map((p) => p.text).join(' ') : r.text) || '';
 
-const AGREE = 0.25;
+const AGREE = 0.25; // regla anterior (legacy)
+const DISJOINT = 0.1; // = DISJOINT en main.js
 const SHORTER = 0.9;
-
-// Decisor con estado (idiomas recientes, acuerdo, confianza en Whisper), uno por medición.
 const RETRY_SECS = 180;
 
-export function makeChooser({ distrust = true } = {}) {
+export function makeChooser({ legacy = false, disjoint = DISJOINT, distrust = true, minP = 3, minW = 1, langCheck = true } = {}) {
   const recentLangs = [];
   const agreement = [];
   let whisperTrusted = true;
-  let offAt = null, retried = false, offCount = 0; // momento (s de audio) en que se dejó de usar y si ya se reintentó
+  let offAt = null, retried = false, offCount = 0;
   const bilingual = () => recentLangs.filter((l) => l === 'en').length >= 3 && recentLangs.filter((l) => l === 'es').length >= 3;
 
   function note(parts) {
@@ -85,13 +83,20 @@ export function makeChooser({ distrust = true } = {}) {
     recentLangs.splice(0, Math.max(0, recentLangs.length - 10));
   }
 
-  // at: segundos de audio al terminar la frase (para el reintento a los 3 minutos, como en la app).
   function choose(base, wh, count = true, at = null) {
+    const mixed = !!(base.parts && new Set(base.parts.map((x) => x.lang)).size > 1);
+    const p = clean(textOf(base)), w = clean(textOf(wh));
+    if (!legacy) {
+      if (!w) return base;
+      if (!p) return wordsOf(w).length >= 3 ? wh : base;
+      if ((bilingual() || mixed) && wordsOf(p).length >= 4 && spokenLength(w) < SHORTER * spokenLength(p)) return base;
+      if (langCheck && !mixed && !wh.split && base.lang && wh.lang && base.lang !== wh.lang) return base;
+      if (wordsOf(p).length >= minP && wordsOf(w).length >= minW && similarity(p, w) < disjoint) return base;
+      return wh;
+    }
     if (!whisperTrusted && !retried && offAt != null && at != null && at - offAt >= RETRY_SECS) {
       retried = true; agreement.length = 0; whisperTrusted = true;
     }
-    const mixed = !!(base.parts && new Set(base.parts.map((x) => x.lang)).size > 1);
-    const p = clean(textOf(base)), w = clean(textOf(wh));
     if (!w) return base;
     if (!p) return whisperTrusted && wordsOf(w).length >= 3 ? wh : base;
     if ((bilingual() || mixed) && wordsOf(p).length >= 4 && spokenLength(w) < SHORTER * spokenLength(p)) return base;
@@ -125,6 +130,6 @@ export function makeChooser({ distrust = true } = {}) {
   }
   const pick = (base, wh, count = true, at = null) => (wh && wh.split ? chooseParts(base, wh) : choose(base, wh, count, at));
 
-  // offs: veces que se dejó de usar Whisper (1 = se reintentó a los 3 minutos; 2 = desactivado hasta el final).
+  // offs: veces que la regla anterior dejó de usar Whisper (siempre 0 con la regla nueva).
   return { choose: pick, note, get trusted() { return whisperTrusted; }, get offs() { return offCount; }, get offAt() { return offAt; } };
 }

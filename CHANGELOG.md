@@ -2,6 +2,13 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.12.1] - 2026-12-21
+
+### La descarga empieza al pulsar «Empezar»
+- La pantalla de inicio ya no descarga nada al abrir la página. La primera vez (o si los modelos se borraron) muestra el equipo comprobado, qué se descargará y cuánto ocupa, los primeros pasos y el programa para Windows, y espera a que se pulse **«Empezar»**. Al pulsarlo, descarga los modelos con su progreso y, cuando el reconocimiento de voz está listo, se cierra sola.
+- Con los modelos ya en el equipo, se cargan del disco al abrir la página, como antes.
+- Prueba: `bench/inicio/pantalla.mjs` 17/17.
+
 ## [1.12.0] - 2026-12-21
 
 Revisión completa del código: página web, base de datos y programa para Windows.

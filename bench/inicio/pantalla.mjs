@@ -64,35 +64,37 @@ const URL0 = `http://127.0.0.1:${PORT}/?inicio`;
 await page.goto(URL0);
 const bootOn = () => page.evaluate(() => document.body.dataset.boot === 'true' && getComputedStyle(document.getElementById('boot')).display !== 'none');
 check('primera visita: la pantalla de inicio aparece', await bootOn());
+// Antes de pulsar «Empezar» no se descarga nada.
+const hfReqs = [];
+page.on('request', (r) => { if (r.url().includes('/__hf/')) hfReqs.push(r.url()); });
+await page.waitForFunction(() => document.getElementById('boot').dataset.state === 'waiting', null, { timeout: 15000 });
+await page.waitForTimeout(2500);
+const w = await page.evaluate(() => ({
+  rows: [...document.querySelectorAll('#boot-list li')].map((l) => `${l.dataset.row}:${l.dataset.st}`).join(),
+  label: document.getElementById('boot-go').textContent, go: document.getElementById('boot-go').disabled,
+  intro: document.getElementById('boot-intro').open, program: !document.getElementById('boot-program').hidden,
+  href: document.getElementById('boot-program-dl').href,
+}));
+check('nada se descarga al abrir la página', hfReqs.length === 0 && w.rows === 'equipo:ok,kroko:wait', `${hfReqs.length} peticiones · ${w.rows}`);
+check('botón «Empezar» activo antes de descargar', !w.go && w.label === 'Empezar', w.label);
+check('primeros pasos abiertos la primera vez', w.intro);
+check('programa para Windows con descarga directa del ZIP', w.program && /releases\/latest\/download\/InterpreterPro-Windows\.zip$/.test(w.href), w.href);
+await page.screenshot({ path: '/tmp/inicio-0-esperando.png' });
+const pages = await page.evaluate(() => document.querySelectorAll('#boot-intro [data-intro-page]').length);
+check('cinco pasos en Windows', pages === 5, String(pages));
+check('el último paso enlaza el programa', await page.evaluate(() => { document.querySelector('#boot-intro [data-intro-page="4"]').click(); return !!document.querySelector('#boot-intro-body a.dl-btn[href*="InterpreterPro-Windows.zip"]'); }));
+await page.click('#boot-go');
 await page.waitForFunction(() => /MB de/.test(document.querySelector('[data-row="kroko"] .bl-size')?.textContent || ''), null, { timeout: 30000 });
 const st = await page.evaluate(() => ({
   rows: [...document.querySelectorAll('#boot-list li')].map((l) => `${l.dataset.row}:${l.dataset.st}`),
   pct: document.getElementById('boot-pct').textContent, size: document.querySelector('[data-row="kroko"] .bl-size').textContent,
-  go: document.getElementById('boot-go').disabled, intro: document.getElementById('boot-intro').open, program: !document.getElementById('boot-program').hidden,
-  href: document.getElementById('boot-program-dl').href,
+  go: document.getElementById('boot-go').disabled,
 }));
-check('comprueba el equipo y descarga Kroko con progreso', st.rows.join() === 'equipo:ok,kroko:run' && /MB de 2\d\d MB/.test(st.size), `${st.rows} · ${st.size} · ${st.pct}`);
-check('botón desactivado mientras se prepara', st.go);
-check('primeros pasos abiertos la primera vez', st.intro);
-check('programa para Windows con descarga directa del ZIP', st.program && /releases\/latest\/download\/InterpreterPro-Windows\.zip$/.test(st.href), st.href);
-await page.screenshot({ path: '/tmp/inicio-1-descargando.png', fullPage: false });
-const pages = await page.evaluate(() => document.querySelectorAll('#boot-intro [data-intro-page]').length);
-check('cinco pasos en Windows', pages === 5, String(pages));
-for (let i = 0; i < pages; i++) {
-  await page.evaluate((i) => document.querySelector(`#boot-intro [data-intro-page="${i}"]`).click(), i);
-  const el = page.locator('#boot-intro');
-  await el.screenshot({ path: `/tmp/inicio-paso-${i + 1}.png` });
-}
-check('el último paso enlaza el programa', await page.evaluate(() => !!document.querySelector('#boot-intro-body a.dl-btn[href*="InterpreterPro-Windows.zip"]')));
-await page.waitForFunction(() => !document.getElementById('boot-go').disabled, null, { timeout: 120000 });
-const done = await page.evaluate(() => ({ rows: [...document.querySelectorAll('#boot-list li')].map((l) => `${l.dataset.row}:${l.dataset.st}`).join(), pct: document.getElementById('boot-pct').textContent, label: document.getElementById('boot-go').textContent, title: document.getElementById('boot-title').textContent }));
-check('todo listo: 100 % y botón para empezar', done.rows === 'equipo:ok,kroko:ok' && done.pct === '100 %' && /Empezar a usar/.test(done.label), JSON.stringify(done));
-await page.evaluate(() => { document.getElementById('boot-intro').open = false; document.getElementById('boot').scrollTop = 0; });
-await page.screenshot({ path: '/tmp/inicio-2-listo.png' });
-check('sigue abierta hasta pulsar el botón (primera visita)', await (async () => { await page.waitForTimeout(1200); return bootOn(); })());
-await page.click('#boot-go');
-await page.waitForTimeout(500);
-check('al continuar se ve la portada', !(await bootOn()) && await page.isVisible('#cover .start-btn'));
+check('al pulsar «Empezar» descarga Kroko con progreso', hfReqs.length > 0 && st.rows.join() === 'equipo:ok,kroko:run' && /MB de 2\d\d MB/.test(st.size), `${st.rows} · ${st.size} · ${st.pct}`);
+check('botón desactivado mientras descarga', st.go);
+await page.screenshot({ path: '/tmp/inicio-1-descargando.png' });
+await page.waitForFunction(() => document.body.dataset.boot === 'false', null, { timeout: 120000 }).catch(() => {});
+check('al terminar se cierra sola y se ve la portada', !(await bootOn()) && await page.isVisible('#cover .start-btn'));
 const t0 = Date.now();
 await page.click('#cover .start-btn');
 await page.waitForFunction(() => document.body.dataset.running === 'true', null, { timeout: 20000 });

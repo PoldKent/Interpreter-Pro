@@ -11,13 +11,14 @@
 
 import { modelBytes } from './data-reset.js';
 
-// Destino de los informes: tabla «informes» del proyecto Supabase «Interpreter-Pro» (plan gratuito). La clave
+// Destino de los informes: tabla «informes» del proyecto Supabase «PolKent Projects» (antes Arena Live; plan gratuito,
+// compartido con otras aplicaciones de PolKent desde diciembre de 2026). La clave
 // publicable es pública por diseño y solo permite AÑADIR informes: no leerlos, cambiarlos ni borrarlos (permisos y
 // políticas RLS en docs/supabase-informes.sql). Con ENDPOINT = null no se envía nada: el informe solo puede copiarse
 // o descargarse.
 const ENDPOINT = {
-  url: 'https://wxasanawkyutvpfqqlzz.supabase.co/rest/v1/informes',
-  key: 'sb_publishable_CzVPSA0pQKl-qfBKbln8nA_hFgai0sm',
+  url: 'https://rfgkoqkvkixdqcitxqef.supabase.co/rest/v1/informes',
+  key: 'sb_publishable_-XMBsiISDvu29AM8rCtR_A_b-ElkQLZ',
 };
 
 const STATE_KEY = 'ip.diag.v1'; // { on, model, sent, last, report }

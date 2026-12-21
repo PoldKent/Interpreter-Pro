@@ -2,6 +2,11 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.6.1] - 2026-12-21
+
+### Informes técnicos: nuevo destino
+- Los informes técnicos opcionales (Ajustes › Privacidad y datos) se envían al proyecto de Supabase «PolKent Projects», donde también está el puente de la traducción con DeepL. El proyecto anterior estaba pausado y los informes no llegaban. Lo que se envía no cambia.
+
 ## [1.6.0] - 2026-12-21
 
 ### Traducción de cada frase con DeepL

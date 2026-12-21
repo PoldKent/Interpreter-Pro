@@ -90,6 +90,7 @@ export class CaptionsView {
     st.setProperty('--cap-fg', s.textColor);
     st.setProperty('--cap-bg', hexToRgba(s.bgColor, s.bgOpacity / 100));
     st.setProperty('--cap-weight', s.bold ? '600' : '400');
+    st.setProperty('--cap-tr', ((Number(s.trScale) || 78) / 100) + 'em');
     this.root.classList.toggle('cap-hide-tags', !s.showLangTags);
     this.root.classList.toggle('cap-hide-time', !s.showTimes);
     // Traducción: activada o no, y cómo se muestra (debajo, en dos columnas o solo la traducción).

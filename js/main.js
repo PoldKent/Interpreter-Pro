@@ -38,6 +38,8 @@ const DEFAULTS = {
   view: 'docked', sidePanel: true,
   fontSize: 28, lineHeight: 1.35, fontFamily: 'system-ui, "Segoe UI", Roboto, Arial, sans-serif', bold: false,
   theme: 'dark', textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, floatAlpha: 35, showLangTags: true, showTimes: false,
+  // Tamaño de la traducción «debajo» y «en dos columnas», en % del texto original (v1.9.0, ajustes de los subtítulos).
+  trScale: 78,
   winWidth: 720, winHeight: 260, historyMode: 'auto', recDays: 0,
   // Ayuda inicial: ya se eligió qué subtitular, y ya se compartió el sonido del equipo correctamente alguna vez.
   onboarded: false, shareOk: false,
@@ -254,6 +256,12 @@ function showSetting(key) {
   if (key === 'view') {
     for (const el of document.querySelectorAll('[data-when-view]')) el.hidden = el.dataset.whenView !== v;
   }
+  if (key === 'theme') {
+    for (const el of document.querySelectorAll('[data-when-theme]')) el.hidden = el.dataset.whenTheme !== v;
+  }
+  if (key === 'live') {
+    for (const el of document.querySelectorAll('[data-when-live]')) el.hidden = !v;
+  }
   for (const el of document.querySelectorAll(`[data-setting="${key}"]`)) {
     if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
   }
@@ -261,6 +269,14 @@ function showSetting(key) {
   const out = document.querySelector(`[data-out="${key}"]`);
   if (out) out.textContent = v;
 }
+
+// Vista previa de los subtítulos en Ajustes: las mismas clases y variables que los subtítulos reales.
+function showCapPreview() {
+  const root = document.getElementById('cap-preview');
+  if (root) CaptionsView.prototype.applySettings.call({ root, follow: false }, settings);
+}
+// Ajustes de aspecto que devuelve «Restablecer el aspecto predeterminado» (no toca audio, idioma ni traducción).
+const CAP_LOOK = ['fontSize', 'fontFamily', 'bold', 'lineHeight', 'theme', 'textColor', 'bgColor', 'bgOpacity', 'live', 'showLangTags', 'showTimes', 'trScale'];
 
 function setSetting(key, val) {
   settings[key] = val;
@@ -294,6 +310,7 @@ function bindSettings() {
     });
   }
   for (const key of Object.keys(DEFAULTS)) showSetting(key);
+  showCapPreview();
   showEngine();
 }
 
@@ -302,7 +319,10 @@ function showEngine() {
 }
 
 function onSettingChanged(key) {
+  // Elegir un color a mano convierte la combinación en «Personalizados».
+  if ((key === 'textColor' || key === 'bgColor') && settings.theme !== 'custom') { settings.theme = 'custom'; showSetting('theme'); saveSettings(); }
   views.forEach((v) => v.applySettings(settings));
+  showCapPreview();
   if (['translate', 'deeplKey', 'trEs', 'trEngine', 'trRefine'].includes(key)) {
     translator.reset();
     if (key === 'deeplKey') showDeeplStatus('Sin comprobar.');
@@ -317,8 +337,10 @@ function onSettingChanged(key) {
   if (key === 'idlePause') engines.kroko.setIdlePause(settings.idlePause);
   if (key === 'theme' && THEMES[settings.theme]) {
     Object.assign(settings, THEMES[settings.theme]);
+    showSetting('textColor'); showSetting('bgColor');
     saveSettings();
     views.forEach((v) => v.applySettings(settings));
+    showCapPreview();
     applyFloatLook();
   }
   if (key === 'engine') {
@@ -1266,6 +1288,12 @@ if ($('upd-summary') && $('app-version')) $('upd-summary').textContent = $('app-
 // Prueba de precisión y velocidad (Opciones avanzadas): se abre en esta misma ventana (dentro del programa de
 // Windows 11, así sigue conectada a Live Captions). Si se está escuchando, se detiene antes.
 $('open-test').addEventListener('click', () => { if (running) stop(); location.href = 'prueba.html'; });
+$('cap-reset').addEventListener('click', () => {
+  for (const k of CAP_LOOK) settings[k] = DEFAULTS[k];
+  for (const k of CAP_LOOK) showSetting(k);
+  saveSettings();
+  onSettingChanged('fontSize');
+});
 $('open-tr-test').addEventListener('click', () => { if (running) stop(); location.href = 'prueba-traduccion.html'; });
 // Chrome solo deja descargar su traductor justo después de un clic: sin ningún await antes de prepare().
 $('tr-chrome-prep').addEventListener('click', () => {

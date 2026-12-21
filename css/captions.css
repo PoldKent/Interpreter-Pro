@@ -121,7 +121,7 @@ button.cap-play[hidden] { display: none; }
 .cap-tr { display: none; }
 .cap-tr-on .cap-line.has-tr .cap-tr, .cap-tr-on .cap-line.tr-wait .cap-tr { display: block; }
 .cap-tr {
-  font-size: .78em; line-height: 1.3; margin: .12em 0 .15em .1em; padding-left: .6em;
+  font-size: var(--cap-tr, .78em); line-height: 1.3; margin: .12em 0 .15em .1em; padding-left: .6em;
   border-left: 3px solid rgba(80, 160, 255, .5); opacity: .8; overflow-wrap: anywhere;
 }
 .cap-line[data-lang="es"] .cap-tr { border-left-color: rgba(255, 170, 60, .55); }
@@ -151,7 +151,7 @@ button.cap-play[hidden] { display: none; }
 /* En ventanas estrechas dos columnas no caben: se muestra debajo. */
 @media (max-width: 560px) {
   .cap-tr-on.cap-trv-cols .cap-line.has-tr, .cap-tr-on.cap-trv-cols .cap-line.tr-wait { display: block; }
-  .cap-tr-on.cap-trv-cols .cap-tr { font-size: .78em; line-height: 1.3; margin: .12em 0 .15em .1em; padding-left: .6em; border-left-width: 3px; }
+  .cap-tr-on.cap-trv-cols .cap-tr { font-size: var(--cap-tr, .78em); line-height: 1.3; margin: .12em 0 .15em .1em; padding-left: .6em; border-left-width: 3px; }
   .cap-tr-on.cap-trv-cols button.cap-play { float: left; }
 }
 

@@ -5,15 +5,17 @@
 import { MT_SENTENCES } from './mt-bench-data.js';
 import { LocalMT } from './local-mt.js';
 
+// Modo «mixto» (el mejor de la prueba anterior): inglés → español = Firefox traduce y el modelo corrige;
+// español → inglés = el modelo traduce directamente con el contexto.
 export const CANDIDATES = [
   { id: 'firefox', name: 'Firefox Translations (el actual)', note: 'Libre (MPL-2.0) · procesador · 50 MB', kind: 'firefox', def: true },
-  { id: 'chrome', name: 'Traductor integrado de Chrome (de Google)', note: 'NO libre, como referencia · sin conexión · solo Chrome 138+ · antes pulse «Preparar el traductor de Chrome»', kind: 'chrome', def: true },
-  { id: 'qwen3-4b', name: 'Qwen3 4B con contexto', note: 'Libre (Apache 2.0) · tarjeta gráfica · 2,8 GB (ya descargado)', kind: 'llm', ids: ['onnx-community/Qwen3-4B-ONNX'], dtypes: ['q4f16'], def: true },
-  { id: 'ff+qwen3-4b', name: 'Firefox + corrección de Qwen3 4B', note: 'Libre · Firefox traduce al instante y Qwen3 4B revisa la frase (como Whisper corrige el texto en vivo)', kind: 'llm', postedit: true, ids: ['onnx-community/Qwen3-4B-ONNX'], dtypes: ['q4f16'], def: true },
-  { id: 'qwen3-4b-fp16', name: 'Qwen3 4B con contexto, precisión completa (fp16)', note: 'Libre (Apache 2.0) · tarjeta gráfica con 10 GB o más · descarga de 8 GB', kind: 'llm', ids: ['onnx-community/Qwen3-4B-ONNX'], dtypes: ['fp16'], def: true },
-  { id: 'ff+qwen3-4b-fp16', name: 'Firefox + corrección de Qwen3 4B fp16', note: 'Libre · igual que la anterior, con el modelo en precisión completa', kind: 'llm', postedit: true, ids: ['onnx-community/Qwen3-4B-ONNX'], dtypes: ['fp16'], def: true },
-  { id: 'opus', name: 'Opus-MT de la Universidad de Helsinki', note: 'Libre (CC-BY 4.0) · procesador · en la prueba anterior: 65,6, más lento y menos preciso que Firefox', kind: 'marian', models: { en: 'onnx-community/opus-mt-en-es', es: 'onnx-community/opus-mt-es-en' } },
-  { id: 'smollm3', name: 'SmolLM3 3B con contexto', note: 'Libre (Apache 2.0) · tarjeta gráfica · en la prueba anterior: 55,3', kind: 'llm', ids: ['HuggingFaceTB/SmolLM3-3B-ONNX'], noThink: '/no_think' },
+  { id: 'chrome', name: 'Traductor integrado de Chrome (de Google)', note: 'NO libre, como referencia · sin conexión · solo Chrome 138+', kind: 'chrome', def: true },
+  { id: 'mix-qwen3-4b', name: 'Qwen3 4B, modo mixto', note: 'Libre (Apache 2.0) · tarjeta gráfica · 2,8 GB (ya descargado) · EN → ES: corrige a Firefox; ES → EN: traduce', kind: 'llm', postedit: 'en', ids: ['onnx-community/Qwen3-4B-ONNX'], dtypes: ['q4f16'], def: true },
+  { id: 'mix-phi4-mini', name: 'Phi-4 mini (Microsoft), modo mixto', note: 'Libre (MIT) · tarjeta gráfica · descarga de 3,4 GB', kind: 'llm', postedit: 'en', ids: ['onnx-community/Phi-4-mini-instruct-web-q4f16'], dtypes: ['q4f16'], def: true },
+  { id: 'mix-granite-micro', name: 'Granite 4.0 micro 3B (IBM), modo mixto', note: 'Libre (Apache 2.0) · tarjeta gráfica · descarga de unos 2 GB', kind: 'llm', postedit: 'en', ids: ['onnx-community/granite-4.0-micro-ONNX-web'], dtypes: ['q4f16'], def: true },
+  { id: 'ff+qwen3-4b', name: 'Firefox + corrección de Qwen3 4B (los dos sentidos)', note: 'Libre · en la prueba anterior: 71,7', kind: 'llm', postedit: 'all', ids: ['onnx-community/Qwen3-4B-ONNX'], dtypes: ['q4f16'] },
+  { id: 'qwen3-4b', name: 'Qwen3 4B traduciendo solo', note: 'Libre · en la prueba anterior: 68,4 (74,0 en ES → EN)', kind: 'llm', ids: ['onnx-community/Qwen3-4B-ONNX'], dtypes: ['q4f16'] },
+  { id: 'opus', name: 'Opus-MT de la Universidad de Helsinki', note: 'Libre (CC-BY 4.0) · procesador · en una prueba anterior: 65,6', kind: 'marian', models: { en: 'onnx-community/opus-mt-en-es', es: 'onnx-community/opus-mt-es-en' } },
 ];
 
 // ---------- chrF (caracteres, n = 1..6, beta = 2), como sacrebleu sin espacios ----------
@@ -158,6 +160,7 @@ async function makeEngine(c, onProgress, tries) {
       return {
         device: `Firefox + ${label}`, id: a.id || '', dtype: a.dtype, close: () => eng.close(),
         translate: async (s, ctx) => {
+          if (c.postedit === 'en' && s.lang !== 'en') return eng.translate(s, ctx);
           const draft = await mt.translate(s);
           let fix = '';
           try { fix = String(await eng.translate(s, ctx, draft) || '').trim(); } catch (e) { return draft; }

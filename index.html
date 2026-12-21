@@ -95,7 +95,7 @@
       <a href="ayuda.html" target="_blank" rel="noopener">Ayuda</a>
       <a href="https://github.com/PoldKent/Interpreter-Pro#readme" target="_blank" rel="noopener">Guía de uso</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.7.1</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.8.0</a>
     </nav>
   </footer>
 </main>
@@ -262,10 +262,24 @@
             <button type="button" data-value="only" title="La traducción en grande y el original en pequeño">Solo la traducción</button>
           </div>
         </div>
+        <div class="set-row stack" data-when-translate>
+          <span class="set-label">Traductor</span>
+          <div class="seg" data-choice="trEngine" aria-label="Traductor">
+            <button type="button" data-value="auto" title="El traductor de Chrome donde existe y está descargado; si no, Firefox Translations">Automático</button>
+            <button type="button" data-value="local" title="Firefox Translations, libre y sin conexión">Firefox Translations</button>
+            <button type="button" data-value="chrome" title="El traductor integrado de Chrome (no es libre)" hidden>Traductor de Chrome</button>
+          </div>
+        </div>
+        <div data-when-translate>
+          <label class="set-row switch" id="tr-gpu" hidden><span class="set-label">Mejorar la traducción con la tarjeta gráfica<small>Qwen3 4B corrige cada frase unos 2 segundos después de traducirla. La primera vez descarga unos 2,8 GB.</small></span><input type="checkbox" role="switch" data-setting="trRefine"></label>
+        </div>
       </div>
+      <p id="tr-base-info" class="hint" data-when-translate></p>
+      <div data-when-translate><button id="tr-chrome-prep" type="button" class="secondary small-btn" hidden>Descargar el traductor de Chrome</button></div>
       <p id="tr-status" class="hint" role="status" data-when-translate></p>
+      <div data-when-translate><p id="tr-refine-status" class="hint" role="status" hidden></p></div>
       <div class="more">
-        <p class="hint">La traducción se hace en este equipo, sin conexión y sin enviar nada a internet, con Firefox Translations, el traductor libre de Mozilla. La primera vez se descarga el traductor (unos 50 MB, una sola vez). La línea en vivo no se traduce: la traducción aparece cuando termina la frase y se actualiza si la frase se corrige después.</p>
+        <p class="hint">La traducción se hace en este equipo, sin enviar nada a internet. La traducción rápida usa Firefox Translations, el traductor libre de Mozilla (unos 50 MB la primera vez), o, en Chrome, su traductor integrado, que es algo más preciso. Con tarjeta gráfica, Qwen3 4B (libre, Apache 2.0) corrige cada frase unos 2 segundos después: revisa la traducción al español, trata de «usted» y traduce el español al inglés con el contexto de la conversación. En la prueba de traductores (Ajustes › Avanzadas) obtuvo 73,5 puntos, frente a 70,9 del traductor de Chrome y 69,2 de Firefox. La línea en vivo no se traduce: la traducción aparece cuando termina la frase y se actualiza si la frase se corrige después.</p>
       </div>
     </section>
 
@@ -369,9 +383,9 @@
 
         <!-- Versión y actualizaciones (js/update-check.js): comprobar ahora, sin esperar al aviso automático. -->
         <details id="update-section" class="set-more">
-          <summary><span>Versión y actualizaciones</span><span class="set-val" id="upd-summary">v1.7.1</span></summary>
+          <summary><span>Versión y actualizaciones</span><span class="set-val" id="upd-summary">v1.8.0</span></summary>
           <div class="set-more-body">
-            <p id="upd-versions" class="hint">Interpreter Pro v1.7.1</p>
+            <p id="upd-versions" class="hint">Interpreter Pro v1.8.0</p>
             <div class="row">
               <button id="upd-check" type="button" class="secondary small-btn">Buscar actualizaciones</button>
               <button id="upd-apply" type="button" class="primary small-btn" hidden>Actualizar ahora</button>

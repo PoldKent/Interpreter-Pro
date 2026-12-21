@@ -1,4 +1,5 @@
-// Worker de la prueba de traductores (prueba-traduccion.html): carga UN modelo de Transformers.js con UNA combinación
+// Worker de los modelos de lenguaje que corrigen la traducción (js/tr-refiner.js) y de la prueba de traductores
+// (prueba-traduccion.html): carga UN modelo de Transformers.js con UNA combinación
 // de dispositivo y precisión, y traduce frases. Cada intento usa un worker nuevo: si ONNX Runtime falla (en la
 // primera prueba devolvía solo un número, como «374631128»), el worker se descarta entero y el siguiente intento o
 // el siguiente traductor empiezan limpios, sin memoria de la tarjeta gráfica ocupada por el anterior.

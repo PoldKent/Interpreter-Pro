@@ -176,16 +176,23 @@
 
 <section id="traduccion">
   <h2>Traducción</h2>
-  <p>Con «Traducir cada frase» activado (Ajustes › Traducción), cada frase en inglés se traduce al español y cada frase en español al inglés en cuanto termina. La traducción se hace en este equipo, sin conexión y sin enviar nada a internet, con Firefox Translations, el traductor libre de Mozilla (el mismo que usa Firefox).</p>
+  <p>Con «Traducir cada frase» activado (Ajustes › Traducción), cada frase en inglés se traduce al español y cada frase en español al inglés en cuanto termina. Todo se hace en este equipo, sin enviar nada a internet.</p>
+  <ul>
+    <li><strong>Traducción rápida</strong>, al instante: en Chrome, su traductor integrado (algo más preciso); en el programa para Windows y en otros navegadores, Firefox Translations, el traductor libre de Mozilla. Con «Traductor» puede elegir siempre Firefox Translations.</li>
+    <li><strong>Corrección con la tarjeta gráfica</strong>, unos 2 segundos después, si el equipo tiene una tarjeta gráfica compatible: Qwen3 4B (libre) revisa la traducción al español, trata de «usted» y traduce el español al inglés con el contexto de la conversación. La primera vez descarga unos 2,8 GB.</li>
+  </ul>
   <h3>Qué hace la aplicación por sí sola</h3>
   <ul>
     <li>La primera vez descarga el traductor (unos 50 MB) y lo guarda en el equipo; después funciona sin internet. El avance se ve en Ajustes › Traducción.</li>
-    <li>Si la descarga se interrumpe o el traductor falla, lo vuelve a preparar solo con la frase siguiente.</li>
+    <li>Si la descarga se interrumpe o el traductor falla, lo vuelve a preparar solo con la frase siguiente, con Firefox Translations.</li>
+    <li>Si la corrección con la tarjeta gráfica no carga, sigue con la traducción rápida y lo vuelve a intentar en la próxima sesión. Si una corrección no parece una traducción, se queda la traducción rápida. Si se acumulan frases, las más antiguas se quedan sin corregir para no retrasar las nuevas.</li>
     <li>Cuando una frase se corrige después (por ejemplo, con Whisper), la vuelve a traducir; mientras tanto, la traducción anterior se ve atenuada.</li>
   </ul>
   <h3>Qué puede hacer usted</h3>
   <ul>
     <li><strong>«No se pudo cargar el traductor»</strong>: compruebe que hay espacio libre en el disco y que la navegación no es privada, y pulse «Volver a intentar». La primera descarga necesita conexión a internet.</li>
+    <li><strong>Traductor de Chrome</strong>: Chrome solo permite descargarlo después de pulsar un botón. Si Ajustes › Traducción muestra «Descargar el traductor de Chrome», púlselo una vez; mientras tanto se usa Firefox Translations.</li>
+    <li>Si el equipo va lento durante las llamadas, desactive «Mejorar la traducción con la tarjeta gráfica»: la tarjeta gráfica queda libre para la transcripción.</li>
     <li>Para elegir cómo se ve la traducción (debajo, en dos columnas o solo la traducción), use «Cómo mostrarla» en Ajustes › Traducción.</li>
   </ul>
 </section>

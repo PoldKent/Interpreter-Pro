@@ -90,7 +90,7 @@ function attempts(c, gpu) {
 class WorkerEngine {
   constructor(c, a) { this.c = c; this.a = a; this.w = null; this.n = 0; this.wait = new Map(); }
   load(onTick) {
-    this.w = new Worker(new URL('./mt-bench-worker.js', import.meta.url), { type: 'module' });
+    this.w = new Worker(new URL('./mt-llm-worker.js', import.meta.url), { type: 'module' });
     return new Promise((resolve, reject) => {
       this.w.onerror = (e) => reject(new Error(e.message || 'el worker se cerró'));
       this.w.onmessage = (ev) => {

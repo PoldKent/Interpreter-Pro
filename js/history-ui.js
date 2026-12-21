@@ -137,8 +137,6 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
       b.textContent = 'Ajustes › Historial';
       b.addEventListener('click', () => openSettings && openSettings());
       tip.append(b, ' («El texto y el audio»).');
-    } else if (selected === ALL) {
-      tip.textContent = 'Pulse Empezar para crear una grabación: cada frase quedará enlazada con su audio.';
     } else tip.textContent = 'Esta grabación no contiene audio.';
   }
 
@@ -157,14 +155,18 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
   }
 
   // Grabación con audio que contiene el momento t (milisegundos), para las frases de «Todo el texto».
+  // Primero la que contiene t de verdad; el margen (1 s antes, 2 s después) solo decide si ninguna lo contiene,
+  // para que una frase en el borde entre dos grabaciones seguidas no quede enlazada con la anterior.
   function sessionAt(t) {
     const r = active();
+    let near = null;
     for (const s of sessions) {
       if (!s.hasAudio && !(r && r.id === s.id)) continue;
-      const end = r && r.id === s.id ? Infinity : s.end + 2000;
-      if (t >= s.start - 1000 && t <= end) return s;
+      const end = r && r.id === s.id ? Infinity : s.end;
+      if (t >= s.start && t <= end) return s;
+      if (!near && t >= s.start - 1000 && t <= end + 2000) near = s;
     }
-    return null;
+    return near;
   }
 
   function rowNode(line, idx) {
@@ -293,7 +295,11 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
       if (first) { const n = transcript.lines.length; first.textContent = n ? `${n} ${n === 1 ? 'frase' : 'frases'}` : 'Sin texto todavía'; }
       showCount();
     }
-    if (playingRow && selected === ALL && (ev.type === 'reset')) buildTimeline();
+    // Con una frase sonando en «Todo el texto», la lista de lo que sigue se rehace si cambian las frases (después
+    // de que la vista de subtítulos las haya puesto en pantalla).
+    if (playingRow && selected === ALL && ['reset', 'add', 'insert', 'remove'].includes(ev.type)) {
+      setTimeout(() => { if (playingRow && selected === ALL) buildTimeline(); }, 0);
+    }
   });
 
   // ---------- Búsqueda ----------

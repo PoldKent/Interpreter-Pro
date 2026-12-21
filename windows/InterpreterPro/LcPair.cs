@@ -164,7 +164,14 @@ internal sealed class LcPair : IDisposable
     {
         foreach (var w in list)
         {
-            try { Process.GetProcessById(w.Pid).Kill(); } catch { /* ya cerrada */ }
+            // Solo si ese número de proceso sigue siendo una Live Captions: si se cerró sola, Windows puede haberlo
+            // dado ya a otro programa.
+            try
+            {
+                using var p = Process.GetProcessById(w.Pid);
+                if (string.Equals(p.ProcessName, "LiveCaptions", StringComparison.OrdinalIgnoreCase)) p.Kill();
+            }
+            catch { /* ya cerrada */ }
         }
     }
 
@@ -176,9 +183,9 @@ internal sealed class LcPair : IDisposable
 
     void Run(int g)
     {
+        var opened = new Dictionary<string, LcWindow>();
         try
         {
-            var opened = new Dictionary<string, LcWindow>();
             var ok = Open(opened, g);
             var micNote = "";
             bool doFix;
@@ -212,7 +219,14 @@ internal sealed class LcPair : IDisposable
             }
             Poll(g, opened);
         }
-        catch (Exception ex) { SetState("error", ex.Message); }
+        catch (Exception ex)
+        {
+            // Las que se llegaron a abrir quedarían ocultas y sin usar.
+            bool mine;
+            lock (gate) mine = !ReferenceEquals(windows, opened);
+            if (mine) Kill(opened.Values);
+            SetState("error", ex.Message);
+        }
     }
 
     static bool IsAppObject(string name) =>
@@ -233,7 +247,17 @@ internal sealed class LcPair : IDisposable
         // Qué oye: lo lee cada Live Captions al abrirse. Se deja así mientras estén abiertas y se devuelve al cerrarlas.
         if (mode != 0) { try { Lc.WriteCaptureMode(mode); } catch { /* sin acceso */ } }
         openedMode = mode;
+        try { return OpenPair(windows, g); }
+        finally
+        {
+            // Cada Live Captions lee el idioma al abrirse: se devuelve el de la persona para su uso normal, también
+            // si la apertura falló a medias.
+            if (origLang != null) { try { Lc.WriteLanguage(origLang); } catch { /* sin acceso */ } }
+        }
+    }
 
+    bool OpenPair(Dictionary<string, LcWindow> windows, int g)
+    {
         // Instancia 1: inglés.
         Lc.WriteLanguage(Code["en"]);
         Thread.Sleep(300);
@@ -266,8 +290,6 @@ internal sealed class LcPair : IDisposable
             Lc.WaitReady(w2);
             windows["es"] = w2;
         }
-        // La segunda lee el idioma al abrirse: se devuelve el de la persona para su uso normal de Live Captions.
-        if (origLang != null) Lc.WriteLanguage(origLang);
         if (windows.Count == 0) { SetState("error", "no se pudieron abrir las dos Live Captions"); return false; }
         return true;
     }
@@ -323,8 +345,13 @@ internal sealed class LcPair : IDisposable
             forwarding = false;
         }
         closeTimer.Dispose();
-        thread?.Join(2000);
+        Thread? t;
+        lock (gate) t = thread;
+        var finished = t == null || t.Join(2000);
         Kill(windows.Values);
+        // Si se cierra el programa mientras aún se abrían, las que ya se abrieron no están en windows y el hilo
+        // (de fondo) muere con el programa: se cierran todas. Al abrir ya se cerraron las de la persona.
+        if (!finished) { try { Lc.KillAll(); } catch { /* */ } }
         RestoreUserSettings();
         log?.Dispose();
     }

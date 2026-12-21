@@ -148,6 +148,7 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
 
   // Momento (reloj de pared) del último avance de cualquiera de los dos modelos.
   const lastUntil = { en: 0, es: 0 };
+  const breakNext = { en: false, es: false }; // la última pieza de Kroko terminó en espacio
   let lastAdvance = 0;
   const checkDone = () => { if (finished && !dual.pending.length && Math.min(dual.until.en, dual.until.es) >= (audio.length - base) / SR) resolveDone(); };
   let resolveDone, rejectDone, incomplete = false;
@@ -158,8 +159,11 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
     if (!synced[m.lang]) return;
     for (const x of m.toks) {
       const list = krokoWords[m.lang];
-      if (!list.length || /^\s/.test(x.tok)) { if (x.tok.trim()) list.push({ w: x.tok.trim(), t: toReal(x.t) }); }
+      // Una pieza que es solo un espacio separa palabras: la siguiente empieza una nueva aunque no lleve espacio.
+      if (!x.tok.trim()) { if (x.tok) breakNext[m.lang] = true; continue; }
+      if (!list.length || breakNext[m.lang] || /^\s/.test(x.tok)) list.push({ w: x.tok.trim(), t: toReal(x.t) });
       else list[list.length - 1].w += x.tok;
+      breakNext[m.lang] = /\s$/.test(x.tok);
     }
     dual.add(m.lang, m.toks, m.until);
     ms[m.lang] += m.ms || 0;

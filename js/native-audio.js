@@ -63,6 +63,7 @@ export class NativeAudio {
     this.onError = null;     // (detalle) la salida de audio dejó de estar disponible a mitad de la sesión
     this.onRecovered = null; // (nombre) el programa (0.7 o posterior) volvió a conectarla solo
     this.waiter = null;
+    this.gen = 0;            // sube con cada apertura y cierre: una apertura que quedó atrás se abandona sola
     this.outputs = null;     // salidas de audio de Windows, cuando el programa las envía
     this.onOutputs = null;   // la lista cambió (se conectaron o desconectaron auriculares, otra predeterminada…)
     bridge.onPcm = (d) => this.push(d);
@@ -85,26 +86,43 @@ export class NativeAudio {
   // id: NATIVE (la predeterminada) o NATIVE + ':' + id de una salida concreta.
   async open(id = NATIVE) {
     this.close();
+    const gen = ++this.gen;
     const ctx = new AudioContext({ sampleRate: RATE });
     this.ctx = ctx;
+    // Si se cerró (u otra apertura empezó) mientras se preparaba el audio, esta apertura se abandona.
+    const stale = () => {
+      if (gen === this.gen) return false;
+      if (this.ctx !== ctx) ctx.close().catch(() => {});
+      return true;
+    };
+    const abort = () => Object.assign(new Error('Se cerró la captura de los altavoces de Windows.'), { name: 'AbortError' });
     const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
-    try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+    try { await ctx.audioWorklet.addModule(url); } catch (e) {
+      if (!stale() && this.ctx === ctx) { this.ctx = null; ctx.close().catch(() => {}); }
+      throw e;
+    } finally { URL.revokeObjectURL(url); }
+    if (stale()) throw abort();
     const node = new AudioWorkletNode(ctx, 'native-src', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
     const dest = ctx.createMediaStreamDestination();
     dest.channelCount = 1;
     node.connect(dest);
     if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
+    if (stale()) throw abort();
     this.node = node;
     const ready = new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this.waiter = null; reject(new Error('El programa no respondió al abrir los altavoces de Windows.')); }, 8000);
-      this.waiter = { resolve, reject, timer };
+      const w = { resolve, reject, timer: 0 };
+      w.timer = setTimeout(() => {
+        if (this.waiter === w) this.waiter = null;
+        reject(new Error('El programa no respondió al abrir los altavoces de Windows.'));
+      }, 8000);
+      this.waiter = w;
     });
     const device = typeof id === 'string' && id.startsWith(NATIVE + ':') ? id.slice(NATIVE.length + 1) : '';
     this.bridge.send({ type: 'sys-start', device });
     try {
       this.label = await ready;
     } catch (e) {
-      this.close();
+      if (gen === this.gen) this.close();
       throw e;
     }
     return dest.stream;
@@ -138,7 +156,13 @@ export class NativeAudio {
   }
 
   close() {
-    if (this.waiter) { clearTimeout(this.waiter.timer); this.waiter = null; }
+    this.gen++;
+    const w = this.waiter;
+    if (w) {
+      // La apertura que esperaba al programa termina con error en vez de quedarse esperando.
+      clearTimeout(w.timer); this.waiter = null;
+      w.reject(Object.assign(new Error('Se cerró la captura de los altavoces de Windows.'), { name: 'AbortError' }));
+    }
     if (!this.ctx) return;
     this.bridge.send({ type: 'sys-stop' });
     try { this.node.disconnect(); } catch (e) { /* */ }

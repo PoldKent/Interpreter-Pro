@@ -19,8 +19,9 @@ import { REFERENCIA, REFERENCIA_EXIGENTE } from '../../js/bench-ref.js';
 import { LcHybrid, LC_LATENCY_MS } from '../../js/lc-hybrid.js';
 
 const args = process.argv.slice(2);
-const which = args.find((a) => !a.startsWith('--')) || 'todas';
 const seedArg = args.indexOf('--semilla');
+// El número que sigue a --semilla no es el nombre de la prueba.
+const which = args.find((a, i) => !a.startsWith('--') && (seedArg < 0 || i !== seedArg + 1)) || 'todas';
 let seed = seedArg >= 0 ? Number(args[seedArg + 1]) : 7;
 const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
 const gauss = () => { let u = 0; for (let i = 0; i < 6; i++) u += rnd(); return u - 3; };

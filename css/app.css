@@ -313,6 +313,7 @@ details.set-more > summary:hover { background: var(--panel-2); }
 .hist-head:has(#hist-name[hidden]) { padding-top: 8px; padding-bottom: 8px; }
 .hist-head:has(#hist-name[hidden]) .hist-title h2 { font-size: 15px; display: inline; }
 .hist-head:has(#hist-name[hidden]) .hist-meta { display: inline; margin-left: 8px; }
+.hist-head:has(#hist-name[hidden]) .hist-meta:empty { display: none; }
 .hist-nav { flex: none; width: 250px; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
 .hist-list { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1 1 auto; min-height: 0; display: grid; align-content: start; gap: 2px; }
 button.hist-item { width: 100%; display: grid; gap: 2px; text-align: left; padding: 8px 10px; min-height: 0; border: 0; border-radius: 8px; background: transparent; font-weight: 600; font-size: 14px; }

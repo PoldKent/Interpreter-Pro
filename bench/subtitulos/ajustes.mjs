@@ -91,8 +91,9 @@ check('se conserva al recargar', p.s.fontSize === 40 && p.s.bold && p.s.theme ==
 const real = await page.evaluate(() => { const r = document.querySelector('.cap:not(.cap-preview)'); return r && r.style.getPropertyValue('--cap-size'); });
 check('los subtítulos reales usan el mismo tamaño', real === '40px', String(real));
 await page.click('#open-settings'); await page.waitForTimeout(300);
+await page.evaluate(() => { document.getElementById('cap-more').open = true; });
 await page.click('#cap-reset'); p = await pv();
-check('restablecer el aspecto', p.s.fontSize === 28 && !p.s.bold && p.s.theme === 'dark' && p.s.textColor === '#ffffff' && p.s.bgOpacity === 88 && p.s.live && p.s.showLangTags && !p.s.showTimes && p.s.trScale === 78 && p.size === '28px' && (await pairHidden()) && p.s.translate === true);
+check('restablecer el aspecto', p.s.fontSize === 28 && !p.s.bold && p.s.theme === 'dark' && p.s.textColor === '#ffffff' && p.s.bgOpacity === 88 && !p.s.live && p.s.showLangTags && !p.s.showTimes && p.s.trScale === 78 && p.size === '28px' && (await pairHidden()) && p.s.translate === true);
 await page.locator('#cap-section').screenshot({ path: '/tmp/subtitulos-predeterminado.png' });
 await page.evaluate(() => { document.getElementById('settings-dlg').close(); window.__ip.showWorkspace(); });
 await page.waitForTimeout(400);

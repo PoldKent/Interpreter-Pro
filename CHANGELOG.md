@@ -2,6 +2,24 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.11.0] - 2026-12-21
+
+### Ajustes reordenados
+- Las secciones siguen ahora el orden de uso: **Audio, Transcripción, Traducción, Subtítulos, Historial** y, plegado al final, Privacidad, Versión y Opciones avanzadas.
+- Nueva sección **Transcripción**: el idioma, «Mostrar el texto mientras se habla», el texto en vivo de Windows (en el programa) y la corrección con la tarjeta gráfica.
+- **Subtítulos** empieza por dónde mostrarlos (esta ventana o ventana flotante), sigue con la vista previa, el tamaño de letra y los colores. El tipo de letra, el grosor, el espacio entre líneas, la opacidad, la etiqueta de idioma y la hora quedan en «Más opciones de aspecto», plegado.
+- El tamaño de la traducción pasa a la sección Traducción. Textos de las explicaciones («i») mucho más breves.
+
+### Corrección con la tarjeta gráfica, a elección
+- Nuevo interruptor **«Corregir cada frase con la tarjeta gráfica»** (Ajustes › Transcripción), igual que el de la traducción: activado, Whisper corrige cada frase cuando hay una tarjeta gráfica compatible; desactivado, todo funciona solo en el procesador con Kroko y la tarjeta gráfica queda libre. Se recuerda y se aplica al pulsar Empezar.
+- Los dos interruptores de la tarjeta gráfica (transcripción y traducción) se ven siempre en el ordenador; sin una tarjeta compatible aparecen desactivados y dicen por qué.
+
+### Ayuda más simple
+- La página de ayuda muestra solo la lista de temas; cada uno se abre con un clic, con lo esencial a la vista y los detalles técnicos en «Más detalles». Tiene un buscador, y los avisos de la aplicación siguen abriendo directamente su tema.
+- Nuevos temas: «Qué audio escucha y cómo elegirlo» y «Corrección con la tarjeta gráfica».
+
+- Pruebas: `bench/subtitulos/orden.mjs` 19/19, `bench/subtitulos/ajustes.mjs` 21/21, `bench/traduccion/navegador.mjs` 15/15, `bench/traduccion/correccion.mjs` 13/13, `bench/motor/navegador.mjs` 8/8, `bench/avisos/navegador.mjs` 23/23, `bench/inicio/pantalla.mjs` 17/17.
+
 ## [1.10.0] - 2026-12-21
 
 ### Pantalla de inicio y primeros pasos

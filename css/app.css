@@ -228,6 +228,11 @@ button.info-btn:hover, button.info-btn[aria-expanded="true"] { color: var(--acce
 .switch input[type="checkbox"]:checked { background: var(--accent); }
 .switch input[type="checkbox"]:checked::after { transform: translateX(18px); background: #fff; }
 .switch { cursor: pointer; }
+.switch input[type="checkbox"]:disabled { opacity: .4; cursor: not-allowed; }
+.switch.na { cursor: default; }
+.switch.na .set-label { color: var(--muted); }
+/* Opciones plegadas dentro de un grupo (Subtítulos › Más opciones de aspecto). */
+.set-group > details.set-more > summary { font-size: 15px; }
 @media (prefers-reduced-motion: reduce) { .switch input[type="checkbox"], .switch input[type="checkbox"]::after { transition: none; } }
 
 /* Opciones excluyentes: control segmentado. */
@@ -277,7 +282,7 @@ details.set-more > summary:hover { background: var(--panel-2); }
 
 /* Ajustes de los subtítulos: vista previa, subgrupos, letras y colores personalizados. */
 .set-sub { margin: 14px 6px 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
-.cap.cap-preview { margin: 0 0 4px; max-height: 240px; overflow: hidden; border: 1px solid var(--line); pointer-events: none; }
+.cap.cap-preview { margin: 10px 0; max-height: 240px; overflow: hidden; border: 1px solid var(--line); pointer-events: none; }
 .cap-preview .cap-scroll { overflow: hidden; padding: 10px 14px 12px; display: flex; flex-direction: column; justify-content: flex-end; }
 /* Panel lateral y pantallas estrechas: tipos de letra y colores en dos columnas. */
 .ws-side .seg.fonts button, .ws-side .seg.themes button { flex: 1 1 calc(50% - 8px); }

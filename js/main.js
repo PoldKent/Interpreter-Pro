@@ -55,6 +55,9 @@ const DEFAULTS = {
   // Reparto decidido por PolKent (21-12-2026): Chrome en el navegador y en equipos sin tarjeta gráfica; con tarjeta
   // gráfica, Qwen3 4B corrige la traducción (trRefine), en el navegador y en el programa para Windows.
   trEngine: 'auto', trRefine: true,
+  // Corrección de cada frase con la tarjeta gráfica (Whisper large-v3-turbo, perfil «hybrid»). Activada: se usa
+  // cuando el equipo tiene una tarjeta gráfica compatible. Desactivada: solo Kroko, en el procesador (v1.11.0).
+  asrRefine: true,
   // Pantalla de inicio: ya se vieron los primeros pasos (la pantalla se cierra sola desde entonces) y perfil de
   // modelos que ya se preparó por completo en este equipo («kroko», «kroko+turbo», «moonshine»).
   introSeen: false, modelsReady: '',
@@ -230,11 +233,22 @@ function showTrBase(base) {
   if (prep) prep.hidden = !(chromeMT && base !== chromeMT && settings.trEngine !== 'local' && chromeSt && chromeSt.possible);
 }
 // Con la traducción ya activada, el traductor se prepara al abrir la página (pantalla de inicio, «boot»).
+// Las dos correcciones con la tarjeta gráfica están siempre a la vista en el ordenador; sin una tarjeta compatible,
+// el interruptor queda desactivado y dice por qué.
+function showGpuRow(id, ok) {
+  const row = document.getElementById(id);
+  if (!row) return;
+  row.querySelector('input').disabled = !ok;
+  row.classList.toggle('na', !ok);
+  for (const el of row.querySelectorAll('[data-gpu-ok]')) el.hidden = !ok;
+  for (const el of row.querySelectorAll('[data-gpu-na]')) el.hidden = ok;
+}
 const refineGpuReady = capableGpu().then(async (ok) => {
-  if (!ok || !navigator.gpu) return;
-  try { const a = await navigator.gpu.requestAdapter(); refineGpu = !!(a && a.features.has('shader-f16')); } catch (e) { refineGpu = false; }
-  const row = document.getElementById('tr-gpu');
-  if (row) row.hidden = !refineGpu;
+  showGpuRow('asr-gpu', ok);
+  if (ok && navigator.gpu) {
+    try { const a = await navigator.gpu.requestAdapter(); refineGpu = !!(a && a.features.has('shader-f16')); } catch (e) { refineGpu = false; }
+  }
+  showGpuRow('tr-gpu', refineGpu);
 });
 const views = new Set();
 // Subtítulos del modo acoplado (en esta ventana, junto a los ajustes).
@@ -281,7 +295,9 @@ function showCapPreview() {
   if (root) CaptionsView.prototype.applySettings.call({ root, follow: false }, settings);
 }
 // Ajustes de aspecto que devuelve «Restablecer el aspecto predeterminado» (no toca audio, idioma ni traducción).
-const CAP_LOOK = ['fontSize', 'fontFamily', 'bold', 'lineHeight', 'theme', 'textColor', 'bgColor', 'bgOpacity', 'live', 'showLangTags', 'showTimes', 'trScale'];
+// «Restablecer el aspecto predeterminado» (Ajustes › Subtítulos). Desde v1.11.0 no toca el texto en vivo, que pasó
+// a Ajustes › Transcripción.
+const CAP_LOOK = ['fontSize', 'fontFamily', 'bold', 'lineHeight', 'theme', 'textColor', 'bgColor', 'bgOpacity', 'showLangTags', 'showTimes', 'trScale'];
 
 function setSetting(key, val) {
   settings[key] = val;
@@ -339,6 +355,10 @@ function onSettingChanged(key) {
   }
   applyFloatLook();
   if (['engine', 'mModel', 'model', 'device', 'lang'].includes(key)) asr.markStale();
+  if (key === 'asrRefine' && !MOBILE && !TEST_MODE) {
+    if (running || starting) setStatus('El cambio de la corrección se aplicará la próxima vez que pulse Empezar.');
+    else applyAsrRefine();
+  }
   if (key === 'idlePause') engines.kroko.setIdlePause(settings.idlePause);
   if (key === 'theme' && THEMES[settings.theme]) {
     Object.assign(settings, THEMES[settings.theme]);
@@ -1046,7 +1066,8 @@ function retestGpu() {
     // Se había quedado en el perfil sin tarjeta gráfica: se comprueba de nuevo si hay una útil.
     gpuCheck = null;
     capableGpu().then((ok) => {
-      if (ok) { settings.engine = 'hybrid'; settings.model = 'turbo'; settings.device = 'auto'; showEngine(); }
+      if (ok && !settings.asrRefine) setSetting('asrRefine', true);
+      else if (ok) { settings.engine = 'hybrid'; settings.model = 'turbo'; settings.device = 'auto'; showEngine(); }
       showNote(ok ? 'Resultado anterior olvidado: la tarjeta gráfica se probará de nuevo al pulsar Empezar.' : 'El navegador no encuentra una tarjeta gráfica útil (WebGPU). Actualice el navegador o el controlador de la tarjeta gráfica.', { help: 'tarjeta-grafica' });
     });
   } else showNote('Resultado anterior olvidado: la tarjeta gráfica se probará de nuevo al pulsar Empezar.');
@@ -1785,6 +1806,7 @@ function releaseEngineLock() { if (engineLock) { engineLock.release(); engineLoc
 async function start() {
   setStartDisabled(true);
   starting = true;
+  await applyAsrRefine();
   showCaptionsHint();
   // La pantalla ya compartida en el clic pasa a esta captura.
   const display = settings.source !== 'mic' ? pendingDisplay : null;
@@ -2826,9 +2848,18 @@ if (!('documentPictureInPicture' in window) && !MOBILE) $('float-hint').hidden =
 // Perfil por equipo: Kroko en streaming en la CPU escribe el texto en todos los ordenadores. Con una tarjeta
 // gráfica real (WebGPU) y más de 4 GB, además Whisper large-v3-turbo (el modelo de Vibe) corrige cada frase,
 // siempre que la tarjeta gráfica sea lo bastante rápida (ver corrector).
-const engineDefaultReady = (TEST_MODE || MOBILE) ? Promise.resolve() : capableGpu().then((ok) => {
-  if (ok && settings.engine === 'kroko') { settings.engine = 'hybrid'; settings.model = 'turbo'; settings.device = 'auto'; showEngine(); }
-});
+// «Corregir cada frase con la tarjeta gráfica» (asrRefine) desactivado: Kroko solo, aunque haya tarjeta gráfica.
+function applyAsrRefine() {
+  if (TEST_MODE || MOBILE) return Promise.resolve();
+  if (!settings.asrRefine) {
+    if (settings.engine === 'hybrid') { settings.engine = 'kroko'; showEngine(); }
+    return Promise.resolve();
+  }
+  return capableGpu().then((ok) => {
+    if (ok && settings.asrRefine && settings.engine === 'kroko') { settings.engine = 'hybrid'; settings.model = 'turbo'; settings.device = 'auto'; showEngine(); }
+  });
+}
+const engineDefaultReady = applyAsrRefine();
 
 // Con GPU disponible, el modelo turbo es el más preciso y va rápido.
 if (settings.engine === 'whisper' && settings.model !== 'turbo') {

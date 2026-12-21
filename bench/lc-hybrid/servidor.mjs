@@ -5,7 +5,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export async function serve(ROOT, MODELS, ORT, port = 8123) {
+// isolated = false: sin las cabeceras COOP/COEP, como GitHub Pages (las añade el service worker de la aplicación).
+export async function serve(ROOT, MODELS, ORT, port = 8123, { isolated = true } = {}) {
   const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.svg': 'image/svg+xml', '.wav': 'audio/wav' };
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
@@ -15,7 +16,7 @@ export async function serve(ROOT, MODELS, ORT, port = 8123) {
     else file = path.join(ROOT, url.pathname === '/' ? 'index.html' : url.pathname);
     if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
     const ext = path.extname(file);
-    const head = { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp', 'Cross-Origin-Resource-Policy': 'cross-origin', 'Cache-Control': 'no-store' };
+    const head = { 'Content-Type': TYPES[ext] || 'application/octet-stream', ...(isolated ? { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' } : {}), 'Cross-Origin-Resource-Policy': 'cross-origin', 'Cache-Control': 'no-store' };
     if (ext === '.js' || ext === '.mjs') {
       const body = fs.readFileSync(file, 'utf8')
         .replaceAll('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/', `http://127.0.0.1:${port}/__ort/`)

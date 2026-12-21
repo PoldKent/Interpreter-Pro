@@ -83,7 +83,8 @@ export class LocalMT {
     this.backing = null;
     this.ready = new Set(); // pares ya cargados ('enes', 'esen')
     this.queue = Promise.resolve();
-    this.loadingPair = '';
+    this.gen = 0;       // cambia con stop(): lo que esperaba de antes se descarta
+    this.cancel = null; // rechaza la traducción en curso
   }
 
   start() {
@@ -94,29 +95,52 @@ export class LocalMT {
   }
 
   async progress(url) {
-    const reg = await this.backing.registry;
+    const backing = this.backing;
+    if (!backing) return;
+    const reg = await backing.registry;
     const pair = reg.find((m) => Object.values(m.files).some((f) => f.name === url));
     if (!pair) return;
     const files = Object.values(pair.files);
     const total = files.reduce((n, f) => n + (f.gzSize || f.size || 0), 0);
     let got = 0, cached = true;
     for (const f of files) {
-      const v = this.backing.loaded.get(f.name);
+      const v = backing.loaded.get(f.name);
       if (v === -1) got += f.gzSize || f.size || 0; else { cached = false; got += v || 0; }
     }
     if (!cached) this.onStatus({ state: 'loading', pct: Math.min(99, Math.round((got / total) * 100)), mb: Math.round(total / 1e6) });
   }
 
   // Precarga un sentido (por ejemplo, al activar la traducción), sin esperar a la primera frase.
-  preload(from, to) { return this.translate('.', from, to).catch(() => {}); }
+  // Devuelve true si quedó listo.
+  preload(from, to) {
+    return this.translate('.', from, to).then(() => true, (e) => {
+      if (!e.cancelled) { this.stop(); this.onStatus({ state: 'error', error: e }); }
+      return false;
+    });
+  }
+
+  // Cierra el proceso del traductor y libera su memoria. Si se vuelve a usar, se carga de nuevo desde la copia guardada.
+  stop() {
+    const tr = this.tr;
+    this.gen++;
+    if (this.cancel) this.cancel();
+    this.tr = null; this.backing = null; this.ready.clear();
+    if (tr) Promise.resolve(tr.delete()).catch(() => {});
+  }
 
   // Las frases se traducen de una en una y en orden (el traductor de baja latencia descarta las que esperan).
   translate(text, from, to) {
+    const gen = this.gen;
+    const stopped = () => Object.assign(new Error('traductor detenido'), { cancelled: true });
     const run = async () => {
+      if (gen !== this.gen) throw stopped();
       this.start();
       const pair = from + to;
       const first = !this.ready.has(pair);
-      const r = await this.tr.translate({ from, to, text, html: false });
+      const r = await new Promise((resolve, reject) => {
+        this.cancel = () => reject(stopped());
+        this.tr.translate({ from, to, text, html: false }).then(resolve, reject);
+      }).finally(() => { this.cancel = null; });
       if (first) { this.ready.add(pair); this.onStatus({ state: 'ready' }); }
       return (r.target && r.target.text) || '';
     };

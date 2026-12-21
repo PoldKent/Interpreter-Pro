@@ -40,7 +40,7 @@ export class CaptionsView {
     root.append(this.scroller, this.jump);
 
     this.follow = true;
-    this.pendingLive = null;
+    this.pendingLive = undefined; // línea en vivo que espera a que se quite la selección (null = vaciarla)
     // Revelado del texto en vivo palabra a palabra (fluido, como Live Captions), sin cambiar el modelo.
     this.liveWords = [];
     this.liveShown = 0;
@@ -57,14 +57,19 @@ export class CaptionsView {
       if (atBottom) { this.follow = true; this.jump.hidden = true; }
       else if (!this._programmatic) this.follow = false;
     });
-    this.doc.addEventListener('selectionchange', () => {
+    this.onSelection = () => {
+      // La línea en vivo se pone al día en cuanto ella misma deja de estar seleccionada.
+      if (!this.selectionIn(this.liveEl)) {
+        if (this.pendingLive !== undefined) this.renderLive(this.pendingLive);
+        else if (this.liveShown < this.liveWords.length) this.ensureTyper();
+      }
       if (!this.hasSelection()) {
-        if (this.pendingLive !== null) { this.renderLive(this.pendingLive); this.pendingLive = null; }
         for (const [id, l] of this.deferred) { if (l) this.updateRow(l); else this.removeRow(id); }
         this.deferred.clear();
         if (this.follow) this.toBottom();
       }
-    });
+    };
+    this.doc.addEventListener('selectionchange', this.onSelection);
 
     // Si cambia el tamaño (ventana redimensionada, letra más grande, estilos recién cargados), seguimos al final.
     if (this.win.ResizeObserver) {
@@ -80,7 +85,7 @@ export class CaptionsView {
 
   el(tag, cls) { const e = this.doc.createElement(tag); if (cls) e.className = cls; return e; }
 
-  destroy() { this.unsub && this.unsub(); this.ro && this.ro.disconnect(); this.stopTyper(); }
+  destroy() { this.unsub && this.unsub(); this.ro && this.ro.disconnect(); this.doc.removeEventListener('selectionchange', this.onSelection); this.stopTyper(); }
 
   applySettings(s) {
     const st = this.root.style;
@@ -216,6 +221,7 @@ export class CaptionsView {
   // El modelo entrega el texto provisional a ráfagas (un bloque cada ~1,3 s). Para que fluya palabra a palabra
   // como Live Captions, guardamos el texto objetivo y lo vamos descubriendo con un pequeño temporizador.
   renderLive(live) {
+    this.pendingLive = undefined;
     if (!live || !live.text) {
       this.stopTyper();
       this.liveWords = []; this.liveShown = 0; this.liveLang = '';
@@ -245,22 +251,19 @@ export class CaptionsView {
     if (this.liveRaf != null) return;
     const step = () => {
       this.liveRaf = null;
-      // No tocar la línea en vivo mientras esté seleccionada (rompería la selección): se espera.
-      const selected = this.selectionIn(this.liveEl);
-      if (!selected) {
-        const backlog = this.liveWords.length - this.liveShown;
-        if (backlog > 0) {
-          const now = (this.win.performance || Date).now();
-          const interval = backlog >= 10 ? 55 : backlog >= 5 ? 90 : 150;
-          if (now - this.liveLast >= interval) {
-            this.liveShown = Math.min(this.liveWords.length, this.liveShown + (backlog > 20 ? 3 : backlog > 12 ? 2 : 1));
-            this.liveLast = now;
-            this.writeLive();
-            if (this.follow && !this.hasSelection()) this.toBottom();
-          }
-        }
+      // No tocar la línea en vivo mientras esté seleccionada (rompería la selección): sigue en onSelection.
+      if (this.selectionIn(this.liveEl)) return;
+      const backlog = this.liveWords.length - this.liveShown;
+      if (backlog <= 0) return;
+      const now = (this.win.performance || Date).now();
+      const interval = backlog >= 10 ? 55 : backlog >= 5 ? 90 : 150;
+      if (now - this.liveLast >= interval) {
+        this.liveShown = Math.min(this.liveWords.length, this.liveShown + (backlog > 20 ? 3 : backlog > 12 ? 2 : 1));
+        this.liveLast = now;
+        this.writeLive();
+        if (this.follow && !this.hasSelection()) this.toBottom();
       }
-      if (this.liveShown < this.liveWords.length || selected) this.liveRaf = this.win.requestAnimationFrame(step);
+      if (this.liveShown < this.liveWords.length) this.liveRaf = this.win.requestAnimationFrame(step);
     };
     this.liveRaf = this.win.requestAnimationFrame(step);
   }

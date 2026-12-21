@@ -114,7 +114,10 @@ internal sealed class MainWindow : Window
                 FloatWindow? fw = null;
                 try
                 {
-                    floatWin?.Close();
+                    // Si aún queda la anterior, se cierra sin avisar a la página: el aviso acoplaría la que se está abriendo.
+                    var old = floatWin;
+                    floatWin = null;
+                    old?.Close();
                     var f = e.WindowFeatures;
                     fw = new FloatWindow(f.HasSize ? f.Width : 640, f.HasSize ? f.Height : 220) { Owner = null };
                     fw.Show();
@@ -124,7 +127,8 @@ internal sealed class MainWindow : Window
                     floatWin = fw;
                     fw.Closed += (_, _) =>
                     {
-                        if (floatWin == fw) floatWin = null;
+                        if (floatWin != fw) return;
+                        floatWin = null;
                         Post(new { type = "float-closed" });
                     };
                 }

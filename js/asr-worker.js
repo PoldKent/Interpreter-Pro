@@ -83,7 +83,6 @@ async function download({ modelKey, devicePref }) {
   if (st.cached) return;
   const sizes = await fileSizes(id);
   const known = urls.map((u) => sizes[u.split('/').pop()] || 0);
-  let done = 0;
   for (let i = 0; i < urls.length; i++) {
     const file = urls[i].split('/').pop();
     let total = known[i];
@@ -91,9 +90,7 @@ async function download({ modelKey, devicePref }) {
     report(0, total);
     const fresh = await downloadToCache('transformers-cache', urls[i], report);
     if (!fresh) report(total, total);
-    done++;
   }
-  return done;
 }
 
 // Tamaño de cada archivo .onnx del modelo, según la lista de Hugging Face. Sin respuesta, {}: el total se conoce
@@ -174,7 +171,9 @@ async function load({ modelKey, devicePref }) {
   } catch (err) {
     // Un error que no es de descarga con los archivos ya guardados puede ser una copia dañada: se borra y se
     // descarga de nuevo una sola vez.
-    if (downloadInfo(err).download || !files.length) throw err;
+    // Los fallos de la tarjeta gráfica (memoria, dispositivo) no son de la copia: no se vuelve a descargar 1,3 GB.
+    const gpuFail = /memory|alloc|device|adapter|webgpu|buffer|^\D{0,8}\d+$/i.test(String((err && err.message) || err));
+    if (downloadInfo(err).download || gpuFail || !files.length) throw err;
     self.postMessage({ type: 'warn-quiet', message: 'Copia guardada del modelo dañada; se descarga de nuevo: ' + String(err && err.message || err) });
     await dropCached(files);
     self.postMessage({ type: 'cache', cached: false, missing: files.length, files: files.length });

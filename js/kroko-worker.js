@@ -46,16 +46,19 @@ async function load(msg) {
 
 function reset() { stream = new KrokoStream(model); fed = 0; }
 
-// Procesa todos los bloques completos; si llega más audio mientras tanto, se procesa en la siguiente vuelta.
+// Procesa los bloques completos de uno en uno y entrega el texto de cada uno al momento: si el equipo va retrasado, el
+// texto sigue saliendo de forma continua en lugar de llegar todo junto al final. Entre bloque y bloque se atienden los
+// mensajes que esperan (audio nuevo o un reinicio, que descarta lo atrasado).
 async function pump() {
   if (busy) return;
   busy = true;
   try {
     while (stream.ready()) {
       const s = stream; const t0 = performance.now();
-      const toks = await s.decode();
+      const toks = await s.decode(1);
       if (s !== stream) continue; // se reinició mientras tanto
       self.postMessage({ type: 'tokens', lang, toks, until: s.until, received: fed / 16000, ms: Math.round(performance.now() - t0) });
+      if (stream.ready()) await new Promise((r) => setTimeout(r, 0));
     }
   } catch (err) {
     self.postMessage({ type: 'error', message: String((err && err.message) || err), ...downloadInfo(err) });

@@ -145,10 +145,11 @@ export class KrokoStream {
     const r = await this.m.decoder.run({ [this.m.decoder.inputNames[0]]: y });
     this.decOut = r[this.m.decoder.outputNames[0]];
   }
-  async decode() {
+  // maxChunks: bloques que se procesan como máximo en esta llamada (por defecto, todos los disponibles).
+  async decode(maxChunks = Infinity) {
     const { ort, T, shift } = this.m;
     const toks = [];
-    while (this.ready()) {
+    for (let n = 0; n < maxChunks && this.ready(); n++) {
       const x = new Float32Array(T * N_MELS);
       const from = this.processed - this.base;
       for (let i = 0; i < T; i++) x.set(this.feats[from + i], i * N_MELS);

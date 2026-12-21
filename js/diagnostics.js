@@ -214,7 +214,8 @@ async function post(report) {
     body: JSON.stringify({ id: report.id, version: report.version, tipo: report.tipo, informe: report }),
     credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
   });
-  if (!res.ok && res.status !== 409) throw new Error(`código ${res.status}`);
+  // Un informe que el servidor no admite (formato o tamaño) no se reintenta: bloquearía a todos los siguientes.
+  if (!res.ok && res.status !== 409) throw Object.assign(new Error(`código ${res.status}`), { rejected: [400, 413, 415, 422].includes(res.status) });
 }
 
 async function deliver(report) {
@@ -229,7 +230,7 @@ async function deliver(report) {
     flushQueue();
   } catch (e) {
     console.info('Informe técnico pendiente de envío:', e.message || e);
-    writeQueue([...readQueue(), report]);
+    if (!e.rejected) writeQueue([...readQueue(), report]);
   }
   changed();
 }
@@ -239,12 +240,13 @@ async function flushQueue() {
   if (flushing || !state.on || !canSend()) return;
   flushing = true;
   try {
-    let q = readQueue();
-    while (q.length) {
-      try { await post(q[0]); } catch (e) { break; }
-      q = q.slice(1);
-      writeQueue(q);
-      state.sent++; state.last = Date.now();
+    for (let q = readQueue(); q.length && state.on; q = readQueue()) {
+      const report = q[0];
+      let ok = true;
+      try { await post(report); } catch (e) { if (!e.rejected) break; ok = false; }
+      // Se vuelve a leer la cola: mientras se enviaba pudo añadirse otro informe.
+      writeQueue(readQueue().filter((x) => x.id !== report.id));
+      if (ok) { state.sent++; state.last = Date.now(); }
       saveState();
     }
   } finally { flushing = false; changed(); }

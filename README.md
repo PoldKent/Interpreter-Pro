@@ -223,6 +223,8 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 | `coi-sw.js` | Service worker de aislamiento de origen (varios núcleos) |
 | `js/moonshine-worker.js` | Moonshine (inglés y español) con Transformers.js, para teléfonos y como respaldo |
 | `js/asr-worker.js` | Whisper con Transformers.js en un Web Worker: large-v3-turbo para la corrección con tarjeta gráfica; tiny, base y small solo en el modo de pruebas |
+| `js/phrase-text.js` | Limpieza y comparación de textos de una frase, común a la aplicación y a la prueba de precisión |
+| `coi-sw.js` | Service worker: aislamiento de origen (varios núcleos) y copia de la página para usarla sin conexión |
 | `js/score.js` | Puntuación por probabilidad y división de frases con los dos idiomas (motores por frases) |
 | `js/beam.js` | Búsqueda en haz para la segunda pasada de Moonshine |
 | `js/sessions.js` | Grabaciones del modo Manual en IndexedDB (MediaRecorder, Opus) |
@@ -242,9 +244,8 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 ### Hoja de ruta
 
 1. Vocabulario propio (nombres de productos y clientes) para el reconocimiento en streaming.
-2. Traducción inglés ↔ español sin conexión (Opus-MT).
-3. Aplicación instalable (PWA) que funcione sin conexión.
-4. Volver a transcribir una grabación con un modelo más preciso.
+2. Aplicación instalable (PWA). Desde la v1.12.0 la página ya se abre sin conexión.
+3. Volver a transcribir una grabación con un modelo más preciso.
 
 ### Créditos y licencias de los modelos
 

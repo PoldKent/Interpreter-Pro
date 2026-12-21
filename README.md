@@ -220,7 +220,6 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 | `js/parakeet.js` | Parakeet v3: espectrograma mel, decodificación TDT, idioma del texto y división de frases |
 | `js/parakeet-worker.js` | Descarga, caché y ejecución de Parakeet en un Web Worker |
 | `js/download.js` | Descargas de modelos con reintentos, reanudación tras un corte (cabecera Range) y caché del navegador |
-| `coi-sw.js` | Service worker de aislamiento de origen (varios núcleos) |
 | `js/moonshine-worker.js` | Moonshine (inglés y español) con Transformers.js, para teléfonos y como respaldo |
 | `js/asr-worker.js` | Whisper con Transformers.js en un Web Worker: large-v3-turbo para la corrección con tarjeta gráfica; tiny, base y small solo en el modo de pruebas |
 | `js/phrase-text.js` | Limpieza y comparación de textos de una frase, común a la aplicación y a la prueba de precisión |

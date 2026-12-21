@@ -7,7 +7,9 @@ namespace InterpreterPro;
 // cada 40 ms y avisa cuando cambia. Live Captions se abre al pulsar Empezar (tarda unos segundos). Al pulsar Detener
 // sigue abierta CloseAfter por si se vuelve a empezar enseguida; después se cierran las dos, porque cada una
 // transcribe todo el sonido del equipo y, abiertas sin usarse, vuelven lento un equipo modesto (programa 0.5.1).
-// Al cerrar el programa también se cierran y se devuelve el idioma que tenía la persona.
+// Al cerrar el programa también se cierran y se devuelve el idioma que tenía la persona. Si la persona tenía su propia
+// Live Captions abierta, se cierra al empezar (las ocultas no pueden abrirse junto a ella) y se le vuelve a abrir
+// cuando se cierran las ocultas: al salir, tras CloseAfter sin usarse o si no se pudieron abrir.
 internal sealed class LcPair : IDisposable
 {
     static readonly Dictionary<string, string> Code = new() { ["en"] = "en-US", ["es"] = "es-MX" };
@@ -40,6 +42,8 @@ internal sealed class LcPair : IDisposable
     bool fixMic;
     Thread? thread;
     volatile bool forwarding, disposed, rebase;
+    // La persona tenía Live Captions abierta (a la vista) antes de que se abrieran las ocultas.
+    bool userHadLc;
     public string State { get; private set; } = "stopped";
     public string Detail { get; private set; } = "";
 
@@ -151,6 +155,24 @@ internal sealed class LcPair : IDisposable
         }
         Kill(open);
         RestoreUserSettings();
+        ReopenUserLc();
+    }
+
+    // Si la persona tenía su Live Captions abierta, se le vuelve a abrir (con su idioma, ya devuelto).
+    void ReopenUserLc()
+    {
+        bool again;
+        lock (gate) { again = userHadLc; userHadLc = false; }
+        if (again) Lc.Start();
+    }
+
+    // No se pudieron abrir: se cierran las que quedaron y la persona recupera su Live Captions y sus ajustes.
+    void GiveBack(Dictionary<string, LcWindow> opened)
+    {
+        Kill(opened.Values);
+        try { Lc.KillAll(); } catch { /* */ }
+        RestoreUserSettings();
+        ReopenUserLc();
     }
 
     // Se devuelven el idioma y lo que oía Live Captions según los tenía la persona.
@@ -212,19 +234,25 @@ internal sealed class LcPair : IDisposable
             {
                 // Se cerró (o se cerró el programa) mientras se abrían: estas ventanas ya no se usan.
                 if (g != gen || disposed) { Kill(opened.Values); return; }
-                if (!ok) return;
-                windows = opened;
-                SetState("ready", (opened.Count == 2 ? "inglés y español" : "solo " + string.Join(", ", opened.Keys)) + micNote);
-                rebase = true;
+                if (ok)
+                {
+                    windows = opened;
+                    SetState("ready", (opened.Count == 2 ? "inglés y español" : "solo " + string.Join(", ", opened.Keys)) + micNote);
+                    rebase = true;
+                }
             }
+            if (!ok) { GiveBack(opened); return; }
             Poll(g, opened);
         }
         catch (Exception ex)
         {
             // Las que se llegaron a abrir quedarían ocultas y sin usar.
-            bool mine;
-            lock (gate) mine = !ReferenceEquals(windows, opened);
+            bool mine, stale;
+            lock (gate) { mine = !ReferenceEquals(windows, opened); stale = g != gen || disposed; }
             if (mine) Kill(opened.Values);
+            // Si nadie las está volviendo a abrir (ni se cierra el programa, que ya lo hace), la persona recupera su
+            // Live Captions.
+            if (!stale) GiveBack(opened);
             SetState("error", ex.Message);
         }
     }
@@ -242,8 +270,15 @@ internal sealed class LcPair : IDisposable
         origLang ??= Lc.ReadLanguage();
         if (!origModeRead) { origMode = Lc.ReadCaptureMode(); origModeRead = true; }
         int mode;
-        lock (gate) mode = wantMode;
-        Lc.KillAll();
+        lock (gate)
+        {
+            if (g != gen || disposed) return false;
+            mode = wantMode;
+            // Dentro del bloqueo, como Dispose: o no se cierra la Live Captions de la persona, o Dispose ya sabe que
+            // tiene que volver a abrirla. Una oculta que quedó de antes no es suya.
+            if (Lc.Windows().Any(w => !Lc.IsHidden(w.Hwnd))) userHadLc = true;
+            Lc.KillAll();
+        }
         // Qué oye: lo lee cada Live Captions al abrirse. Se deja así mientras estén abiertas y se devuelve al cerrarlas.
         if (mode != 0) { try { Lc.WriteCaptureMode(mode); } catch { /* sin acceso */ } }
         openedMode = mode;
@@ -353,6 +388,7 @@ internal sealed class LcPair : IDisposable
         // (de fondo) muere con el programa: se cierran todas. Al abrir ya se cerraron las de la persona.
         if (!finished) { try { Lc.KillAll(); } catch { /* */ } }
         RestoreUserSettings();
+        ReopenUserLc();
         log?.Dispose();
     }
 }

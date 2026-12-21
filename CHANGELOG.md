@@ -2,6 +2,18 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.5.1] - 2026-12-21
+
+### Live Captions de la persona: se vuelve a abrir
+- Si tenía Live Captions abierto, el programa para Windows 11 lo cierra al pulsar Empezar (las dos Live Captions ocultas no pueden abrirse junto a él) y ahora se lo vuelve a abrir, con su idioma, cuando cierra las ocultas: al salir del programa, dos minutos después de Detener o si no se pudieron abrir. Antes quedaba cerrado. Una Live Captions oculta que quedó de una vez anterior no cuenta como suya.
+- Al pulsar Detener, el último trozo de audio solo se transcribe si tiene tanta voz como una frase normal: un golpe o el clic del ratón ya no aparecen como frase.
+
+### Simulación del modo de Windows 11
+- El idioma de nuestro motor se simula con su retraso real (lo dicho hasta hace 1,3 s) y la frase final con todas sus palabras, también las del otro idioma. Las cifras de la simulación cambian un poco (exigente: idioma correcto en vivo 88,1 → 90,1 % del tiempo); la aplicación no cambia.
+
+### Programa para Windows 0.8.2
+- Vuelve a abrir la Live Captions de la persona, como se explica arriba.
+
 ## [1.5.0] - 2026-12-21
 
 ### Motor nuevo con tarjeta gráfica: el texto final es el de Whisper y la corrección ya no se apaga sola

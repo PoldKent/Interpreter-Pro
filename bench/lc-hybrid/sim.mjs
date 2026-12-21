@@ -104,7 +104,8 @@ function run(ref, name) {
     // Idioma que ve nuestro motor en la frase en curso.
     const open = vad[vi];
     if (open && now >= open.start + 1300 && now < open.closeAt) {
-      const heard = spoken.filter((x) => x.t <= now - 1300 + 1280 && x.t >= open.start);
+      // Nuestro motor da el idioma del audio con ~1,3 s de retraso: ve lo dicho hasta hace 1,3 s, no hasta ahora.
+      const heard = spoken.filter((x) => x.t <= now - 1300 && x.t >= open.start);
       const last = heard[heard.length - 1];
       if (last) h.hint = last.lang;
       // Tramos por idioma de nuestro motor (como DualStream.live): cambio de idioma visto con un error de ±150 ms.
@@ -139,7 +140,8 @@ function run(ref, name) {
       stats.truth += inst.length;
       stats.missing += inst.filter((x) => !got.has(x)).length;
       stats.extra += pend.words.filter((w) => !(w.src.tt > lo && w.src.tt <= p.end)).length;
-      const text = truthAll.filter((x) => x.lang === truthAll[truthAll.length - 1]?.lang).map((x) => x.w).join(' ');
+      // La frase definitiva tiene todas las palabras dichas, también las del otro idioma si la frase los mezcla.
+      const text = truthAll.map((x) => x.w).join(' ');
       h.done(p.id, text, truthAll.length ? truthAll[truthAll.length - 1].lang : lang);
       // Palabras de frases ya definitivas que aún se verían en vivo.
       const live = h.live();

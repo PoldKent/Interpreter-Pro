@@ -19,6 +19,8 @@ import { setupUpdateCheck } from './update-check.js';
 import { LcHybrid, LC_SILENT_MS } from './lc-hybrid.js';
 import { LiveTranslator, deeplUsage } from './translate.js';
 import { LocalMT } from './local-mt.js';
+import { ChromeMT } from './chrome-mt.js';
+import { TrRefiner } from './tr-refiner.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -45,12 +47,14 @@ const DEFAULTS = {
   techBar: true,
   // Traducción de cada frase con DeepL (js/translate.js): desactivada hasta que la persona la active y pegue su clave.
   translate: false, trView: 'below', trEs: 'ES-419', deeplKey: '',
-  // Motor de traducción: 'local' (Firefox Translations, libre y sin conexión). 'deepl' existe en el código, sin opción
-  // visible (decisión de PolKent, diciembre de 2026: solo software libre por ahora).
-  trEngine: 'local',
+  // Traducción rápida: 'auto' (el traductor de Chrome donde existe y está descargado; si no, Firefox Translations),
+  // 'local' (siempre Firefox Translations) o 'chrome'. 'deepl' existe en el código, sin opción visible.
+  // Reparto decidido por PolKent (21-12-2026): Chrome en el navegador y en equipos sin tarjeta gráfica; con tarjeta
+  // gráfica, Qwen3 4B corrige la traducción (trRefine), en el navegador y en el programa para Windows.
+  trEngine: 'auto', trRefine: true,
 };
 const SKEY = 'ip.settings.v1';
-const SETTINGS_VERSION = 8;
+const SETTINGS_VERSION = 9;
 let recording = null; // grabación en curso (modo Manual)
 let lastRecording = null; // la última, que aún recibe la frase final tras Detener
 // Corte de frases único (decisión del usuario, diciembre de 2026): «Respuesta inmediata».
@@ -79,6 +83,8 @@ try {
   // Ajustes de las primeras versiones candidatas (antes de la ventana discreta): la ventana discreta pasa a ser la
   // predeterminada. El motor no se migra: se elige solo al cargar la página (ver TEST_MODE).
   if ((saved.settingsVersion || 0) < 4) settings.floatCompact = true;
+  // v1.8.0: el motor 'local' era el único visible; pasa a «Automático».
+  if ((saved.settingsVersion || 0) < 9 && settings.trEngine === 'local') settings.trEngine = 'auto';
   settings.settingsVersion = SETTINGS_VERSION;
   // Se descartan los ajustes de versiones anteriores que ya no existen (transparencia, etc.).
   for (const k of Object.keys(settings)) if (!(k in DEFAULTS)) delete settings[k];
@@ -174,9 +180,55 @@ const translator = new LiveTranslator(transcript, () => settings, {
     }
   },
   onOk() { if (trNote) { trNote = false; hideNote(); } },
+  refine(line, text, base, ctx) { if (refineOn()) refiner.submit(line, text, base, ctx); },
 }, {}, localMT);
+// Traductor de Chrome (solo en Chrome 138+ del ordenador) y corrección con la tarjeta gráfica (Qwen3 4B).
+const chromeMT = ChromeMT.supported() ? new ChromeMT() : null;
+let chromeSt = null;
+let refineGpu = false; // WebGPU con un adaptador real y fp16 (lo que necesita Qwen3 4B en q4f16)
+const refiner = new TrRefiner(transcript, showRefineStatus);
+const refineOn = () => settings.translate && settings.trRefine && refineGpu && settings.trEngine !== 'deepl';
+function showRefineStatus(st) {
+  const el = document.getElementById('tr-refine-status');
+  if (!el) return;
+  el.textContent = st.text || '';
+  el.hidden = !st.text;
+}
+// Elige la traducción rápida: el traductor de Chrome si está descargado (o si se eligió y ya se pudo crear), si no
+// Firefox Translations.
+async function pickTrBase() {
+  if (settings.trEngine === 'deepl') return;
+  let base = localMT;
+  if (chromeMT && (settings.trEngine === 'auto' || settings.trEngine === 'chrome')) {
+    chromeSt = await ChromeMT.state();
+    if (chromeSt.ready || (chromeMT.tr.en && chromeMT.tr.es)) base = chromeMT;
+  }
+  translator.local = base;
+  if (base === localMT && settings.translate) { localMT.preload('en', 'es'); localMT.preload('es', 'en'); }
+  showTrBase(base);
+}
+function showTrBase(base) {
+  const info = document.getElementById('tr-base-info');
+  const prep = document.getElementById('tr-chrome-prep');
+  const chromeBtn = document.querySelector('[data-choice="trEngine"] [data-value="chrome"]');
+  if (chromeBtn) chromeBtn.hidden = !chromeMT;
+  if (info) {
+    info.textContent = base === chromeMT
+      ? 'Traducción rápida: traductor integrado de Chrome (funciona sin conexión).'
+      : chromeMT && settings.trEngine !== 'local' && chromeSt && chromeSt.possible
+        ? 'Traducción rápida: Firefox Translations. El traductor de Chrome es algo más preciso; pulse «Descargar el traductor de Chrome» para usarlo.'
+        : 'Traducción rápida: Firefox Translations (libre, sin conexión).';
+  }
+  if (prep) prep.hidden = !(chromeMT && base !== chromeMT && settings.trEngine !== 'local' && chromeSt && chromeSt.possible);
+}
 // Con la traducción ya activada, el traductor se prepara en segundo plano al abrir la página.
-if (settings.translate && settings.trEngine !== 'deepl') setTimeout(() => { localMT.preload('en', 'es'); localMT.preload('es', 'en'); }, 3000);
+setTimeout(() => { if (settings.translate) pickTrBase(); }, 3000);
+capableGpu().then(async (ok) => {
+  if (!ok || !navigator.gpu) return;
+  try { const a = await navigator.gpu.requestAdapter(); refineGpu = !!(a && a.features.has('shader-f16')); } catch (e) { refineGpu = false; }
+  const row = document.getElementById('tr-gpu');
+  if (row) row.hidden = !refineGpu;
+});
 const views = new Set();
 // Subtítulos del modo acoplado (en esta ventana, junto a los ajustes).
 const dockView = new CaptionsView($('ws-captions'), transcript, settings);
@@ -251,12 +303,14 @@ function showEngine() {
 
 function onSettingChanged(key) {
   views.forEach((v) => v.applySettings(settings));
-  if (['translate', 'deeplKey', 'trEs'].includes(key)) {
+  if (['translate', 'deeplKey', 'trEs', 'trEngine', 'trRefine'].includes(key)) {
     translator.reset();
     if (key === 'deeplKey') showDeeplStatus('Sin comprobar.');
+    // Al desactivar la corrección se libera la tarjeta gráfica.
+    if (key === 'trRefine' && !settings.trRefine) { refiner.stop(true); showRefineStatus({ text: '' }); }
     // Al activarla se prepara el traductor y se traducen también las últimas frases.
-    if (settings.translate && settings.trEngine !== 'deepl') { localMT.preload('en', 'es'); localMT.preload('es', 'en'); }
-    if (translator.active) translator.catchUp(3);
+    if (settings.translate && settings.trEngine !== 'deepl') pickTrBase().then(() => { if (translator.active) translator.catchUp(3); });
+    else if (translator.active) translator.catchUp(3);
   }
   applyFloatLook();
   if (['engine', 'mModel', 'model', 'device', 'lang'].includes(key)) asr.markStale();
@@ -1213,6 +1267,15 @@ if ($('upd-summary') && $('app-version')) $('upd-summary').textContent = $('app-
 // Windows 11, así sigue conectada a Live Captions). Si se está escuchando, se detiene antes.
 $('open-test').addEventListener('click', () => { if (running) stop(); location.href = 'prueba.html'; });
 $('open-tr-test').addEventListener('click', () => { if (running) stop(); location.href = 'prueba-traduccion.html'; });
+// Chrome solo deja descargar su traductor justo después de un clic: sin ningún await antes de prepare().
+$('tr-chrome-prep').addEventListener('click', () => {
+  if (!chromeMT) return;
+  const info = $('tr-base-info');
+  const p = chromeMT.prepare((pct) => { info.textContent = `Descargando el traductor de Chrome: ${pct} %`; });
+  $('tr-chrome-prep').disabled = true;
+  p.then(() => pickTrBase(), (e) => { info.textContent = `Chrome no permitió descargar su traductor (${e.message}). Se sigue usando Firefox Translations.`; })
+    .finally(() => { $('tr-chrome-prep').disabled = false; });
+});
 
 // Live Captions abierta pero sin escribir nada mientras nuestro motor ya escribió varias frases: no oye el mismo
 // audio. Live Captions solo oye la salida predeterminada de Windows y, si se activa «Incluir audio del micrófono», el

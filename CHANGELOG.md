@@ -2,6 +2,15 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.8.0] - 2026-12-21
+
+### Traducción más precisa: Chrome y corrección con la tarjeta gráfica
+- **Traducción rápida**, al instante: en Chrome se usa su traductor integrado cuando está descargado (prueba de traductores: 70,9 frente a 69,2 de Firefox Translations). En el programa para Windows, donde ese traductor no existe, y en otros navegadores sigue Firefox Translations. Ajustes › Traducción › «Traductor»: Automático, Firefox Translations o Traductor de Chrome. Chrome solo deja descargar su traductor tras un clic: botón «Descargar el traductor de Chrome».
+- **Corrección con la tarjeta gráfica** (Qwen3 4B, Apache 2.0), unos 2 s después de cada frase, como Whisper corrige el texto en vivo. En inglés → español revisa la traducción rápida y trata de «usted»; en español → inglés traduce directamente con las dos frases anteriores como contexto. Obtuvo 73,5 en la prueba de traductores, igual en Chrome y en el programa para Windows (RX 9070). Se activa sola en equipos con tarjeta gráfica compatible (WebGPU con fp16) y se puede desactivar en Ajustes › Traducción. Descarga unos 2,8 GB la primera vez.
+- Si una corrección no parece una traducción, se queda la rápida. Las frases de hace más de 45 s o en exceso (más de 4 en cola) no se corrigen. Si el modelo no carga, se sigue con la traducción rápida.
+- «Borrar todos los datos» también borra el modelo Qwen3 4B.
+- Pruebas: `bench/traduccion/correccion.mjs` 13/13 (Chrome, WebGPU y Qwen simulados) y `bench/traduccion/navegador.mjs` 15/15.
+
 ## [1.7.1] - 2026-12-21
 
 ### Prueba de traductores en Ajustes

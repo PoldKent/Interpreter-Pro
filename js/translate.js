@@ -1,5 +1,6 @@
-// Traducción automática de cada frase (inglés <-> español). Motor predeterminado: Firefox Translations, libre y sin
-// conexión (js/local-mt.js). DeepL queda disponible en el código (trEngine = 'deepl'), oculto en los ajustes.
+// Traducción automática de cada frase (inglés <-> español). Traducción rápida: Firefox Translations, libre y sin
+// conexión (js/local-mt.js), o el traductor integrado de Chrome (js/chrome-mt.js) donde existe; con tarjeta gráfica,
+// Qwen3 4B la corrige unos 2 s después (js/tr-refiner.js). DeepL queda disponible en el código (trEngine = 'deepl'), oculto en los ajustes.
 // En cuanto una frase se cierra se envía a DeepL y su traducción aparece junto a ella. Si después la frase se corrige
 // (por ejemplo, con Whisper), se vuelve a traducir solo si el texto cambió. La línea en vivo no se traduce: cambia
 // a cada momento y la traducción parpadearía.
@@ -132,7 +133,7 @@ export class LiveTranslator {
   }
 
   finish(line, tr, text, to) {
-    if (tr != null) { line.tr = tr; line.trSrc = text; line.trTo = to; }
+    if (tr != null) { line.tr = tr; line.trSrc = text; line.trTo = to; delete line.trFix; }
     delete line.trWait;
     this.t.emit({ type: 'tr', line });
     if (tr != null && !line.pending) this.t.save();
@@ -149,7 +150,7 @@ export class LiveTranslator {
     const source = line.lang.toUpperCase();
     const target = targetFor(line.lang, s);
     const ck = `${source}>${target}|${text}`;
-    if (this.cache.has(ck)) { this.finish(line, this.cache.get(ck), text, target); return; }
+    if (this.cache.has(ck)) { this.finish(line, this.cache.get(ck), text, target); this.refine(line, text); return; }
     const t0 = Date.now();
     if (!useDeepl(s)) {
       let tr;
@@ -167,6 +168,7 @@ export class LiveTranslator {
       const changed = norm(line.text) !== text;
       this.finish(line, tr, text, target);
       if (changed) this.schedule(line);
+      else this.refine(line, text);
       this.hooks.onOk && this.hooks.onOk();
       return;
     }
@@ -206,6 +208,15 @@ export class LiveTranslator {
     delete line.trTries;
     this.finish(line, null);
     this.hooks.onProblem && this.hooks.onProblem('error', r.status);
+  }
+
+  // Corrección con la tarjeta gráfica (js/tr-refiner.js), si está disponible: recibe la traducción rápida y las dos
+  // frases anteriores como contexto.
+  refine(line, text) {
+    if (!this.hooks.refine || line.trSrc !== text) return;
+    const i = this.t.lines.indexOf(line);
+    const ctx = this.t.lines.slice(Math.max(0, i - 2), Math.max(0, i)).map((l) => norm(l.text)).filter(Boolean).join('\n');
+    this.hooks.refine(line, text, line.tr, ctx);
   }
 
   // Sin clave válida o sin caracteres: se quitan las esperas para no dejar franjas animadas.

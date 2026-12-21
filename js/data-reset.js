@@ -19,6 +19,7 @@ const OWN_MODELS = [
   /\/onnx-community\/whisper-(tiny|base|small|large-v3-turbo)\//,
   /\/onnx-community\/moonshine-(tiny|base)-ONNX\//,
   /\/izaaku16\/moonshine-base-es-ONNX\//,
+  /\/onnx-community\/Qwen3-4B-ONNX\//,
 ];
 const isOwnModel = (url) => OWN_MODELS.some((re) => re.test(url));
 const STORAGE_PREFIX = 'ip.';

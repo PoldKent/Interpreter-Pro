@@ -1212,6 +1212,7 @@ if ($('upd-summary') && $('app-version')) $('upd-summary').textContent = $('app-
 // Prueba de precisión y velocidad (Opciones avanzadas): se abre en esta misma ventana (dentro del programa de
 // Windows 11, así sigue conectada a Live Captions). Si se está escuchando, se detiene antes.
 $('open-test').addEventListener('click', () => { if (running) stop(); location.href = 'prueba.html'; });
+$('open-tr-test').addEventListener('click', () => { if (running) stop(); location.href = 'prueba-traduccion.html'; });
 
 // Live Captions abierta pero sin escribir nada mientras nuestro motor ya escribió varias frases: no oye el mismo
 // audio. Live Captions solo oye la salida predeterminada de Windows y, si se activa «Incluir audio del micrófono», el

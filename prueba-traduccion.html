@@ -87,7 +87,8 @@ for (const c of CANDIDATES) {
     const a = navigator.gpu && await navigator.gpu.requestAdapter();
     if (a) { const i = a.info || (a.requestAdapterInfo ? await a.requestAdapterInfo() : {}); g = [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' ') || 'WebGPU disponible'; }
   } catch (e) { /* */ }
-  $('equipo').textContent = `Equipo: ${navigator.hardwareConcurrency || '?'} hilos, ${navigator.deviceMemory ? navigator.deviceMemory + ' GB o más de memoria' : 'memoria desconocida'}, tarjeta gráfica: ${g}.`;
+  const donde = window.chrome && window.chrome.webview ? 'programa para Windows' : 'navegador';
+  $('equipo').textContent = `Dónde: ${donde}. Equipo: ${navigator.hardwareConcurrency || '?'} hilos, ${navigator.deviceMemory ? navigator.deviceMemory + ' GB o más de memoria' : 'memoria desconocida'}, tarjeta gráfica: ${g}.`;
 })();
 
 async function showChrome() { const st = await chromeState(); $('chrome-st').textContent = st.text; $('chrome-prep').disabled = st.ok || !('Translator' in self); }

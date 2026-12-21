@@ -95,7 +95,7 @@
       <a href="ayuda.html" target="_blank" rel="noopener">Ayuda</a>
       <a href="https://github.com/PoldKent/Interpreter-Pro#readme" target="_blank" rel="noopener">Guía de uso</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.8.0</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.9.0</a>
     </nav>
   </footer>
 </main>
@@ -283,42 +283,102 @@
       </div>
     </section>
 
-    <section class="set-sec" aria-labelledby="set-cap-title">
-      <header class="set-head"><h3 id="set-cap-title">Subtítulos</h3></header>
+    <section class="set-sec" aria-labelledby="set-cap-title" id="cap-section">
+      <header class="set-head">
+        <h3 id="set-cap-title">Subtítulos</h3>
+        <button type="button" class="info-btn" data-more aria-expanded="false" title="Más información" aria-label="Más información sobre los subtítulos"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.6v.4"/></svg></button>
+      </header>
+      <div id="cap-preview" class="cap cap-preview" aria-hidden="true">
+        <div class="cap-scroll"><div class="cap-lines">
+          <div class="cap-line has-tr" data-lang="en"><span class="cap-src"><span class="cap-meta"><span class="cap-time">13:17</span><span class="cap-tag">EN</span></span><span class="cap-text">Good afternoon, how may I help you today?</span></span><span class="cap-tr">Buenas tardes, ¿en qué puedo ayudarle hoy?</span></div>
+          <div class="cap-line has-tr" data-lang="es"><span class="cap-src"><span class="cap-meta"><span class="cap-time">13:17</span><span class="cap-tag">ES</span></span><span class="cap-text">Necesito cambiar la fecha de mi cita.</span></span><span class="cap-tr">I need to change the date of my appointment.</span></div>
+        </div><div class="cap-live" data-when-live>Of course, let me check</div></div>
+      </div>
+      <p class="set-sub">Letra</p>
       <div class="set-group">
         <div class="set-row stack">
-          <span class="set-label">Tamaño de letra</span>
+          <span class="set-label">Tamaño de letra <span class="set-val"><span data-out="fontSize"></span> px</span></span>
           <div class="seg sizes" data-choice="fontSize" aria-label="Tamaño de letra">
             <button type="button" data-value="20" class="fs-s">Aa</button>
             <button type="button" data-value="28" class="fs-m">Aa</button>
             <button type="button" data-value="36" class="fs-l">Aa</button>
             <button type="button" data-value="48" class="fs-xl">Aa</button>
           </div>
+          <input type="range" min="14" max="80" step="1" data-setting="fontSize" aria-label="Tamaño de letra exacto, en píxeles">
         </div>
+        <div class="set-row stack">
+          <span class="set-label">Tipo de letra</span>
+          <div class="seg fonts" data-choice="fontFamily" aria-label="Tipo de letra">
+            <button type="button" data-value='system-ui, "Segoe UI", Roboto, Arial, sans-serif' class="ff-sys" title="La letra del sistema operativo">Predeterminada</button>
+            <button type="button" data-value='Verdana, Tahoma, "DejaVu Sans", sans-serif' class="ff-wide" title="Letras más anchas y separadas, fáciles de distinguir a distancia">Muy legible</button>
+            <button type="button" data-value='Georgia, "Times New Roman", serif' class="ff-serif" title="Letra con serifa, como la de un libro">Con serifa</button>
+            <button type="button" data-value='Consolas, "Cascadia Mono", "Courier New", monospace' class="ff-mono" title="Todas las letras ocupan el mismo ancho">De ancho fijo</button>
+          </div>
+        </div>
+        <div class="set-row stack">
+          <span class="set-label">Grosor de la letra</span>
+          <div class="seg" data-choice="bold" aria-label="Grosor de la letra">
+            <button type="button" data-value="false">Normal</button>
+            <button type="button" data-value="true" style="font-weight:700">Negrita</button>
+          </div>
+        </div>
+        <label class="set-row stack"><span class="set-label">Espacio entre líneas <span class="set-val"><span data-out="lineHeight"></span></span></span>
+          <input type="range" min="1.1" max="2" step="0.05" data-setting="lineHeight" aria-label="Espacio entre líneas"></label>
+      </div>
+
+      <p class="set-sub">Colores y fondo</p>
+      <div class="set-group">
         <div class="set-row stack">
           <span class="set-label">Colores</span>
           <div class="seg themes" data-choice="theme" aria-label="Colores">
             <button type="button" data-value="dark" class="t-dark">Blanco sobre negro</button>
             <button type="button" data-value="yellow" class="t-yellow">Amarillo sobre negro</button>
             <button type="button" data-value="light" class="t-light">Negro sobre blanco</button>
+            <button type="button" data-value="custom" class="t-custom" title="Elegir el color del texto y el del fondo">Personalizados</button>
           </div>
         </div>
-        <div class="set-row stack desktop-only">
-          <span class="set-label">Dónde mostrarlos</span>
-          <div class="seg" data-choice="view" aria-label="Dónde mostrar los subtítulos">
-            <button type="button" data-value="docked" title="Los subtítulos y los ajustes en esta ventana">En esta ventana</button>
-            <button type="button" data-value="floating" title="Una ventana aparte, siempre visible sobre las demás aplicaciones">Ventana flotante</button>
-          </div>
+        <div class="pair colors" data-when-theme="custom">
+          <label class="set-row"><span class="set-label">Color del texto</span><input type="color" data-setting="textColor" aria-label="Color del texto"></label>
+          <label class="set-row"><span class="set-label">Color del fondo</span><input type="color" data-setting="bgColor" aria-label="Color del fondo"></label>
         </div>
-        <div class="set-row stack desktop-only" data-when-view="floating">
-          <span class="set-label">Estilo de la ventana flotante</span>
-          <div class="seg" data-choice="floatCompact" aria-label="Estilo de la ventana flotante">
-            <button type="button" data-value="true" title="Solo se muestra el texto; los controles aparecen al pasar el puntero">Discreta</button>
-            <button type="button" data-value="false" title="Controles e indicadores siempre visibles">Con barra de controles</button>
+        <label class="set-row stack"><span class="set-label">Opacidad del fondo <span class="set-val"><span data-out="bgOpacity"></span> %</span></span>
+          <input type="range" min="30" max="100" step="5" data-setting="bgOpacity" aria-label="Opacidad del fondo de los subtítulos"></label>
+      </div>
+
+      <p class="set-sub">Contenido</p>
+      <div class="set-group">
+        <label class="set-row switch"><span class="set-label">Mostrar el texto mientras se habla<small>La frase aparece palabra por palabra y se fija al terminar.</small></span><input type="checkbox" role="switch" data-setting="live"></label>
+        <label class="set-row switch lc-only"><span class="set-label">Texto en vivo con los subtítulos de Windows<small>Aparece antes; la frase definitiva sigue siendo de Interpreter Pro.</small></span><input type="checkbox" role="switch" data-setting="lcLive"></label>
+        <label class="set-row switch"><span class="set-label">Etiqueta de idioma (EN / ES)</span><input type="checkbox" role="switch" data-setting="showLangTags"></label>
+        <label class="set-row switch"><span class="set-label">Hora de cada frase</span><input type="checkbox" role="switch" data-setting="showTimes"></label>
+        <label class="set-row stack" data-when-translate><span class="set-label">Tamaño de la traducción <span class="set-val"><span data-out="trScale"></span> % del original</span></span>
+          <input type="range" min="50" max="100" step="5" data-setting="trScale" aria-label="Tamaño de la traducción respecto del texto original"></label>
+      </div>
+
+      <div class="desktop-only">
+        <p class="set-sub">Ventana</p>
+        <div class="set-group">
+          <div class="set-row stack">
+            <span class="set-label">Dónde mostrarlos</span>
+            <div class="seg" data-choice="view" aria-label="Dónde mostrar los subtítulos">
+              <button type="button" data-value="docked" title="Los subtítulos y los ajustes en esta ventana">En esta ventana</button>
+              <button type="button" data-value="floating" title="Una ventana aparte, siempre visible sobre las demás aplicaciones">Ventana flotante</button>
+            </div>
           </div>
+          <div class="set-row stack" data-when-view="floating">
+            <span class="set-label">Estilo de la ventana flotante</span>
+            <div class="seg" data-choice="floatCompact" aria-label="Estilo de la ventana flotante">
+              <button type="button" data-value="true" title="Solo se muestra el texto; los controles aparecen al pasar el puntero">Discreta</button>
+              <button type="button" data-value="false" title="Controles e indicadores siempre visibles">Con barra de controles</button>
+            </div>
+          </div>
+          <label class="set-row stack nf-only" data-when-view="floating"><span class="set-label">Transparencia del fondo <span class="set-val"><span data-out="floatAlpha"></span> %</span></span>
+            <input type="range" min="0" max="90" step="5" data-setting="floatAlpha" aria-label="Transparencia del fondo de la ventana flotante"></label>
         </div>
-        <label class="set-row stack nf-only" data-when-view="floating"><span class="set-label">Transparencia del fondo <span class="set-val"><span data-out="floatAlpha"></span> %</span></span>
-          <input type="range" min="0" max="90" step="5" data-setting="floatAlpha" aria-label="Transparencia del fondo de la ventana flotante"></label>
+      </div>
+      <div class="set-actions"><button id="cap-reset" type="button" class="secondary small-btn">Restablecer el aspecto predeterminado</button></div>
+      <div class="more">
+        <p class="hint">La vista previa muestra cómo se verán los subtítulos con los ajustes elegidos; los cambios se aplican al instante en esta ventana y en la ventana flotante. Las etiquetas de idioma y la hora no se copian, ni con Ctrl+C ni con «Copiar texto». «Restablecer el aspecto predeterminado» devuelve la letra, los colores y el contenido a sus valores iniciales, sin tocar el audio, el idioma ni la traducción.</p>
       </div>
     </section>
 
@@ -383,9 +443,9 @@
 
         <!-- Versión y actualizaciones (js/update-check.js): comprobar ahora, sin esperar al aviso automático. -->
         <details id="update-section" class="set-more">
-          <summary><span>Versión y actualizaciones</span><span class="set-val" id="upd-summary">v1.8.0</span></summary>
+          <summary><span>Versión y actualizaciones</span><span class="set-val" id="upd-summary">v1.9.0</span></summary>
           <div class="set-more-body">
-            <p id="upd-versions" class="hint">Interpreter Pro v1.8.0</p>
+            <p id="upd-versions" class="hint">Interpreter Pro v1.9.0</p>
             <div class="row">
               <button id="upd-check" type="button" class="secondary small-btn">Buscar actualizaciones</button>
               <button id="upd-apply" type="button" class="primary small-btn" hidden>Actualizar ahora</button>
@@ -398,13 +458,6 @@
         <details class="set-more advanced">
           <summary><span>Opciones avanzadas</span></summary>
           <div class="set-more-body">
-            <h4>Texto de los subtítulos</h4>
-            <label class="set-row switch"><span class="set-label">Mostrar el texto mientras se habla</span><input type="checkbox" role="switch" data-setting="live"></label>
-            <label class="set-row switch lc-only"><span class="set-label">Texto en vivo con los subtítulos de Windows<small>Aparece antes; la frase definitiva sigue siendo de Interpreter Pro.</small></span><input type="checkbox" role="switch" data-setting="lcLive"></label>
-            <label class="set-row switch"><span class="set-label">Etiqueta de idioma (EN / ES)</span><input type="checkbox" role="switch" data-setting="showLangTags"></label>
-            <label class="set-row switch"><span class="set-label">Hora de cada frase</span><input type="checkbox" role="switch" data-setting="showTimes"></label>
-            <p class="hint">Las etiquetas y la hora no se copian, ni con Ctrl+C ni con «Copiar texto».</p>
-
             <div class="desktop-only">
               <h4>Procesador</h4>
               <label class="set-row switch"><span class="set-label">Pausar en los silencios largos<small>Ahorra procesador en equipos modestos, sin perder el comienzo de la frase siguiente.</small></span><input type="checkbox" role="switch" data-setting="idlePause"></label>

@@ -275,6 +275,26 @@ details.set-more > summary:hover { background: var(--panel-2); }
 .set-more-body > .secondary { margin-top: 10px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 
+/* Ajustes de los subtítulos: vista previa, subgrupos, letras y colores personalizados. */
+.set-sub { margin: 14px 6px 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.cap.cap-preview { margin: 0 0 4px; max-height: 240px; overflow: hidden; border: 1px solid var(--line); pointer-events: none; }
+.cap-preview .cap-scroll { overflow: hidden; padding: 10px 14px 12px; display: flex; flex-direction: column; justify-content: flex-end; }
+/* Panel lateral y pantallas estrechas: tipos de letra y colores en dos columnas. */
+.ws-side .seg.fonts button, .ws-side .seg.themes button { flex: 1 1 calc(50% - 8px); }
+@media (max-width: 520px) { .seg.fonts button { flex: 1 1 calc(50% - 8px); } }
+.seg.fonts button { font-size: 15px; }
+.seg.fonts .ff-sys { font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif; }
+.seg.fonts .ff-wide { font-family: Verdana, Tahoma, "DejaVu Sans", sans-serif; }
+.seg.fonts .ff-serif { font-family: Georgia, "Times New Roman", serif; }
+.seg.fonts .ff-mono { font-family: Consolas, "Cascadia Mono", "Courier New", monospace; }
+.seg.themes .t-custom, .seg.themes .t-custom:hover { background: linear-gradient(135deg, #1d2a44, #3a2340); color: #fff; }
+.pair.colors { gap: 0; }
+.pair.colors > .set-row + .set-row { border-left: 1px solid var(--line); }
+input[type="color"] { flex: none; width: 46px; height: 32px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); cursor: pointer; }
+.set-actions { margin: 10px 6px 0; }
+.ws-side .pair.colors { grid-template-columns: 1fr; }
+.ws-side .pair.colors > .set-row + .set-row { border-left: 0; border-top: 1px solid var(--line); }
+
 /* Pantallas pequeñas y teléfonos. */
 @media (max-width: 760px) {
   .how { grid-template-columns: 1fr; gap: 8px; }

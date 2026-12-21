@@ -2,6 +2,17 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.9.0] - 2026-12-21
+
+### Ajustes detallados de los subtítulos
+- Ajustes › Subtítulos tiene ahora una **vista previa** que muestra al instante cómo se verán los subtítulos, con la traducción si está activada.
+- **Letra:** tamaño exacto (de 14 a 80 px, además de los cuatro tamaños rápidos), tipo de letra (Predeterminada, Muy legible, Con serifa, De ancho fijo), grosor (Normal o Negrita) y espacio entre líneas.
+- **Colores y fondo:** además de las tres combinaciones, «Personalizados» permite elegir el color del texto y el del fondo; la opacidad del fondo es ajustable.
+- **Contenido:** el texto mientras se habla, la etiqueta de idioma y la hora de cada frase pasan de Avanzadas a esta sección; con la traducción activada, también el tamaño de la traducción respecto del original.
+- **Ventana:** dónde mostrarlos, estilo y transparencia de la ventana flotante, como antes.
+- Botón «Restablecer el aspecto predeterminado» (no toca el audio, el idioma ni la traducción).
+- Prueba: `bench/subtitulos/ajustes.mjs` 21/21.
+
 ## [1.8.0] - 2026-12-21
 
 ### Traducción más precisa: Chrome y corrección con la tarjeta gráfica

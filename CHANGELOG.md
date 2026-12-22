@@ -2,6 +2,15 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.20.0] - 2026-12-22
+
+### La traducción trata de «usted» también sin tarjeta gráfica
+- Firefox Translations y el traductor de Chrome tutean en muchas frases («¿Trajiste tu tarjeta de seguro contigo?»). Ahora la aplicación lo pasa a «usted» («¿Trajo su tarjeta de seguro con usted?») con reglas, sin ningún modelo: menos de 0,1 ms por frase en las pruebas.
+- **Teléfonos, números largos y correos:** si la traducción cambia una cifra (Firefox escribió 305-55-0198 por 305-555-0198), se devuelve el dato original. Vale en los dos sentidos.
+- Ante la duda, el texto no se toca. En 15 900 frases españolas de noticias y textos web cambia 54, casi todas porque sí tutean.
+- Con las 64 frases de la prueba, Firefox pasa de 72,5 a 73,7 puntos y de 9 a 0 frases en «tú». La página de pruebas mide ya la traducción con estos retoques.
+- Prueba nueva: `bench/traduccion/usted.mjs`.
+
 ## [1.19.0] - 2026-12-22
 
 ### Gemma 4 E2B corrige la traducción

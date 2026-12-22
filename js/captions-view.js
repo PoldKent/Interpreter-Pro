@@ -19,14 +19,21 @@ export function dayLabel(t) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+// Inglés y español por separado (Ajustes › Subtítulos). Con un solo idioma elegido no hay nada que separar.
+export const splitLangs = (s) => s.lang === 'auto' && (s.langView === 'cols' || s.langView === 'windows');
+
 export class CaptionsView {
-  constructor(root, transcript, settings) {
+  // only: 'en' o 'es' para mostrar un solo idioma (columnas y ventanas separadas): las frases dichas en ese idioma y,
+  // con la traducción activada, la traducción de las del otro. Vacío: todo junto.
+  constructor(root, transcript, settings, only = '') {
     this.root = root;
+    this.only = only;
     this.doc = root.ownerDocument;
     this.win = this.doc.defaultView;
     this.t = transcript;
     root.classList.add('cap');
     root.innerHTML = '';
+    if (only) root.dataset.only = only; else delete root.dataset.only;
 
     this.scroller = this.el('div', 'cap-scroll');
     this.list = this.el('div', 'cap-lines');
@@ -37,6 +44,11 @@ export class CaptionsView {
     this.jump.textContent = 'Texto nuevo ↓';
     this.jump.hidden = true;
     this.jump.addEventListener('click', () => { this.follow = true; this.toBottom(); this.jump.hidden = true; });
+    if (only) {
+      const head = this.el('div', 'cap-head');
+      head.textContent = only === 'en' ? 'Inglés' : 'Español';
+      root.append(head);
+    }
     root.append(this.scroller, this.jump);
 
     this.follow = true;
@@ -100,7 +112,10 @@ export class CaptionsView {
     this.root.classList.toggle('cap-hide-time', !s.showTimes);
     // Traducción: activada o no, y cómo se muestra (debajo, en dos columnas o solo la traducción).
     this.root.classList.toggle('cap-tr-on', !!s.translate);
-    for (const v of ['below', 'cols', 'only']) this.root.classList.toggle(`cap-trv-${v}`, (s.trView || 'below') === v);
+    // Inglés y español en columnas: cada idioma tiene la suya, así que el diseño de la traducción no se aplica.
+    const split = splitLangs(s);
+    this.root.classList.toggle('cap-lv-cols', split && !this.only);
+    for (const v of ['below', 'cols', 'only']) this.root.classList.toggle(`cap-trv-${v}`, !split && !this.only && (s.trView || 'below') === v);
     if (this.follow) this.toBottom();
   }
 
@@ -222,6 +237,7 @@ export class CaptionsView {
   // como Live Captions, guardamos el texto objetivo y lo vamos descubriendo con un pequeño temporizador.
   renderLive(live) {
     this.pendingLive = undefined;
+    if (this.only && live && live.lang && live.lang !== this.only) live = null;
     if (!live || !live.text) {
       this.stopTyper();
       this.liveWords = []; this.liveShown = 0; this.liveLang = '';

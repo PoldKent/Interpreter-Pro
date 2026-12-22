@@ -2,7 +2,7 @@ import { AudioCapture, Segmenter, DISPLAY, loopbackRank, isCable, requestDisplay
 import { shareKind, renderShareGuide, shareErrorText, shareErrorStep } from './share-guide.js';
 import { renderCablePage, levelMeter, CABLE_PAGES } from './cable-guide.js';
 import { Transcript } from './transcript.js';
-import { CaptionsView, hexToRgba } from './captions-view.js';
+import { CaptionsView, splitLangs, hexToRgba } from './captions-view.js';
 import { Recording, purgeOlderThan } from './sessions.js';
 import { initHistoryUI } from './history-ui.js';
 import { DualStream, partPieces, SPLIT_SHIFT } from './kroko.js';
@@ -38,6 +38,8 @@ const DEFAULTS = {
   floatCompact: true,
   // Dónde se muestran los subtítulos: en esta ventana, con los ajustes a un lado (acoplado), o en una ventana flotante.
   view: 'docked', sidePanel: true,
+  // Inglés y español: 'one' (juntos), 'cols' (en dos columnas) o 'windows' (una ventana flotante para cada uno).
+  langView: 'one',
   fontSize: 28, lineHeight: 1.35, fontFamily: 'system-ui, "Segoe UI", Roboto, Arial, sans-serif', bold: false,
   theme: 'dark', textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, floatAlpha: 35, showLangTags: true, showTimes: false,
   // Tamaño de la traducción «debajo» y «en dos columnas», en % del texto original (v1.9.0, ajustes de los subtítulos).
@@ -270,8 +272,9 @@ function showSetting(key) {
     for (const el of document.querySelectorAll('[data-when-history]')) el.hidden = el.dataset.whenHistory !== v;
     showStartLabels();
   }
-  if (key === 'translate') {
-    for (const el of document.querySelectorAll('[data-when-translate]')) el.hidden = !v;
+  if (key === 'translate' || key === 'lang' || key === 'langView') {
+    for (const el of document.querySelectorAll('[data-when-translate]')) el.hidden = !settings.translate || ('trView' in el.dataset && splitLangs(settings));
+    for (const el of document.querySelectorAll('[data-when-auto]')) el.hidden = settings.lang !== 'auto';
   }
   if (key === 'view') {
     for (const el of document.querySelectorAll('[data-when-view]')) el.hidden = el.dataset.whenView !== v;
@@ -379,12 +382,15 @@ function onSettingChanged(key) {
     }
   }
   if (key === 'model' && settings.model === 'turbo') $('turbo-hint').hidden = true;
-  if ((key === 'winWidth' || key === 'winHeight') && floating && floating.win && floating.win.resizeTo) {
-    try { floating.win.resizeTo(settings.winWidth, settings.winHeight); } catch (e) { /* algunos navegadores no lo permiten */ }
+  if (key === 'winWidth' || key === 'winHeight') {
+    for (const f of floats()) try { f.win.resizeTo(settings.winWidth, settings.winHeight); } catch (e) { /* algunos navegadores no lo permiten */ }
   }
   if (['source', 'micDeviceId', 'sysDeviceId'].includes(key)) { showSysChoice(); syncToggle(); }
   if (key === 'micDeviceId' && cableDlg.open && cablePage === 3) runCableCheck();
+  if (key === 'langView' && settings.langView === 'windows' && settings.view !== 'floating' && !MOBILE) setSetting('view', 'floating');
   if (key === 'view') applyView();
+  if (key === 'langView' && floating) floating.wantSecond = true;
+  if (key === 'langView' || key === 'lang') applyLangView();
   if (key === 'historyMode') { syncToggle(); if (!running) setStatus(''); historyUI.refresh(); }
   if (key === 'recDays') purgeOlderThan(Number(settings.recDays)).then((n) => n && historyUI.refresh());
   if (key === 'source' && running) setStatus('La nueva fuente de audio se aplicará la próxima vez que se inicie.');
@@ -1252,7 +1258,8 @@ lcBridge.onStatus = (state, detail) => {
 // transparencia real (windows/InterpreterPro/FloatWindow.cs).
 const nativeFloat = () => !!(lcBridge.info && lcBridge.info.floating);
 // Si se cierra la ventana flotante desde Windows (Alt+F4), los subtítulos vuelven a la ventana principal.
-lcBridge.onFloatClosed = () => {
+lcBridge.onFloatClosed = (which) => {
+  if (which === 'es') { if (floatingEs) floatingEs.onClose(); return; }
   if (!floating) return;
   if (floating.onClose) floating.onClose();
   dock();
@@ -1908,7 +1915,7 @@ function showCaptionsHint() {
     : starting ? 'Preparando el reconocimiento de voz…'
     : `Pulse ${verb}. Los subtítulos aparecerán aquí.`;
   dockView.root.style.setProperty('--cap-ph', JSON.stringify(live));
-  if (floating) floating.view.root.style.setProperty('--cap-ph', JSON.stringify(live));
+  for (const f of floats()) for (const v of f.views) v.root.style.setProperty('--cap-ph', JSON.stringify(live));
 }
 
 // Sin Mezcla estéreo ni cable virtual, el audio del sistema se obtiene compartiendo la pantalla.
@@ -1919,9 +1926,8 @@ function syncToggle() {
   const waiting = !running && needsShare();
   floating.doc.getElementById('float-toggle').textContent = running ? 'Detener' : waiting ? 'Compartir el sonido del equipo' : settings.historyMode === 'manual' ? '● Empezar' : 'Empezar';
   // Mientras espera ese clic, o con la captura detenida, la barra queda siempre visible aunque la ventana sea discreta.
-  const host = floating.doc.body;
-  host.classList.toggle('needs-share', waiting);
-  host.classList.toggle('idle', !running);
+  floating.doc.body.classList.toggle('needs-share', waiting);
+  for (const f of floats()) f.doc.body.classList.toggle('idle', !running);
 }
 
 function listeningText() {
@@ -2189,6 +2195,8 @@ async function autoDeviceNames() {
 // completa). Desacoplado: en una ventana flotante siempre visible (Document Picture-in-Picture en Chrome y
 // Edge 116 o posterior; ventana convencional en versiones anteriores). La portada queda como pantalla principal.
 let floating = null;
+let floatingEs = null; // segunda ventana: el español, con «En dos ventanas»
+const floats = () => [floating, floatingEs].filter(Boolean);
 let privacyUI = null; // espacio ocupado en Ajustes → Privacidad y datos (se recalcula al abrir los ajustes)
 const refreshUsage = () => { if (privacyUI) privacyUI.refresh(); };
 const settingsBody = $('settings-body');
@@ -2286,15 +2294,47 @@ async function openFloating() {
   if ('documentPictureInPicture' in window && !nativeFloat()) {
     win = await window.documentPictureInPicture.requestWindow({ width: w, height: h });
   } else {
-    win = window.open('', 'ip-subtitulos', `popup=yes,width=${w},height=${h}`);
+    win = popup('ip-subtitulos', w, h);
     if (!win) { setStatus('El navegador bloqueó la ventana flotante. Permita las ventanas emergentes para este sitio.', 'error'); return false; }
-    win.document.open();
-    win.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Subtítulos</title></head><body></body></html>');
-    win.document.close();
     if (!nativeFloat()) showNote('Este navegador no admite ventanas siempre visibles. Se abrió una ventana convencional que puede moverse y cambiar de tamaño.', { help: 'ventana-flotante' });
   }
+  const state = setupFloat(win, nativeFloat());
+  const { doc } = state;
+  floating = state;
+  state.status.textContent = document.querySelector('[data-status]').textContent;
+  doc.getElementById('float-toggle').addEventListener('click', () => floatToggle(win));
+  doc.getElementById('float-dock').addEventListener('click', () => dock());
+  doc.getElementById('float-second').addEventListener('click', () => { if (!openSecond()) secondBlocked(); });
+  state.onClose = () => {
+    if (floating !== state) return;
+    setPanes(state, []); floating = null; document.body.dataset.floating = 'false';
+    closeSecond();
+    // Si se cierra la ventana flotante mientras se escucha, los subtítulos siguen en esta ventana.
+    if ((running || starting) && !isWorkspace()) showWorkspace();
+    updateCoverShow();
+  };
+  watchClose(state);
+  document.body.dataset.floating = 'true';
+  applyLangView();
+  renderMeters(capture.levels(), running);
+  updateCoverShow();
+  return true;
+}
+
+// Ventana emergente vacía. Debe llamarse dentro de un clic; devuelve null si el navegador la bloquea.
+function popup(name, w, h, place = '') {
+  const win = window.open('', name, `popup=yes,width=${w},height=${h}${place}`);
+  if (!win) return null;
+  win.document.open();
+  win.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Subtítulos</title></head><body></body></html>');
+  win.document.close();
+  return win;
+}
+
+// Barra, estilos y recuadro de los subtítulos en una ventana recién abierta. native: ventana propia del programa.
+function setupFloat(win, native, which = '') {
   const doc = win.document;
-  doc.title = 'Subtítulos · Interpreter Pro';
+  doc.title = which ? 'Subtítulos en español · Interpreter Pro' : 'Subtítulos · Interpreter Pro';
   doc.documentElement.lang = 'es';
   const link = doc.createElement('link');
   link.rel = 'stylesheet';
@@ -2302,50 +2342,116 @@ async function openFloating() {
   doc.head.append(link);
   doc.body.className = 'float-body';
   doc.body.innerHTML = $('float-template').innerHTML;
-  if (nativeFloat()) {
+  if (native) {
     // Sin marco de Windows: la ventana se mueve arrastrando la barra (fuera de los botones).
     doc.body.classList.add('native-float');
     doc.querySelector('.float-bar').addEventListener('mousedown', (e) => {
       if (e.button !== 0 || e.target.closest('button, select, input')) return;
       e.preventDefault();
-      lcBridge.send({ type: 'float-drag' });
+      lcBridge.send({ type: 'float-drag', win: which });
     });
   }
-  const view = new CaptionsView(doc.getElementById('float-captions'), transcript, settings);
-  views.add(view);
-  const state = { win, doc, view, status: doc.getElementById('float-status') };
-  floating = state;
-  floating.status.textContent = document.querySelector('[data-status]').textContent;
+  return { win, doc, views: [], status: doc.getElementById('float-status') };
+}
+function watchClose(state) {
+  state.win.addEventListener('pagehide', state.onClose);
+  state.win.addEventListener('unload', state.onClose);
+}
+
+// Recuadros de una ventana flotante: [''] todo junto, ['en', 'es'] dos columnas, ['es'] solo ese idioma.
+function setPanes(state, langs) {
+  const key = langs.join();
+  if (state.panes === key && langs.length) return;
+  state.panes = key;
+  for (const v of state.views) { views.delete(v); v.destroy(); }
+  state.views = [];
+  if (!langs.length) return;
+  // Un recuadro nuevo cada vez: el anterior conservaría sus estilos y sus eventos.
+  const old = state.doc.getElementById('float-captions');
+  const host = state.doc.createElement('div');
+  host.id = 'float-captions';
+  host.className = langs.length > 1 ? 'float-captions float-cols' : 'float-captions';
+  old.replaceWith(host);
+  for (const lang of langs) {
+    let root = host;
+    if (langs.length > 1) { root = state.doc.createElement('div'); root.className = 'float-captions'; host.append(root); }
+    const v = new CaptionsView(root, transcript, settings, lang);
+    state.views.push(v);
+    views.add(v);
+  }
+}
+
+// Reparte los idiomas según «Inglés y español» en Ajustes. Con dos ventanas, mientras la segunda no esté abierta la
+// primera muestra las dos columnas: nunca queda un idioma sin mostrar.
+function applyLangView() {
+  if (!floating) return;
+  const two = splitLangs(settings) && settings.langView === 'windows';
+  if (!two) closeSecond();
+  else if (!floatingEs && floating.wantSecond !== false && !openSecond()) secondBlocked();
+  setPanes(floating, !splitLangs(settings) ? [''] : two && floatingEs ? ['en'] : ['en', 'es']);
+  floating.doc.getElementById('float-second').hidden = !two || !!floatingEs;
   applyFloatLook();
-  doc.getElementById('float-toggle').addEventListener('click', () => floatToggle(win));
-  doc.getElementById('float-dock').addEventListener('click', () => dock());
-  renderMeters(capture.levels(), running);
   syncToggle();
   showCaptionsHint();
-  const onClose = () => {
-    if (floating !== state) return;
-    views.delete(view); view.destroy(); floating = null; document.body.dataset.floating = 'false';
-    // Si se cierra la ventana flotante mientras se escucha, los subtítulos siguen en esta ventana.
-    if ((running || starting) && !isWorkspace()) showWorkspace();
-    updateCoverShow();
+}
+
+// Segunda ventana flotante (español). El navegador permite una sola ventana siempre visible y una ventana por clic:
+// la segunda es una ventana convencional y puede necesitar otro clic. En el programa para Windows, las dos son iguales.
+function openSecond() {
+  if (!floating) return false;
+  if (floatingEs) { try { floatingEs.win.focus(); } catch (e) { /* */ } return true; }
+  const w = settings.winWidth, h = settings.winHeight;
+  let place = '';
+  // Al lado de la primera si cabe; si no, encima o debajo. (El programa coloca las suyas.)
+  try {
+    const f = floating.win, s = window.screen, right = f.screenX + f.outerWidth + 8;
+    const left = right + w <= s.availLeft + s.availWidth ? right : f.screenX - w - 8 >= s.availLeft ? f.screenX - w - 8 : f.screenX;
+    const top = left !== f.screenX ? f.screenY : f.screenY - h - 40 >= s.availTop ? f.screenY - h - 40 : f.screenY + f.outerHeight + 8;
+    place = `,left=${Math.round(left)},top=${Math.round(top)}`;
+  } catch (e) { /* la coloca el navegador */ }
+  const win = popup('ip-subtitulos-es', w, h, place);
+  if (!win) return false;
+  const state = setupFloat(win, nativeFloat() && !!lcBridge.info.twoFloats, 'es');
+  state.doc.body.classList.add('float-second');
+  const close = state.doc.getElementById('float-dock');
+  close.textContent = 'Cerrar';
+  close.title = 'Cerrar esta ventana: el español pasa a la primera, en una columna';
+  close.addEventListener('click', () => win.close());
+  floatingEs = state;
+  setPanes(state, ['es']);
+  state.onClose = () => {
+    if (floatingEs !== state) return;
+    setPanes(state, []); floatingEs = null;
+    // La persona la cerró: no se vuelve a abrir sola, solo con el botón de la primera ventana.
+    if (floating) { floating.wantSecond = false; applyLangView(); }
   };
-  state.onClose = onClose;
-  win.addEventListener('pagehide', onClose);
-  win.addEventListener('unload', onClose);
-  document.body.dataset.floating = 'true';
-  updateCoverShow();
+  watchClose(state);
+  if (floating.panes) { floating.wantSecond = true; applyLangView(); }
   return true;
+}
+function closeSecond() {
+  const f = floatingEs;
+  if (!f) return;
+  floatingEs = null;
+  setPanes(f, []);
+  try { f.win.close(); } catch (e) { /* ya cerrada */ }
+}
+function secondBlocked() {
+  if (floating) floating.wantSecond = false;
+  showNote('Falta abrir la ventana en español: el navegador abre una sola ventana con cada clic. Mientras tanto, los dos idiomas se muestran en columnas en la primera.',
+    { help: 'ventana-flotante', actions: [{ label: 'Abrir la ventana en español', run: () => { if (openSecond()) hideNote(); } }] });
 }
 
 // El fondo de la ventana sigue al color elegido, y en la ventana discreta la barra solo aparece al pasar el ratón
 // (siempre encima del texto, nunca sobre él).
 function applyFloatLook() {
-  if (!floating) return;
-  const nf = floating.doc.body.classList.contains('native-float');
-  floating.doc.body.style.background = nf ? 'transparent' : settings.bgColor;
-  if (nf) floating.doc.body.style.setProperty('--nf-bg', hexToRgba(settings.bgColor, Math.max(0.1, 1 - (Number(settings.floatAlpha) || 0) / 100)));
-  floating.doc.body.dataset.source = document.body.dataset.source || 'mic';
-  floating.doc.body.classList.toggle('compact', !!settings.floatCompact);
+  for (const { doc } of floats()) {
+    const nf = doc.body.classList.contains('native-float');
+    doc.body.style.background = nf ? 'transparent' : settings.bgColor;
+    if (nf) doc.body.style.setProperty('--nf-bg', hexToRgba(settings.bgColor, Math.max(0.1, 1 - (Number(settings.floatAlpha) || 0) / 100)));
+    doc.body.dataset.source = document.body.dataset.source || 'mic';
+    doc.body.classList.toggle('compact', !!settings.floatCompact);
+  }
 }
 
 // Mantiene la pantalla encendida mientras se transcribe (importante en teléfonos).
@@ -3207,4 +3313,4 @@ privacyUI = initPrivacyUI({
 });
 
 // Para pruebas automáticas.
-window.__ip = { get floating() { return floating; }, translator, historyUI, setNav, startRecording, stop, get recording() { return recording; }, transcript, settings, asr, segmenter, capture, onSamples, onResult, commitFinal, correctLines, openFloating, MOBILE, corrector, dock, undock, showWorkspace, showCover, openCable, setStatus, showNote };
+window.__ip = { get floating() { return floating; }, get floatingEs() { return floatingEs; }, translator, historyUI, setNav, startRecording, stop, get recording() { return recording; }, transcript, settings, asr, segmenter, capture, onSamples, onResult, commitFinal, correctLines, openFloating, MOBILE, corrector, dock, undock, showWorkspace, showCover, openCable, setStatus, showNote };

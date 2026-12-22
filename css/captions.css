@@ -169,3 +169,41 @@ button.cap-play[hidden] { display: none; }
 /* La etiqueta dice de qué idioma a cuál se tradujo. */
 .cap-tr-on.cap-trv-only .cap-line.has-tr[data-lang="en"] .cap-tag::after { content: " → ES"; }
 .cap-tr-on.cap-trv-only .cap-line.has-tr[data-lang="es"] .cap-tag::after { content: " → EN"; }
+
+/* Inglés y español por separado. En una misma lista: el inglés a la izquierda y el español a la derecha, en el orden
+   en que se habló; con la traducción activada, cada frase ocupa las dos columnas. */
+@media (min-width: 561px) {
+  .cap-lv-cols .cap-scroll { background: linear-gradient(rgba(127, 127, 127, .3), rgba(127, 127, 127, .3)) center / 1px 100% no-repeat; }
+  .cap-lv-cols .cap-line:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 1.2em; margin-bottom: .45em; }
+  .cap-lv-cols .cap-src { grid-row: 1; grid-column: 1; }
+  .cap-lv-cols .cap-line[data-lang="es"] .cap-src { grid-column: 2; }
+  .cap-lv-cols .cap-line .cap-tr { grid-row: 1; grid-column: 2; font-size: 1em; line-height: inherit; margin: 0; padding: 0; border: 0; opacity: .8; }
+  .cap-lv-cols .cap-line[data-lang="es"] .cap-tr { grid-column: 1; }
+  .cap-lv-cols .cap-line.tr-stale .cap-tr { opacity: .45; }
+  .cap-lv-cols button.cap-play:not([hidden]) { grid-row: 1; grid-column: 1; justify-self: start; align-self: start; float: none; }
+  .cap-lv-cols .cap-line[data-lang="es"] button.cap-play { grid-column: 2; }
+  .cap-lv-cols .cap-line:has(button.cap-play:not([hidden])) .cap-src { padding-left: 1.4em; }
+  .cap-lv-cols .cap-live[data-lang="en"] { margin-right: calc(50% + .6em); }
+  .cap-lv-cols .cap-live[data-lang="es"] { margin-left: calc(50% + .6em); }
+}
+/* Un recuadro por idioma (columnas de la ventana flotante, o una ventana para cada uno). */
+.cap-head { flex: none; padding: 6px 16px 0; font: 700 12px/1.3 system-ui, "Segoe UI", sans-serif; opacity: .65; user-select: none; -webkit-user-select: none; }
+.cap[data-only="en"] .cap-head { color: #8fc4ff; }
+.cap[data-only="es"] .cap-head { color: #ffc37a; }
+.cap[data-only] .cap-scroll { padding-top: 4px; }
+.cap[data-only] .cap-tag { display: none; }
+.cap[data-only].cap-hide-time .cap-meta { display: none; }
+.cap[data-only="en"] .cap-line[data-lang="es"] .cap-src, .cap[data-only="es"] .cap-line[data-lang="en"] .cap-src,
+.cap[data-only="en"] .cap-line[data-lang="en"] .cap-tr, .cap[data-only="es"] .cap-line[data-lang="es"] .cap-tr { display: none; }
+.cap[data-only="en"] .cap-line[data-lang="es"]:not(.has-tr, .tr-wait), .cap[data-only="es"] .cap-line[data-lang="en"]:not(.has-tr, .tr-wait),
+.cap[data-only="en"]:not(.cap-tr-on) .cap-line[data-lang="es"], .cap[data-only="es"]:not(.cap-tr-on) .cap-line[data-lang="en"] { display: none; }
+.cap[data-only] .cap-tr { font-size: 1em; line-height: inherit; margin: 0; }
+.float-captions.float-cols { display: flex; gap: 2px; }
+.float-cols > .float-captions { flex: 1 1 0; min-width: 0; }
+@media (max-width: 420px) { .float-captions.float-cols { flex-direction: column; } }
+.float-name { font: 700 12px/1 system-ui, "Segoe UI", sans-serif; flex: 1 1 auto; }
+/* Falta abrir la segunda ventana: su botón queda a la vista también en la ventana discreta. */
+.float-body.compact:has(#float-second:not([hidden])) .float-bar { opacity: 1; pointer-events: auto; }
+.float-second .meter, .float-second .float-status, .float-second #float-toggle { display: none !important; }
+/* La vista previa de Ajustes es estrecha: con dos columnas, letra más pequeña para que se vean las dos frases. */
+.cap-preview.cap-lv-cols .cap-scroll { font-size: min(var(--cap-size), 16px); }

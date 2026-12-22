@@ -21,12 +21,14 @@
 //   { type: 'sys-devices', devices } salidas de audio de Windows (programa 0.5 o posterior)
 //   { type: 'upd', state: 'ready'|'manual', version, url }        hay una versión nueva del programa (js/program-update.js)
 //     con upd-check, también: 'checking' · 'downloading' · 'none' (ya es la última) · 'error' (detail)
-//   { type: 'float-closed' }                                       se cerró la ventana flotante propia del programa
+//   { type: 'float-closed', win }                                  se cerró la ventana flotante propia del programa
+//     win: 'es' si es la segunda, la del español (programa 0.10); también en float-drag
 //   { type: 'audio-info', lcMode, outputs, inputs }                ruta del audio (0.8): cada dispositivo con
 //     { id, name, def, com, peak }: predeterminado (multimedia), de comunicaciones y pico de volumen (0-1);
 //     lcMode = AudioCaptureMode de Live Captions (null si no está guardado)
 //   { type: 'audio-default', ok, error }                           resultado de audio-default
-// lc-hello también indica floating: true (0.4 o posterior) si la ventana flotante es del programa (transparente).
+// lc-hello también indica twoFloats: true (0.10 o posterior) si el programa pone también la segunda ventana flotante
+// (inglés y español en dos ventanas), y floating: true (0.4 o posterior) si la ventana flotante es del programa (transparente).
 // y outputs: true (0.5 o posterior) si puede enumerar las salidas de audio de Windows (mensaje sys-list).
 //   { type: 'lc-status', state: 'starting'|'ready'|'error'|'stopped', detail }
 //   { type: 'lc', lang: 'en'|'es', text, baseline }               texto completo de una ventana, cuando cambia;
@@ -68,7 +70,7 @@ export class LcBridge {
     } else if (m.type === 'audio-default') {
       if (this.onDefault) this.onDefault(!!m.ok, m.error || '');
     } else if (m.type === 'float-closed') {
-      if (this.onFloatClosed) this.onFloatClosed();
+      if (this.onFloatClosed) this.onFloatClosed(m.win || '');
     } else if (m.type === 'upd') {
       const u = { state: m.state, version: m.version || '', url: m.url || '', detail: m.detail || '' };
       // Solo «ready» y «manual» son avisos de versión nueva; los demás son el progreso de «Buscar actualizaciones».
@@ -81,7 +83,7 @@ export class LcBridge {
       this.state = m.state; this.detail = m.detail || '';
       if (this.onStatus) this.onStatus(this.state, this.detail);
     } else if (m.type === 'lc-hello') {
-      this.info = { version: m.version || '', liveCaptions: !!m.liveCaptions, loopback: !!m.loopback, floating: !!m.floating, outputs: !!m.outputs, audioInfo: !!m.audioInfo, oneLang: !!m.oneLang };
+      this.info = { version: m.version || '', liveCaptions: !!m.liveCaptions, loopback: !!m.loopback, floating: !!m.floating, outputs: !!m.outputs, audioInfo: !!m.audioInfo, oneLang: !!m.oneLang, twoFloats: !!m.twoFloats };
       this.waiters.splice(0).forEach((fn) => fn(this.info));
     }
   }

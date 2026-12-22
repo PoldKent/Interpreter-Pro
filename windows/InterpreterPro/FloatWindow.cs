@@ -55,6 +55,18 @@ internal sealed class FloatWindow : Window
         Closed += (_, _) => web.Dispose();
     }
 
+    // Segunda ventana: a la derecha de la primera si cabe; si no, a la izquierda, encima o debajo.
+    public void PlaceNextTo(FloatWindow first)
+    {
+        const double gap = 8;
+        var area = SystemParameters.WorkArea;
+        Left = first.Left; Top = first.Top;
+        if (first.Left + first.ActualWidth + gap + Width <= area.Right) Left = first.Left + first.ActualWidth + gap;
+        else if (first.Left - gap - Width >= area.Left) Left = first.Left - gap - Width;
+        else if (first.Top - gap - Height >= area.Top) Top = first.Top - gap - Height;
+        else Top = first.Top + first.ActualHeight + gap;
+    }
+
     public async Task Init(CoreWebView2Environment env)
     {
         await web.EnsureCoreWebView2Async(env);

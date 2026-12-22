@@ -29,7 +29,8 @@ internal sealed class MainWindow : Window
     readonly string[] args;
     readonly Uri home;
     CoreWebView2Environment? env;
-    FloatWindow? floatWin;
+    // Ventanas flotantes abiertas: «» la principal y «es» la del español (con «En dos ventanas» en Ajustes).
+    readonly Dictionary<string, FloatWindow> floats = new();
     bool restarting;
     // Avisos de Windows cuando se conecta, desconecta o cambia la salida de audio: la lista de Ajustes se actualiza sola.
     NAudio.CoreAudioApi.MMDeviceEnumerator? devEnum;
@@ -60,7 +61,7 @@ internal sealed class MainWindow : Window
         Loaded += async (_, _) => await Init();
         Closed += (_, _) =>
         {
-            floatWin?.Close();
+            foreach (var f in floats.Values.ToList()) f.Close();
             devWatch?.Dispose();
             devEnum?.Dispose();
             devTimer?.Dispose();
@@ -108,34 +109,34 @@ internal sealed class MainWindow : Window
         core.NewWindowRequested += async (_, e) =>
         {
             // La ventana flotante de los subtítulos: una ventana propia, siempre encima y transparente.
-            if (e.Name == "ip-subtitulos" && e.Uri == "about:blank" && env != null)
+            if ((e.Name is "ip-subtitulos" or "ip-subtitulos-es") && e.Uri == "about:blank" && env != null)
             {
                 var deferral = e.GetDeferral();
+                var which = e.Name == "ip-subtitulos-es" ? "es" : "";
                 FloatWindow? fw = null;
                 try
                 {
                     // Si aún queda la anterior, se cierra sin avisar a la página: el aviso acoplaría la que se está abriendo.
-                    var old = floatWin;
-                    floatWin = null;
-                    old?.Close();
+                    if (floats.Remove(which, out var old)) old.Close();
                     var f = e.WindowFeatures;
                     fw = new FloatWindow(f.HasSize ? f.Width : 640, f.HasSize ? f.Height : 220) { Owner = null };
+                    if (which != "" && floats.TryGetValue("", out var first)) fw.PlaceNextTo(first);
                     fw.Show();
                     await fw.Init(env);
                     e.NewWindow = fw.Core;
                     e.Handled = true;
-                    floatWin = fw;
+                    floats[which] = fw;
                     fw.Closed += (_, _) =>
                     {
-                        if (floatWin != fw) return;
-                        floatWin = null;
-                        Post(new { type = "float-closed" });
+                        if (!floats.TryGetValue(which, out var now) || now != fw) return;
+                        floats.Remove(which);
+                        Post(new { type = "float-closed", win = which });
                     };
                 }
                 catch
                 {
                     // Se abre como ventana normal; la propia, si llegó a mostrarse vacía, se cierra.
-                    if (fw != null && floatWin != fw) { try { fw.Close(); } catch { /* */ } }
+                    if (fw != null && !floats.ContainsValue(fw)) { try { fw.Close(); } catch { /* */ } }
                 }
                 finally { deferral.Complete(); }
                 return;
@@ -160,7 +161,7 @@ internal sealed class MainWindow : Window
     {
         if (!Uri.TryCreate(e.Source, UriKind.Absolute, out var src) || src.Host != home.Host) return;
         string type;
-        string? device = null, lang = null;
+        string? device = null, lang = null, win = null;
         int mode = 0, ms = 1500;
         try
         {
@@ -168,6 +169,7 @@ internal sealed class MainWindow : Window
             type = doc.RootElement.GetProperty("type").GetString() ?? "";
             if (doc.RootElement.TryGetProperty("device", out var dv) && dv.ValueKind == JsonValueKind.String) device = dv.GetString();
             if (doc.RootElement.TryGetProperty("lang", out var lv) && lv.ValueKind == JsonValueKind.String) lang = lv.GetString();
+            if (doc.RootElement.TryGetProperty("win", out var wv) && wv.ValueKind == JsonValueKind.String) win = wv.GetString();
             if (doc.RootElement.TryGetProperty("mode", out var md) && md.ValueKind == JsonValueKind.Number) mode = md.GetInt32();
             if (doc.RootElement.TryGetProperty("ms", out var mv) && mv.ValueKind == JsonValueKind.Number) ms = Math.Clamp(mv.GetInt32(), 0, 5000);
         }
@@ -175,7 +177,7 @@ internal sealed class MainWindow : Window
         switch (type)
         {
             case "lc-hello":
-                Post(new { type = "lc-hello", version = Version, liveCaptions = Lc.Exists, loopback = true, floating = true, outputs = true, audioInfo = true, oneLang = true });
+                Post(new { type = "lc-hello", version = Version, liveCaptions = Lc.Exists, loopback = true, floating = true, outputs = true, audioInfo = true, oneLang = true, twoFloats = true });
                 if (lc.State != "stopped") Post(new { type = "lc-status", state = lc.State, detail = lc.Detail });
                 // La página se recargó (o se abrió otra vez): se le repite el aviso de versión nueva.
                 if (updater.ReadyVersion != null) Post(new { type = "upd", state = "ready", version = updater.ReadyVersion, url = updater.ManualUrl });
@@ -186,7 +188,7 @@ internal sealed class MainWindow : Window
             case "sys-stop": Speakers(speakers.Stop); break;
             case "upd-apply": ApplyUpdate(); break;
             case "upd-check": _ = updater.CheckNow(); break;
-            case "float-drag": floatWin?.BeginDrag(); break;
+            case "float-drag": if (floats.TryGetValue(win ?? "", out var dragged)) dragged.BeginDrag(); break;
             case "lc-start": lc.Start(mode, lang); break;
             case "lc-fix": lc.Fix(); break;
             case "lc-restart": lc.Restart(); break;

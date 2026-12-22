@@ -2,7 +2,7 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [1.14.0] - 2026-12-22
+## [1.15.0] - 2026-12-22
 
 ### Correos, teléfonos y direcciones dictados
 - Los datos dictados se escriben en su forma: `kds40@yahoo.com`, `305-555-0198`, `7079 Park Road, apartment 4B, zip code 33125`, `Calle Flores, número 1234`. Funciona en inglés y en español, en el texto en vivo y en el definitivo, y entiende el deletreo («Kilo Delta Sierra», «B as in boy», «V de Victor», «raya baja», «guion bajo»).
@@ -23,6 +23,18 @@ Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](http
 
 - En seis grabaciones de llamadas reales, el error del resto del texto queda igual (diferencias de 0,3 puntos o menos).
 - Pruebas nuevas: `bench/dictado/`.
+
+## [1.14.0] - 2026-12-22
+
+### Inglés y español por separado
+- Ajustes › Subtítulos › **Inglés y español**, con tres opciones: **Juntos** (como hasta ahora, la predeterminada), **En dos columnas** (el inglés a la izquierda y el español a la derecha) y **En dos ventanas** (una ventana flotante para cada idioma). El texto en vivo aparece también en su columna o ventana.
+- Con la traducción activada, cada columna o ventana muestra toda la conversación en su idioma: lo que se dijo en él y la traducción de lo que se dijo en el otro.
+- En el navegador solo una de las dos ventanas puede quedar siempre visible, y puede hacer falta un clic para cada una: mientras falta la segunda, la primera muestra los dos idiomas en columnas. Al cerrar la segunda ocurre lo mismo, así que ningún idioma deja de verse.
+- La opción aparece con «Inglés y español» elegido como idioma. En ventanas estrechas de la aplicación, las columnas vuelven a una sola lista.
+- Prueba nueva: `bench/subtitulos/idiomas.mjs` (17/17).
+
+### Programa 0.10.0 para Windows
+- Las dos ventanas flotantes son propias del programa: siempre encima, con transparencia, y se abren una al lado de la otra si caben.
 
 ## [1.13.0] - 2026-12-22
 

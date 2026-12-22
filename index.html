@@ -145,7 +145,7 @@
       <a href="ayuda.html" target="_blank" rel="noopener">Ayuda</a>
       <a href="https://github.com/PoldKent/Interpreter-Pro#readme" target="_blank" rel="noopener">Guía de uso</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.14.0</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.15.0</a>
     </nav>
   </footer>
 </main>
@@ -311,7 +311,7 @@
       </header>
       <div class="set-group">
         <label class="set-row switch"><span class="set-label">Traducir cada frase<small>Del inglés al español y del español al inglés.</small></span><input type="checkbox" role="switch" data-setting="translate"></label>
-        <div class="set-row stack" data-when-translate>
+        <div class="set-row stack" data-when-translate data-tr-view>
           <span class="set-label">Cómo mostrarla</span>
           <div class="seg" data-choice="trView" aria-label="Cómo mostrar la traducción">
             <button type="button" data-value="below" title="La traducción debajo de cada frase, más pequeña">Debajo</button>
@@ -319,7 +319,7 @@
             <button type="button" data-value="only" title="La traducción en grande y el original en pequeño">Solo la traducción</button>
           </div>
         </div>
-        <label class="set-row stack" data-when-translate><span class="set-label">Tamaño de la traducción <span class="set-val"><span data-out="trScale"></span> % del original</span></span>
+        <label class="set-row stack" data-when-translate data-tr-view><span class="set-label">Tamaño de la traducción <span class="set-val"><span data-out="trScale"></span> % del original</span></span>
           <input type="range" min="50" max="100" step="5" data-setting="trScale" aria-label="Tamaño de la traducción respecto del texto original"></label>
         <div class="set-row stack" data-when-translate>
           <span class="set-label">Traductor</span>
@@ -353,6 +353,14 @@
           <div class="seg" data-choice="view" aria-label="Dónde mostrar los subtítulos">
             <button type="button" data-value="docked" title="Los subtítulos y los ajustes en esta ventana">En esta ventana</button>
             <button type="button" data-value="floating" title="Una ventana aparte, siempre visible sobre las demás aplicaciones">Ventana flotante</button>
+          </div>
+        </div>
+        <div class="set-row stack" data-when-auto>
+          <span class="set-label">Inglés y español</span>
+          <div class="seg" data-choice="langView" aria-label="Cómo mostrar el inglés y el español">
+            <button type="button" data-value="one" title="Todas las frases en una sola lista, en el orden en que se dicen">Juntos</button>
+            <button type="button" data-value="cols" title="El inglés a la izquierda y el español a la derecha">En dos columnas</button>
+            <button type="button" data-value="windows" title="Una ventana flotante para el inglés y otra para el español">En dos ventanas</button>
           </div>
         </div>
         <div class="set-row stack" data-when-view="floating">
@@ -426,6 +434,7 @@
         </details>
       </div>
       <div class="more">
+        <p class="hint">Con el inglés y el español separados y la traducción activada, cada columna o ventana muestra toda la conversación en su idioma. En el navegador, solo una de las dos ventanas queda siempre visible; en el programa para Windows, las dos.</p>
         <p class="hint">Los cambios se ven al instante en la vista previa y en los subtítulos. La etiqueta de idioma y la hora no se copian con el texto.</p>
       </div>
     </section>
@@ -681,6 +690,7 @@
       <span class="meter" data-meter="mic" data-on="false"><span class="dot"></span>Micrófono<span class="bar"><i></i></span></span>
       <span class="meter desktop-only" data-meter="system" data-on="false"><span class="dot"></span>Sonido<span class="bar"><i></i></span></span>
       <span id="float-status" class="float-status"></span>
+      <button id="float-second" type="button" class="float-btn float-ghost" title="Abrir una ventana aparte para el español" hidden>Abrir la ventana en español</button>
       <button id="float-dock" type="button" class="float-btn float-ghost" title="Mostrar los subtítulos en la ventana principal, junto a los ajustes">Acoplar</button>
       <button id="float-toggle" type="button" class="float-btn">Empezar</button>
     </div>

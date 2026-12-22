@@ -2,6 +2,18 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.14.0] - 2026-12-22
+
+### Inglés y español por separado
+- Ajustes › Subtítulos › **Inglés y español**, con tres opciones: **Juntos** (como hasta ahora, la predeterminada), **En dos columnas** (el inglés a la izquierda y el español a la derecha) y **En dos ventanas** (una ventana flotante para cada idioma). El texto en vivo aparece también en su columna o ventana.
+- Con la traducción activada, cada columna o ventana muestra toda la conversación en su idioma: lo que se dijo en él y la traducción de lo que se dijo en el otro.
+- En el navegador solo una de las dos ventanas puede quedar siempre visible, y puede hacer falta un clic para cada una: mientras falta la segunda, la primera muestra los dos idiomas en columnas. Al cerrar la segunda ocurre lo mismo, así que ningún idioma deja de verse.
+- La opción aparece con «Inglés y español» elegido como idioma. En ventanas estrechas de la aplicación, las columnas vuelven a una sola lista.
+- Prueba nueva: `bench/subtitulos/idiomas.mjs` (17/17).
+
+### Programa 0.10.0 para Windows
+- Las dos ventanas flotantes son propias del programa: siempre encima, con transparencia, y se abren una al lado de la otra si caben.
+
 ## [1.13.0] - 2026-12-22
 
 ### El volumen de las dos voces se iguala solo

@@ -8,6 +8,7 @@
 // makeChooser({ legacy: true }) reproduce la regla anterior (v1.4.x: Whisper solo si coincidía al menos en un 25 %
 // con Kroko, y se dejaba de usar si dejaba de coincidir), para medir la diferencia.
 
+import { labelFor, accentedEnglish } from './text-lang.js';
 import { clean, wordsOf, similarity, spokenLength, textOf, DISJOINT, SHORTER } from './phrase-text.js';
 
 const AGREE = 0.25; // regla anterior (legacy)
@@ -32,7 +33,8 @@ export function makeChooser({ legacy = false, disjoint = DISJOINT, distrust = tr
       if (!w) return base;
       if (!p) return wordsOf(w).length >= 3 ? wh : base;
       if ((bilingual() || mixed) && wordsOf(p).length >= 4 && spokenLength(w) < SHORTER * spokenLength(p)) return base;
-      if (langCheck && !mixed && !wh.split && base.lang && wh.lang && base.lang !== wh.lang) return base;
+      const whLang = labelFor(w, wh.lang);
+      if (langCheck && !mixed && !wh.split && base.lang && wh.lang && base.lang !== whLang) return base.lang === 'es' && accentedEnglish(p, w) ? wh : base;
       if (wordsOf(p).length >= minP && wordsOf(w).length >= minW && similarity(p, w) < disjoint) return base;
       return wh;
     }

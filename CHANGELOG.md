@@ -2,6 +2,22 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.19.0] - 2026-12-22
+
+### Gemma 4 E2B corrige la traducción
+- **Gemma 4 E2B** (Apache 2.0) sustituye a Qwen3 4B como modelo predeterminado para corregir la traducción con la tarjeta gráfica. Resultado en un equipo con una tarjeta AMD, dentro del programa para Windows, con 64 frases:
+
+| Traductor | Precisión (chrF) | Datos conservados | Frases en «tú» | Tiempo por frase |
+| --- | --- | --- | --- | --- |
+| Firefox | 72,5 | 37 de 38 | 9 de 39 | 0,03 s |
+| Firefox + Qwen3 4B | 75,0 | 38 de 38 | 1 de 39 | 1,8 s |
+| Firefox + Gemma 4 E2B | 78,6 | 38 de 38 | 0 de 39 | 1,0 s |
+
+- **Modelo que la corrige** (Ajustes › Traducción): permite volver a Qwen3 4B.
+- Gemma ocupa unos 3,1 GB y se descarga una sola vez. En un equipo que ya estaba preparado no se descarga al abrir la página, sino con la primera frase traducida; mientras tanto se usa la traducción rápida. Qwen3 4B, si estaba descargado, se conserva.
+- La página de pruebas mide ahora Gemma de forma predeterminada, también con el traductor de Chrome; Qwen3 4B queda como opción.
+- «Borrar todos los datos» borra también los archivos de ONNX Runtime que se guardan junto a Gemma.
+
 ## [1.18.0] - 2026-12-22
 
 ### El inglés con acento ya no se marca como español

@@ -7,20 +7,20 @@
 
 import { MT_SENTENCES, OLD_COUNT, keeps, usesTu } from './mt-bench-data.js';
 import { LocalMT } from './local-mt.js';
-import { plausible } from './tr-refiner.js';
+import { plausible, REFINE_MODELS } from './tr-refiner.js';
 
 // Con `llm`, modo mixto, igual que la aplicación (js/tr-refiner.js): inglés → español, el modelo corrige el borrador del
 // traductor rápido (`base`); español → inglés, el modelo traduce la frase con el contexto.
 // Se retiraron los que perdieron en las pruebas de la v1.7: Phi-4 mini (no carga), Granite 4.0 micro (67,3), Opus-MT
-// (65,6), Qwen3 4B solo (68,4) y Qwen3 corrigiendo los dos sentidos (71,7). El mejor fue Firefox + Qwen3 4B (73,5).
-const QWEN = { id: 'onnx-community/Qwen3-4B-ONNX', dtype: 'q4f16' };
+// (65,6), Qwen3 4B solo (68,4) y Qwen3 corrigiendo los dos sentidos (71,7). Con las 64 frases de
+// ahora, Gemma 4 E2B (78,6) superó a Qwen3 4B (75,0) y es el predeterminado desde la v1.19.0.
+const { gemma: GEMMA, qwen: QWEN } = REFINE_MODELS;
 export const CANDIDATES = [
   { id: 'firefox', name: 'Firefox Translations', note: 'Libre · procesador · 50 MB', base: 'firefox', def: true },
   { id: 'chrome', name: 'Traductor de Chrome', note: 'No es libre · procesador · solo en Chrome 138 o posterior', base: 'chrome', def: true },
-  { id: 'firefox+qwen3', name: 'Firefox + Qwen3 4B', note: 'Libre · tarjeta gráfica · 2,8 GB (los mismos que usa la aplicación)', base: 'firefox', llm: QWEN, def: true },
-  { id: 'chrome+qwen3', name: 'Chrome + Qwen3 4B', note: 'Tarjeta gráfica · lo que usa la aplicación en Chrome', base: 'chrome', llm: QWEN, def: true },
-  { id: 'firefox+gemma4', name: 'Firefox + Gemma 4 E2B (candidato nuevo)', note: 'Libre (Apache 2.0) · tarjeta gráfica · descarga de varios GB · todavía sin probar en ningún equipo', base: 'firefox',
-    llm: { id: 'onnx-community/gemma-4-E2B-it-ONNX', dtype: 'q4f16', tjs: '4.3.2', main: 'decoder_model_merged' }, def: false },
+  { id: 'firefox+gemma4', name: 'Firefox + Gemma 4 E2B', note: 'Libre · tarjeta gráfica · 3,1 GB (los mismos que usa la aplicación)', base: 'firefox', llm: GEMMA, def: true },
+  { id: 'chrome+gemma4', name: 'Chrome + Gemma 4 E2B', note: 'Tarjeta gráfica · lo que usa la aplicación en Chrome', base: 'chrome', llm: GEMMA, def: true },
+  { id: 'firefox+qwen3', name: 'Firefox + Qwen3 4B', note: 'Libre · tarjeta gráfica · 2,8 GB · la otra opción de Ajustes', base: 'firefox', llm: QWEN, def: false },
 ];
 
 // ---------- chrF (caracteres, n = 1..6, beta = 2), como sacrebleu sin espacios ----------

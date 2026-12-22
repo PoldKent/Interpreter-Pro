@@ -146,7 +146,7 @@
       <a href="ayuda.html" target="_blank" rel="noopener">Ayuda</a>
       <a href="https://github.com/PoldKent/Interpreter-Pro#readme" target="_blank" rel="noopener">Guía de uso</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.18.0</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.19.0</a>
     </nav>
   </footer>
 </main>
@@ -298,7 +298,7 @@
       </div>
     </section>
 
-    <!-- Traducción de cada frase (js/translate.js: traductor de Chrome o Firefox Translations, y Qwen3 4B en la tarjeta gráfica). -->
+    <!-- Traducción de cada frase (js/translate.js: traductor de Chrome o Firefox Translations, y Gemma 4 E2B o Qwen3 4B en la tarjeta gráfica). -->
     <section class="set-sec" aria-labelledby="set-tr-title" id="tr-section">
       <header class="set-head">
         <h3 id="set-tr-title">Traducción</h3>
@@ -325,7 +325,16 @@
           </div>
         </div>
         <div data-when-translate>
-          <label class="set-row switch desktop-only" id="tr-gpu"><span class="set-label">Corregir la traducción con la tarjeta gráfica<small data-gpu-ok>Qwen3 4B la mejora unos 2 s después. La primera vez descarga unos 2,8 GB.</small><small data-gpu-na hidden>No disponible: este equipo no tiene una tarjeta gráfica compatible.</small></span><input type="checkbox" role="switch" data-setting="trRefine"></label>
+          <label class="set-row switch desktop-only" id="tr-gpu"><span class="set-label">Corregir la traducción con la tarjeta gráfica<small data-gpu-ok id="tr-gpu-info">Gemma 4 E2B la mejora alrededor de 1 s después. La primera vez descarga unos 3,1 GB.</small><small data-gpu-na hidden>No disponible: este equipo no tiene una tarjeta gráfica compatible.</small></span><input type="checkbox" role="switch" data-setting="trRefine"></label>
+        </div>
+        <div data-when-translate>
+          <div class="set-row stack" id="tr-model" hidden>
+            <span class="set-label">Modelo que la corrige</span>
+            <div class="seg" data-choice="trModel" aria-label="Modelo que corrige la traducción">
+              <button type="button" data-value="gemma" title="El más preciso y rápido en las pruebas (unos 3,1 GB)">Gemma 4 E2B</button>
+              <button type="button" data-value="qwen" title="El de las versiones anteriores (unos 2,8 GB)">Qwen3 4B</button>
+            </div>
+          </div>
         </div>
       </div>
       <p id="tr-base-info" class="hint" data-when-translate></p>

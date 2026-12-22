@@ -26,6 +26,8 @@ const OWN_MODELS = [
   // Modelos de la prueba de traducción (prueba.html), también los de versiones anteriores.
   /\/onnx-community\/(gemma-4-E2B-it-ONNX|Phi-4-mini-instruct-web-q4f16|granite-4\.0-micro-ONNX-web|opus-mt-(en-es|es-en)|SmolLM3-3B-ONNX)\//,
   /\/HuggingFaceTB\/SmolLM3-3B-ONNX\//,
+  // ONNX Runtime que Transformers.js 4 (Gemma 4 E2B) guarda junto a los modelos.
+  /^https:\/\/cdn\.jsdelivr\.net\/npm\/onnxruntime-web@/,
 ];
 const isOwnModel = (url) => OWN_MODELS.some((re) => re.test(url));
 const STORAGE_PREFIX = 'ip.';

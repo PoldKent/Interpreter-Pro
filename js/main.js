@@ -23,7 +23,7 @@ import { LcHybrid, LC_SILENT_MS } from './lc-hybrid.js';
 import { LiveTranslator, deeplUsage } from './translate.js';
 import { LocalMT } from './local-mt.js';
 import { ChromeMT } from './chrome-mt.js';
-import { TrRefiner } from './tr-refiner.js';
+import { TrRefiner, REFINE_MODELS, refineModelSaved } from './tr-refiner.js';
 import { introPages, renderIntro, PROGRAM_ZIP } from './intro-guide.js';
 
 const $ = (id) => document.getElementById(id);
@@ -58,8 +58,9 @@ const DEFAULTS = {
   // Traducción rápida: 'auto' (el traductor de Chrome donde existe y está descargado; si no, Firefox Translations),
   // 'local' (siempre Firefox Translations) o 'chrome'. 'deepl' existe en el código, sin opción visible.
   // Reparto decidido por PolKent (21-12-2026): Chrome en el navegador y en equipos sin tarjeta gráfica; con tarjeta
-  // gráfica, Qwen3 4B corrige la traducción (trRefine), en el navegador y en el programa para Windows.
-  trEngine: 'auto', trRefine: true,
+  // gráfica, un modelo de lenguaje corrige la traducción (trRefine), en el navegador y en el programa para Windows.
+  // trModel: 'gemma' (Gemma 4 E2B, elegido por PolKent el 22-12-2026 tras medirlo en su equipo) o 'qwen' (Qwen3 4B).
+  trEngine: 'auto', trRefine: true, trModel: 'gemma',
   // Corrección de cada frase con la tarjeta gráfica (Whisper large-v3-turbo, perfil «hybrid»). Activada: se usa
   // cuando el equipo tiene una tarjeta gráfica compatible. Desactivada: solo Kroko, en el procesador (v1.11.0).
   asrRefine: true,
@@ -199,11 +200,13 @@ const translator = new LiveTranslator(transcript, () => settings, {
   onOk() { if (trNote) { hideNote(trNote); trNote = 0; } },
   refine(line, text, base, ctx) { if (refineOn()) refiner.submit(line, text, base, ctx); },
 }, {}, localMT);
-// Traductor de Chrome (solo en Chrome 138+ del ordenador) y corrección con la tarjeta gráfica (Qwen3 4B).
+// Traductor de Chrome (solo en Chrome 138+ del ordenador) y corrección con la tarjeta gráfica (js/tr-refiner.js).
 const chromeMT = ChromeMT.supported() ? new ChromeMT() : null;
 let chromeSt = null;
-let refineGpu = false; // WebGPU con un adaptador real y fp16 (lo que necesita Qwen3 4B en q4f16)
+let refineGpu = false; // WebGPU con un adaptador real y fp16 (lo que necesitan los modelos en q4f16)
 const refiner = new TrRefiner(transcript, showRefineStatus);
+if (!REFINE_MODELS[settings.trModel]) settings.trModel = DEFAULTS.trModel;
+refiner.setModel(settings.trModel);
 const refineOn = () => settings.translate && settings.trRefine && refineGpu && settings.trEngine !== 'deepl';
 function showRefineStatus(st) {
   if (bootRefineHook) bootRefineHook(st);
@@ -211,6 +214,13 @@ function showRefineStatus(st) {
   if (!el) return;
   el.textContent = st.text || '';
   el.hidden = !st.text;
+}
+// Modelo que corrige la traducción: opción visible con la corrección activada, y sus datos en el interruptor.
+function showRefineModel() {
+  const row = document.getElementById('tr-model'), info = document.getElementById('tr-gpu-info');
+  const m = REFINE_MODELS[settings.trModel] || REFINE_MODELS.gemma;
+  if (row) row.hidden = !refineOn();
+  if (info) info.textContent = `${m.name} la mejora ${m.delay} después. La primera vez descarga ${m.size}.`;
 }
 // Elige la traducción rápida: el traductor de Chrome si está descargado (o si se eligió y ya se pudo crear), si no
 // Firefox Translations.
@@ -256,6 +266,7 @@ const refineGpuReady = capableGpu().then(async (ok) => {
     try { const a = await navigator.gpu.requestAdapter(); refineGpu = !!(a && a.features.has('shader-f16')); } catch (e) { refineGpu = false; }
   }
   showGpuRow('tr-gpu', refineGpu);
+  showRefineModel();
 });
 const views = new Set();
 // Subtítulos del modo acoplado (en esta ventana, junto a los ajustes).
@@ -273,6 +284,7 @@ function showSetting(key) {
     if (floating) floating.doc.body.dataset.source = document.body.dataset.source;
   }
   if (key === 'newRecord') showStartLabels();
+  if (['translate', 'trRefine', 'trModel'].includes(key)) showRefineModel();
   if (key === 'historyMode') {
     for (const el of document.querySelectorAll('[data-when-history]')) el.hidden = el.dataset.whenHistory !== v;
     showStartLabels();
@@ -363,6 +375,13 @@ function onSettingChanged(key) {
     // Al activarla se prepara el traductor y se traducen también las últimas frases.
     if (settings.translate && settings.trEngine !== 'deepl') pickTrBase().then(() => { if (translator.active) translator.catchUp(3); });
     else if (translator.active) translator.catchUp(3);
+  }
+  if (key === 'trModel') {
+    refiner.setModel(settings.trModel);
+    const m = refiner.model;
+    refineModelSaved(settings.trModel).then((saved) => {
+      if (refiner.model === m && refiner.state === 'idle' && refineOn()) showRefineStatus({ text: saved ? `${m.name} se cargará con la próxima frase traducida.` : `${m.name} se descargará (${m.size}) con la próxima frase traducida; mientras tanto se usa la traducción rápida.` });
+    });
   }
   applyFloatLook();
   if (['engine', 'mModel', 'model', 'device', 'lang'].includes(key)) asr.markStale();
@@ -3186,7 +3205,7 @@ async function runBoot() {
   if (gpu) bootRow('whisper', 'Corrección de alta precisión', `Whisper large-v3-turbo, en la tarjeta gráfica. ${cached ? 'Guardado en este equipo' : 'Puede seguir descargándose en segundo plano'}.`, { size: 'unos 1,3 GB' });
   if (settings.translate) bootRow('traductor', 'Traducción de cada frase', 'Traductor sin conexión (inglés ↔ español).');
   await refineGpuReady;
-  if (refineOn()) bootRow('refine', 'Corrección de la traducción', 'Qwen3 4B, en la tarjeta gráfica. Se prepara en segundo plano.', { size: 'unos 2,8 GB' });
+  if (refineOn()) bootRow('refine', 'Corrección de la traducción', `${refiner.model.name}, en la tarjeta gráfica. Se prepara en segundo plano.`, { size: refiner.model.size });
   // Primera vez (o modelos borrados): se espera a que la persona pulse «Empezar» antes de descargar nada.
   if (!cached && !boot.started) {
     boot.el.dataset.state = 'waiting';
@@ -3247,10 +3266,14 @@ async function runBoot() {
       bootSet('traductor', 'ok', translator.local === localMT ? 'Firefox Translations, sin conexión. Listo.' : 'Traductor integrado de Chrome, sin conexión. Listo.');
     })().catch((e) => bootSet('traductor', 'err', `No se pudo preparar (${e.message || e}). Se volverá a intentar con la primera frase.`)).finally(() => { bootTrHook = null; }));
   }
-  if (refineOn()) {
+  // Con el equipo ya preparado y sin este modelo (por ejemplo, al pasar de Qwen3 4B a Gemma 4 E2B), no se descarga al
+  // abrir la página: se hará con la primera frase traducida.
+  if (refineOn() && cached && !(await refineModelSaved(settings.trModel))) {
+    bootSet('refine', 'skip', `${refiner.model.name}: se descargará al traducir la primera frase. Mientras tanto se usa la traducción rápida.`);
+  } else if (refineOn()) {
     bootSet('refine', 'run');
     bootRefineHook = (st) => {
-      if (st.state === 'ready') { bootRefineHook = null; bootSet('refine', 'ok', 'Qwen3 4B, en la tarjeta gráfica. Listo.', ''); }
+      if (st.state === 'ready') { bootRefineHook = null; bootSet('refine', 'ok', `${refiner.model.name}, en la tarjeta gráfica. Listo.`, ''); }
       else if (st.state === 'error') { bootRefineHook = null; bootSet('refine', 'err', st.text); }
       else if (st.text) bootSet('refine', boot.rows.get('refine').st, st.text);
     };

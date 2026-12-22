@@ -113,7 +113,7 @@
     <p>Con <strong>Ajustes › Traducción › Traducir cada frase</strong>, el inglés se traduce al español y el español al inglés al terminar cada frase. Todo se hace en este equipo.</p>
     <ul>
       <li><strong>Traductor «Automático»:</strong> el de Chrome si está descargado (algo más preciso); si no, Firefox Translations. Elija «Firefox Translations» para usar siempre el traductor libre.</li>
-      <li><strong>Corregir la traducción con la tarjeta gráfica:</strong> Qwen3 4B la mejora unos 2 segundos después y trata de «usted». Desactívelo si el equipo va lento.</li>
+      <li><strong>Corregir la traducción con la tarjeta gráfica:</strong> Gemma 4 E2B la mejora alrededor de 1 segundo después y trata de «usted». Desactívelo si el equipo va lento. En «Modelo que la corrige» puede elegir Qwen3 4B, el de las versiones anteriores.</li>
     </ul>
     <h3>Si no traduce</h3>
     <ol>
@@ -124,10 +124,11 @@
       <ul class="auto">
         <li>La primera vez descarga el traductor (unos 50 MB) y después funciona sin internet.</li>
         <li>Si el traductor falla, se vuelve a preparar solo con la frase siguiente.</li>
+        <li>El modelo que corrige se descarga una sola vez: al pulsar «Empezar» en la pantalla de inicio o, si la aplicación ya estaba preparada, con la primera frase traducida.</li>
         <li>Si la corrección no carga, sigue la traducción rápida. Si se acumulan frases, las más antiguas se quedan sin corregir para no retrasar las nuevas.</li>
         <li>Cuando una frase se corrige después, se vuelve a traducir; mientras tanto, la traducción anterior se ve atenuada.</li>
       </ul>
-      <p>En una prueba con 48 frases de llamadas, Firefox + Qwen3 4B obtuvo 73,5 puntos, el traductor de Chrome 70,9 y Firefox solo 69,2. El traductor de Chrome no existe dentro del programa para Windows. Puede compararlos en su equipo en Ajustes › Opciones avanzadas › Pruebas de este equipo.</p>
+      <p>En una prueba con 64 frases en un equipo con tarjeta gráfica, Firefox + Gemma 4 E2B obtuvo 78,6 puntos de 100 (1,0 s por frase), Firefox + Qwen3 4B 75,0 (1,8 s) y Firefox solo 72,5. En una prueba anterior con 48 frases, el traductor de Chrome obtuvo 70,9 y Firefox solo 69,2. El traductor de Chrome no existe dentro del programa para Windows. Puede compararlos en su equipo en Ajustes › Opciones avanzadas › Pruebas de este equipo.</p>
     </details>
   </div>
 </details>

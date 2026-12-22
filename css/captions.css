@@ -72,6 +72,8 @@ body[data-source="mic"] [data-meter="system"], body[data-source="system"] [data-
 .float-btn { border: 0; border-radius: 6px; padding: 6px 10px; font: 600 12px/1 system-ui, sans-serif; background: #2f7cf6; color: #fff; cursor: pointer; }
 /* «Acoplar»: devuelve los subtítulos a la ventana principal. */
 .float-btn.float-ghost { background: rgba(255, 255, 255, .1); color: inherit; }
+.running #float-toggle { background: #d6453d; }
+.paused #float-pause { background: #2f7cf6; color: #fff; }
 .float-btn.float-ghost:hover { background: rgba(255, 255, 255, .18); }
 .float-captions { flex: 1 1 auto; min-height: 0; border-radius: 0; }
 /* Ventana discreta: la barra conserva su lugar encima del texto y solo se ve al pasar el ratón.

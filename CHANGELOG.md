@@ -2,6 +2,19 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.22.0] - 2026-12-22
+
+### Iniciar, Pausar y Finalizar
+- «Empezar» y «Detener» se sustituyen por los mandos de una sesión: **Iniciar**; mientras se escucha, **Pausar** y **Finalizar**; en pausa, **Reanudar**. También están en la ventana flotante.
+- En pausa no se escucha, no se transcribe y no se guarda nada. La sesión sigue abierta: «Reanudar» es inmediato, continúa en el mismo registro y no vuelve a pedir que se comparta la pantalla. El audio guardado omite las pausas y cada frase conserva su posición en él.
+- «Finalizar» cierra el registro y vuelve a la portada, con el texto a un clic («Ver el texto»).
+
+### Una sola barra y una portada que dice el estado
+- La barra superior es siempre la misma y reúne qué se guarda (solo el texto, o el texto y el audio; registro nuevo o continuar el último), «Ventana flotante», «Registro» y «Ajustes». Estas opciones ya no están en la portada.
+- La portada indica el estado: «Listo para escuchar», «Escuchando», «En pausa» o «Sesión finalizada», y ofrece solo lo que corresponde a cada uno. En la pantalla de preparación, el botón pasa a llamarse «Descargar y continuar».
+- **Con la ventana flotante abierta, el texto ya no se repite en la página.** «Registro» muestra las frases terminadas cuando se necesitan, sin el texto en vivo; al pulsarlo de nuevo se vuelve al estado de la sesión.
+- Prueba nueva: `bench/subtitulos/sesion.mjs`. No se ha probado en el programa para Windows ni con una ventana siempre visible real.
+
 ## [1.21.1] - 2026-12-22
 
 ### Información técnica explica los atascos

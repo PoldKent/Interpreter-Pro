@@ -72,7 +72,7 @@ const DEFAULTS = {
 const SKEY = 'ip.settings.v1';
 const SETTINGS_VERSION = 9;
 let recording = null; // registro en curso (con audio o de solo texto)
-let lastRecording = null; // el último, que aún recibe la frase final tras Detener
+let lastRecording = null; // el último, que aún recibe la frase final tras Finalizar
 let olderRecording = null; // el anterior al último, si aún puede recibir una frase suya
 // Corte de frases único (decisión del usuario, diciembre de 2026): «Respuesta inmediata».
 // Sensibilidad 6 (1-10), cierre con 400 ms de pausa a partir de 1,5 s, pausa larga de 0,9 s y máximo de 6 s.
@@ -387,7 +387,7 @@ function onSettingChanged(key) {
   applyFloatLook();
   if (['engine', 'mModel', 'model', 'device', 'lang'].includes(key)) asr.markStale();
   if (key === 'asrRefine' && !MOBILE && !TEST_MODE) {
-    if (running || starting) setStatus('El cambio de la corrección se aplicará la próxima vez que pulse Empezar.');
+    if (running || starting) setStatus('El cambio de la corrección se aplicará la próxima vez que pulse Iniciar.');
     else applyAsrRefine();
   }
   if (key === 'idlePause') engines.kroko.setIdlePause(settings.idlePause);
@@ -414,16 +414,18 @@ function onSettingChanged(key) {
   if (key === 'micDeviceId' && cableDlg.open && cablePage === 3) runCableCheck();
   if (key === 'langView' && settings.langView === 'windows' && settings.view !== 'floating' && !MOBILE) setSetting('view', 'floating');
   if (key === 'view') applyView();
+  if (key === 'view') showHome();
   if (key === 'langView' && floating) floating.wantSecond = true;
   if (key === 'langView' || key === 'lang') applyLangView();
   if (key === 'historyMode') { syncToggle(); if (!running) setStatus(''); historyUI.refresh(); }
   if (key === 'recDays') purgeOlderThan(Number(settings.recDays)).then((n) => n && historyUI.refresh());
-  if (key === 'source' && running) setStatus('La nueva fuente de audio se aplicará la próxima vez que se inicie.');
+  if (key === 'source' && running) setStatus('La nueva fuente de audio se aplicará en la próxima sesión.');
 }
 
 // ---------- Estado y medidores ----------
 // El estado se muestra en la portada, en la barra del modo acoplado y en la ventana flotante.
 function setStatus(msg, kind = '') {
+  if (paused && kind === 'on') { msg = 'En pausa'; kind = 'paused'; } // mientras no se escucha, nada debe decir que sí
   if (recording && !recording.text && kind === 'on') msg = `● Grabando · ${msg}`;
   for (const s of document.querySelectorAll('[data-status]')) {
     s.textContent = msg;
@@ -704,12 +706,11 @@ class StreamEngine {
     return this.loading;
   }
   // Nueva secuencia: los modelos empiezan desde cero y el tiempo cuenta desde la siguiente muestra.
-  reset() {
+  // resume: se reanuda la misma sesión tras una pausa (las mediciones de Información técnica se conservan).
+  reset(resume = false) {
     this.settle();
     clearTimeout(this.stopTimer);
-    this.gaps = { en: 0, es: 0 };
-    slowdown.reset();
-    recentLangs.length = 0;
+    if (!resume) { this.gaps = { en: 0, es: 0 }; slowdown.reset(); recentLangs.length = 0; }
     segmenter.hold = false;
     this.dual = new DualStream(); this.base = segmenter.total + segmenter.pending.length; this.fed = 0;
     this.synced = { en: false, es: false }; this.lag = { en: 0, es: 0 };
@@ -852,7 +853,7 @@ class StreamEngine {
     if (settings.engine === 'kroko') this.stopTimer = setTimeout(() => this.finish(), STOP_S * 1000);
   }
   finish() {
-    if (running || !this.dual) return;
+    if ((running && !paused) || !this.dual) return;
     this.dual.trim();
     this.deliver(-Infinity);
     this.dual = null;
@@ -882,7 +883,7 @@ const asr = {
       // «Reintentar»: vuelve al modelo de máxima precisión y empieza de nuevo (lo ya descargado sigue en la caché).
       const retry = { label: 'Reintentar con el modelo de máxima precisión', run: async () => { hideNote(); if (running) stop(); settings.engine = wanted; await start(); } };
       showNote(e.download
-        ? `No se pudo completar la descarga del modelo de reconocimiento: ${e.download.reason}${fileNote(e.download)}. Se utiliza el modelo ligero en esta sesión; la descarga se reintentará sola la próxima vez que pulse Empezar y continuará donde quedó.`
+        ? `No se pudo completar la descarga del modelo de reconocimiento: ${e.download.reason}${fileNote(e.download)}. Se utiliza el modelo ligero en esta sesión; la descarga se reintentará sola la próxima vez que pulse Iniciar y continuará donde quedó.`
         : 'No se pudo cargar el modelo de máxima precisión en este equipo; se utiliza el modelo ligero en esta sesión. Detalle: ' + (e.message || e),
       { help: e.download ? 'descarga' : 'error-transcripcion', actions: [retry] });
       await this.loadNeeded();
@@ -1030,7 +1031,7 @@ const corrector = {
           if (seen) rememberSlowGpu(ms);
           this.off('slow', `tarjeta gráfica lenta: ${secs(ms)} s por frase`);
           showNote(`La tarjeta gráfica tardó ${tries.map((t) => `${secs(t)} s`).join(', ')} en revisar una frase de prueba (tres intentos; el límite es ${secs(DEFERRED_GPU_MS)} s; ${partsText(this.parts)}), así que en esta sesión Kroko escribe y corrige el texto en la CPU, como en los equipos sin tarjeta gráfica.`
-            + (seen ? ' Se volverá a probar sola dentro de 7 días; si la tarjeta gráfica es potente, pulse «Volver a probar» con los demás programas cerrados.' : ' La ventana estaba oculta durante la prueba; se volverá a probar la próxima vez que pulse Empezar.'), gpuNoteOpts());
+            + (seen ? ' Se volverá a probar sola dentro de 7 días; si la tarjeta gráfica es potente, pulse «Volver a probar» con los demás programas cerrados.' : ' La ventana estaba oculta durante la prueba; se volverá a probar la próxima vez que pulse Iniciar.'), gpuNoteOpts());
           return;
         }
       }
@@ -1086,7 +1087,7 @@ const corrector = {
     console.warn('Corrección con la tarjeta gráfica: se reinicia el modelo:', why);
     if (++this.restarts > MAX_RESTARTS) {
       this.off('final', `falló ${MAX_RESTARTS} veces: ${why}`);
-      showNote(`La corrección con la tarjeta gráfica falló ${MAX_RESTARTS} veces en esta sesión (${why}); Kroko escribe y corrige el texto en la CPU hasta que pulse Empezar de nuevo. Suele deberse al controlador de la tarjeta gráfica: actualícelo y pulse «Volver a probar».`, gpuNoteOpts());
+      showNote(`La corrección con la tarjeta gráfica falló ${MAX_RESTARTS} veces en esta sesión (${why}); Kroko escribe y corrige el texto en la CPU hasta que pulse Iniciar de nuevo. Suele deberse al controlador de la tarjeta gráfica: actualícelo y pulse «Volver a probar».`, gpuNoteOpts());
       return;
     }
     engines.whisper.stop(); delete engineInfo.whisper;
@@ -1182,9 +1183,9 @@ function retestGpu() {
     capableGpu().then((ok) => {
       if (ok && !settings.asrRefine) setSetting('asrRefine', true);
       else if (ok) { settings.engine = 'hybrid'; settings.model = 'turbo'; settings.device = 'auto'; showEngine(); }
-      showNote(ok ? 'Resultado anterior olvidado: la tarjeta gráfica se probará de nuevo al pulsar Empezar.' : 'El navegador no encuentra una tarjeta gráfica útil (WebGPU). Actualice el navegador o el controlador de la tarjeta gráfica.', { help: 'tarjeta-grafica' });
+      showNote(ok ? 'Resultado anterior olvidado: la tarjeta gráfica se probará de nuevo al pulsar Iniciar.' : 'El navegador no encuentra una tarjeta gráfica útil (WebGPU). Actualice el navegador o el controlador de la tarjeta gráfica.', { help: 'tarjeta-grafica' });
     });
-  } else showNote('Resultado anterior olvidado: la tarjeta gráfica se probará de nuevo al pulsar Empezar.');
+  } else showNote('Resultado anterior olvidado: la tarjeta gráfica se probará de nuevo al pulsar Iniciar.');
 }
 
 function rememberedSlowGpu() {
@@ -1240,7 +1241,7 @@ function retryGpuDownload() {
         if (running && gpuProfile()) {
           showNote('Ya se descargó el modelo de alta precisión para la tarjeta gráfica. La corrección de las frases se activará en unos segundos.');
           corrector.start();
-        } else showNote('Ya se descargó el modelo de alta precisión para la tarjeta gráfica. Se utilizará al pulsar Empezar.');
+        } else showNote('Ya se descargó el modelo de alta precisión para la tarjeta gráfica. Se utilizará al pulsar Iniciar.');
         return;
       } catch (e) { console.warn('Descarga en segundo plano sin completar:', e); }
     }
@@ -1275,7 +1276,7 @@ function lcInfoText() {
   if (!i.liveCaptions) return 'Texto en vivo: Interpreter Pro. Este Windows no tiene Live Captions (necesita Windows 11).';
   if (!settings.lcLive) return 'Texto en vivo: Interpreter Pro. Live Captions está desactivado en Opciones avanzadas.';
   if (!streaming()) return 'Texto en vivo: Interpreter Pro. Live Captions solo se usa con el modelo Kroko.';
-  if (!running) return settings.lang === 'auto' || !i.oneLang ? 'Live Captions: se abrirán dos (inglés y español) al pulsar Empezar.' : `Live Captions: se abrirá la de ${settings.lang === 'en' ? 'inglés' : 'español'} al pulsar Empezar. Si usted tiene abierta la suya, no se cierra.`;
+  if (!running) return settings.lang === 'auto' || !i.oneLang ? 'Live Captions: se abrirán dos (inglés y español) al pulsar Iniciar.' : `Live Captions: se abrirá la de ${settings.lang === 'en' ? 'inglés' : 'español'} al pulsar Iniciar. Si usted tiene abierta la suya, no se cierra.`;
   const st = lcBridge.state;
   if (st === 'starting') return 'Live Captions: abriéndose (unos segundos). Mientras tanto, el texto en vivo lo escribe Interpreter Pro.';
   if (st === 'error') return `Live Captions: no se pudieron abrir${lcBridge.detail ? ` (${lcBridge.detail})` : ''}. Texto en vivo: Interpreter Pro.`;
@@ -1362,6 +1363,7 @@ const sysRestart = onceEvery(RESTART_EVERY);
 nativeAudio.onError = (detail) => {
   diag.note('Altavoces de Windows', detail || 'error');
   if (!running) return;
+  if (paused) { stop(); setStatus('La salida de audio cambió durante la pausa y la sesión finalizó. Pulse Iniciar para seguir.', 'error'); return; }
   const what = `Se dejó de escuchar los altavoces de Windows${detail ? ` (${detail})` : ''}.`;
   if (sysRestart()) {
     stop();
@@ -1788,11 +1790,12 @@ function onResult(m, kind) {
 const capture = new AudioCapture(onSamples);
 capture.native = nativeAudio;
 const segmenter = new Segmenter(SEGMENTATION);
-let running = false;
+let running = false; // hay una sesión abierta, también en pausa
+let paused = false;
 let lastLiveLen = 0;
 
 function onSamples(samples) {
-  if (closing) return; // la sesión ya se detuvo y solo se está cerrando la grabación
+  if (closing || paused) return; // la sesión ya se detuvo y solo se está cerrando la grabación
   renderMeters(capture.levels(), running);
   // Kroko escucha sin cortes: recibe todo el audio, no solo las frases.
   const stream = streaming();
@@ -1866,6 +1869,8 @@ const micRestart = onceEvery(RESTART_EVERY);
 async function start() {
   setStartDisabled(true);
   starting = true;
+  ended = false;
+  showHome();
   if (closing) await closing;
   await applyAsrRefine();
   showCaptionsHint();
@@ -1891,6 +1896,7 @@ async function start() {
     setStatus('Solicitando acceso al audio…', 'busy');
     capture.onSourceEnded = (kind, label, alive) => {
       if (!running) return;
+      if (paused && !alive) { stop(); setStatus('La fuente de audio se desconectó durante la pausa y la sesión finalizó. Pulse Iniciar para seguir.', 'error'); return; }
       const name = kind === 'mic' ? `el micrófono (${label || 'sin nombre'})` : 'el audio del sistema';
       console.warn('Fuente terminada:', kind, label);
       diag.note('fuente interrumpida', kind === 'mic' ? 'micrófono' : 'audio del sistema');
@@ -1902,7 +1908,7 @@ async function start() {
         // El micrófono se desconectó: se sigue solo con el predeterminado de Windows, si hay otro.
         stop();
         start().then(() => { if (running) showNote(`Se interrumpió ${name}. Interpreter Pro volvió a empezar la escucha automáticamente con ${capture.micLabel ? `el micrófono «${capture.micLabel}»` : 'el micrófono predeterminado'}.`, { help: 'audio' }); });
-      } else { stop(); setStatus(`Se interrumpió ${name} y no queda ninguna fuente activa. Pulse Empezar para reanudar.`, 'error'); }
+      } else { stop(); setStatus(`Se interrumpió ${name} y no queda ninguna fuente activa. Pulse Iniciar para reanudar.`, 'error'); }
     };
     activeSource = settings.source;
     capture.stop(); // por si quedó abierta una captura anterior
@@ -1912,12 +1918,11 @@ async function start() {
     if (streaming()) engines.kroko.reset();
     lcStart();
     running = true;
+    paused = false;
     if (streaming() && !slowdown.watching) { slowdown.watching = true; watchCpu(slowdown); }
     diag.sessionStart();
     document.body.dataset.running = 'true';
-    syncToggle();
-    showCaptionsHint();
-    updateCoverShow();
+    showSession();
     setStatus(listeningText(), 'on');
     keepAwake(true);
   } catch (err) {
@@ -1932,22 +1937,70 @@ async function start() {
     starting = false;
     setStartDisabled(false);
     showCaptionsHint();
-    updateCoverShow();
+    showHome();
   }
 }
 
-function stop() {
+// La frase que se estaba diciendo se cierra y se transcribe; Live Captions deja de leerse. Al pausar y al finalizar.
+function closePhrase() {
   const seg = segmenter.flush();
-  // Mismo umbral que durante el dictado: un golpe o el clic de Detener no se transcriben.
+  // Mismo umbral que durante el dictado: un golpe o el clic de Finalizar no se transcriben.
   if (seg && seg.voiced >= MIN_VOICED && lcRunning) { lcHybrid.close(seg.id, performance.now()); lcRender(); }
   if (seg && seg.voiced >= MIN_VOICED) asr.submitFinal(seg, Segmenter.audioOf(seg));
   lcStop();
-  corrector.reset();
   if (streaming()) engines.kroko.flush();
+}
+
+// Pausa: no se escucha, no se transcribe y no se guarda nada, pero la sesión sigue abierta. La captura no se cierra, así
+// que «Reanudar» es inmediato, sigue en el mismo registro y no vuelve a pedir que se comparta la pantalla.
+function pause() {
+  if (!running || paused) return;
+  closePhrase();
+  paused = true;
+  if (recording) recording.pause();
+  capture.hold(true);
+  renderMeters({}, false);
+  keepAwake(false);
+  showSession();
+  setStatus('En pausa', 'paused');
+}
+function resume() {
+  if (!running || !paused) return;
+  if (streaming()) engines.kroko.reset(true);
+  paused = false;
+  capture.hold(false);
+  if (recording) recording.resume();
+  lcStart();
+  keepAwake(true);
+  showSession();
+  setStatus(listeningText(), 'on');
+}
+// «Finalizar»: cierra el registro y vuelve a la portada, que lleva al texto con un clic.
+function finish() {
+  if (!running) return;
+  stop();
+  ended = true;
+  setStatus('');
+  showCover();
+}
+let ended = false; // la portada dice que la última sesión finalizó (hasta que empiece otra)
+// Todo lo que cambia con el estado de la sesión: mandos, portada, ventana flotante y subtítulos vacíos.
+function showSession() {
+  document.body.dataset.paused = String(paused);
+  for (const b of document.querySelectorAll('[data-action="pause"]')) b.querySelector('.lbl').textContent = paused ? 'Reanudar' : 'Pausar';
+  syncToggle();
+  showCaptionsHint();
+  showStartLabels();
+  showHome();
+}
+
+function stop() {
+  if (!paused) closePhrase();
+  corrector.reset();
   // La grabación se cierra antes de liberar el micrófono para no perder los últimos segundos de audio.
   const rec = recording;
   recording = null;
-  // Se libera la captura (micrófono y sistema). Antes no se liberaba y, al pulsar Empezar de nuevo, el audio
+  // Se libera la captura (micrófono y sistema). Antes no se liberaba y, al pulsar Iniciar de nuevo, el audio
   // llegaba duplicado (dos capturas a la vez) y el texto salía sin sentido.
   // Si se vuelve a empezar enseguida, start() espera a `closing`: antes, el cierre podía apagar la captura nueva.
   if (rec && rec.text) { capture.stop(); rec.stop().then(() => historyUI.refresh()); }
@@ -1955,14 +2008,13 @@ function stop() {
   else capture.stop();
   if (running) diag.sessionEnd();
   running = false;
+  paused = false;
   releaseEngineLock();
   document.body.dataset.running = 'false';
-  syncToggle();
-  showCaptionsHint();
-  updateCoverShow();
+  showSession();
   renderMeters({}, false);
   keepAwake(false);
-  setStatus(rec && !rec.text ? 'Registro guardado. Puede escucharlo en la pestaña Historial.' : 'Detenido. El texto queda en la pestaña Historial.');
+  setStatus(rec && !rec.text ? 'Sesión finalizada. El texto y el audio quedan en el Registro.' : 'Sesión finalizada. El texto queda en el Registro.');
 }
 
 // ---------- Registros ----------
@@ -2003,11 +2055,12 @@ async function splitRecording() {
   const old = recording;
   if (!running || !old) return;
   await startRecording(true);
+  if (paused && recording) recording.pause();
   await old.stop();
   await historyUI.refresh();
   refreshUsage();
 }
-// Las frases que llegan durante la escucha (o justo después de Detener) quedan en su registro.
+// Las frases que llegan durante la escucha (o justo después de Finalizar) quedan en su registro.
 transcript.subscribe((ev) => {
   if (!ev.line) return;
   if (ev.type === 'remove') trackLine(ev.line, true);
@@ -2015,26 +2068,20 @@ transcript.subscribe((ev) => {
 });
 const startButtons = () => document.querySelectorAll('[data-action="start"]');
 function setStartDisabled(on) { for (const b of startButtons()) b.disabled = on; }
-// Un único botón de inicio, siempre «Empezar»; con la grabación activada lleva un punto rojo y la portada marca
-// «Grabar el audio».
+// Qué se guarda, en el botón de la barra: el ajuste o, mientras se escucha, lo que se está guardando de verdad.
 function showStartLabels() {
   const rec = settings.historyMode === 'manual';
   document.body.dataset.rec = String(rec);
-  const t = $('cover-rec');
-  if (t) t.setAttribute('aria-pressed', String(rec));
-  // Con audio, cada sesión es siempre un registro nuevo: la opción no se aplica.
-  const n = $('cover-new');
-  n.hidden = rec;
-  n.setAttribute('aria-pressed', String(!!settings.newRecord));
-  n.title = settings.newRecord ? 'Cada vez que pulse Empezar se crea un registro nuevo. Púlselo para continuar el último.' : 'Al pulsar Empezar, el texto continúa en el último registro. Púlselo para crear uno nuevo cada vez.';
-  for (const b of document.querySelectorAll('[data-action="start"]')) b.title = rec ? 'Empezar los subtítulos y registrar el audio' : '';
+  const now = running && recording ? !recording.text : rec;
+  $('save-label').textContent = now ? 'Texto y audio' : 'Solo el texto';
+  $('save-menu').dataset.audio = String(now);
+  for (const b of document.querySelectorAll('[data-action="start"]')) b.title = rec ? 'Iniciar los subtítulos y registrar el audio' : '';
 }
 // Indicación tenue en los subtítulos vacíos: qué hacer, o que ya se está escuchando.
 function showCaptionsHint() {
-  const verb = 'Empezar';
-  const live = running ? 'Escuchando. El texto aparecerá aquí en cuanto alguien hable.'
+  const live = paused ? 'En pausa. Pulse «Reanudar» para seguir.' : running ? 'Escuchando. El texto aparecerá aquí en cuanto alguien hable.'
     : starting ? 'Preparando el reconocimiento de voz…'
-    : `Pulse ${verb}. Los subtítulos aparecerán aquí.`;
+    : `Pulse Iniciar. Los subtítulos aparecerán aquí.`;
   dockView.root.style.setProperty('--cap-ph', JSON.stringify(live));
   for (const f of floats()) for (const v of f.views) v.root.style.setProperty('--cap-ph', JSON.stringify(live));
 }
@@ -2045,10 +2092,15 @@ const needsShare = () => !MOBILE && settings.source !== 'mic' && resolveSysDevic
 function syncToggle() {
   if (!floating) return;
   const waiting = !running && needsShare();
-  floating.doc.getElementById('float-toggle').textContent = running ? 'Detener' : waiting ? 'Compartir el sonido del equipo' : settings.historyMode === 'manual' ? '● Empezar' : 'Empezar';
+  floating.doc.getElementById('float-toggle').textContent = running ? 'Finalizar' : waiting ? 'Compartir el sonido del equipo' : settings.historyMode === 'manual' ? '● Iniciar' : 'Iniciar';
+  floating.doc.body.classList.toggle('running', running);
+  floating.doc.body.classList.toggle('paused', paused);
+  const p = floating.doc.getElementById('float-pause');
+  p.hidden = !running;
+  p.textContent = paused ? 'Reanudar' : 'Pausar';
   // Mientras espera ese clic, o con la captura detenida, la barra queda siempre visible aunque la ventana sea discreta.
   floating.doc.body.classList.toggle('needs-share', waiting);
-  for (const f of floats()) f.doc.body.classList.toggle('idle', !running);
+  for (const f of floats()) f.doc.body.classList.toggle('idle', !running || paused);
 }
 
 function listeningText() {
@@ -2060,12 +2112,12 @@ function listeningText() {
 
 function friendlyError(err) {
   const n = err && err.name;
-  if (n === 'NotAllowedError') return 'No se concedió permiso para usar el micrófono. Pulse Empezar de nuevo y acepte el permiso.';
+  if (n === 'NotAllowedError') return 'No se concedió permiso para usar el micrófono. Pulse Iniciar de nuevo y acepte el permiso.';
   if (n === 'ShareError') return shareErrorText(err.reason);
   if (n === 'NotFoundError') return 'No se encontró ningún micrófono.';
-  if (n === 'OverconstrainedError') return 'El dispositivo de audio elegido ya no está disponible. Elija otro en Ajustes › Audio y pulse Empezar.';
+  if (n === 'OverconstrainedError') return 'El dispositivo de audio elegido ya no está disponible. Elija otro en Ajustes › Audio y pulse Iniciar.';
   if (n === 'NotReadableError') return 'El micrófono está en uso por otra aplicación o no está disponible.';
-  if (err && err.download) return `No se pudo descargar el modelo de reconocimiento: ${err.download.reason}${fileNote(err.download)}. Compruebe la conexión a Internet y pulse Empezar de nuevo.`;
+  if (err && err.download) return `No se pudo descargar el modelo de reconocimiento: ${err.download.reason}${fileNote(err.download)}. Compruebe la conexión a Internet y pulse Iniciar de nuevo.`;
   return (err && err.message) || String(err);
 }
 
@@ -2220,20 +2272,20 @@ function showSysChoice() {
   } else if (settings.sysDeviceId === DISPLAY && canShare) {
     state = 'share'; icon = '🖥';
     title = 'Se compartirá la pantalla';
-    text = 'Al pulsar Empezar, el navegador pedirá compartir la pantalla. Solo se utiliza el sonido.';
+    text = 'Al pulsar Iniciar, el navegador pedirá compartir la pantalla. Solo se utiliza el sonido.';
     actions = [['Ver cómo compartir el sonido', 'share']];
   } else if (!named && inputs.length) {
     state = 'names'; icon = '?';
     title = WIN ? '¿Tiene VB-Cable instalado?' : 'Buscar una entrada del sonido del equipo';
-    text = `Para comprobarlo, el navegador debe permitir el acceso al micrófono.${canShare ? ' Si no lo tiene, al pulsar Empezar se compartirá la pantalla para obtener el sonido.' : ''}`;
+    text = `Para comprobarlo, el navegador debe permitir el acceso al micrófono.${canShare ? ' Si no lo tiene, al pulsar Iniciar se compartirá la pantalla para obtener el sonido.' : ''}`;
     actions = [[WIN ? 'Buscar VB-Cable' : 'Buscar', 'scan', true]];
     if (WIN) actions.push(['Guía de VB-Cable', 'cable:0']);
   } else if (canShare) {
     state = 'share'; icon = '🖥';
     title = 'Se compartirá la pantalla';
     text = WIN
-      ? 'Al pulsar Empezar, el navegador pedirá compartir la pantalla para obtener el sonido. Para no tener que hacerlo cada vez, instale VB-Cable (gratuito).'
-      : 'Al pulsar Empezar, el navegador pedirá compartir la pantalla para obtener el sonido. Solo se utiliza el sonido.';
+      ? 'Al pulsar Iniciar, el navegador pedirá compartir la pantalla para obtener el sonido. Para no tener que hacerlo cada vez, instale VB-Cable (gratuito).'
+      : 'Al pulsar Iniciar, el navegador pedirá compartir la pantalla para obtener el sonido. Solo se utiliza el sonido.';
     actions = [['Ver cómo compartir el sonido', 'share']];
     if (WIN) actions.unshift(['Instalar VB-Cable (recomendado)', 'cable:0', true]);
     if (WIN && !lcBridge.available) actions.push(['Programa para Windows (sin compartir la pantalla)', 'program']);
@@ -2275,7 +2327,7 @@ function showSourceSummary() {
   if (!el) return;
   const change = $('source-change');
   if (!MOBILE && !settings.onboarded) {
-    el.textContent = 'Al pulsar Empezar podrá elegir qué subtitular.';
+    el.textContent = 'Al pulsar Iniciar podrá elegir qué subtitular.';
     change.hidden = true;
     return;
   }
@@ -2338,7 +2390,7 @@ function setSide(open, remember = false) {
 }
 // Subtítulos e historial son una sola vista. nav: abrir la lista de grabaciones (desde «Historial» en la portada).
 function showWorkspace(nav = false) {
-  if (nav === true) setNav(true);
+  setNav(nav === true || $('hist').dataset.nav === 'open');
   if (!isWorkspace()) {
     document.body.dataset.view = 'workspace';
     $('cover').hidden = true;
@@ -2349,15 +2401,16 @@ function showWorkspace(nav = false) {
     historyUI.show();
   }
   dockView.toBottom();
-  updateCoverShow();
+  showHome();
 }
 function showCover() {
   if (isWorkspace()) historyUI.hide();
   document.body.dataset.view = 'cover';
   workspace.hidden = true;
   $('cover').hidden = false;
+  for (const id of ['ws-recs', 'ws-side-toggle']) $(id).setAttribute('aria-expanded', 'false');
   placeSettings();
-  updateCoverShow();
+  showHome();
 }
 // Lista plegable de grabaciones (y «Todo el texto»), a la izquierda de los subtítulos.
 function setNav(open) {
@@ -2366,19 +2419,35 @@ function setNav(open) {
 }
 const openHistory = () => showWorkspace(true);
 
-// Botón secundario de la portada mientras se escucha: volver a ver los subtítulos, o acoplarlos.
-function updateCoverShow() {
+// La portada dice en qué estado está la aplicación: lista, escuchando, en pausa o con la sesión finalizada.
+function showHome() {
+  const live = running || starting;
+  const state = paused ? 'paused' : live ? 'live' : ended ? 'ended' : 'ready';
+  const willFloat = !MOBILE && settings.view === 'floating';
+  $('cover').dataset.state = state;
+  $('home-title').textContent = { paused: 'En pausa', live: running ? 'Escuchando' : 'Preparando…', ended: 'Sesión finalizada', ready: 'Listo para escuchar' }[state];
+  const saved = recording && !recording.text ? 'El texto y el audio se guardan en el Registro.' : 'El texto se guarda en el Registro.';
+  $('home-text').textContent = state === 'paused' ? 'No se escucha ni se guarda nada. Pulse «Reanudar» para seguir en el mismo registro.'
+    : state === 'live' ? `${floating ? 'Los subtítulos están en la ventana flotante.' : 'Los subtítulos siguen en marcha.'} ${running ? saved : ''}`
+    : state === 'ended' ? 'Lo que se dijo queda en el Registro.'
+    : willFloat ? 'Los subtítulos aparecerán en la ventana flotante.' : 'Los subtítulos aparecerán en esta ventana.';
   const b = $('cover-show');
-  const active = running || starting;
-  b.hidden = !floating && !active;
-  b.textContent = floating ? 'Mostrar los subtítulos aquí' : 'Ver los subtítulos';
+  b.hidden = !live && !(state === 'ended' && transcript.lines.length);
+  b.textContent = !live ? 'Ver el texto' : floating ? 'Mostrar los subtítulos aquí' : 'Ver los subtítulos';
+  // El botón de la barra dice dónde están los subtítulos o, sin ninguna sesión, dónde aparecerán.
+  const u = $('ws-undock');
+  const on = !!floating || (willFloat && !live);
+  u.setAttribute('aria-pressed', String(on));
+  u.title = on ? 'Los subtítulos se muestran en una ventana aparte, siempre visible. Púlselo para verlos en esta ventana.' : 'Mostrar los subtítulos en una ventana aparte, siempre visible sobre las demás aplicaciones';
+  // Con la ventana flotante (o con la portada a la vista), el texto en vivo no se escribe también en esta página.
+  dockView.setQuiet(!!floating || !isWorkspace());
 }
 
 // Acoplar: los subtítulos vuelven a esta ventana y se cierra la ventana flotante.
 function dock() {
   if (settings.view !== 'docked') { settings.view = 'docked'; showSetting('view'); saveSettings(); }
   const f = floating;
-  showWorkspace();
+  if (running || starting || isWorkspace()) showWorkspace();
   if (f && f.win) { try { f.win.close(); } catch (e) { /* ya cerrada */ } }
   try { window.focus(); } catch (e) { /* */ }
 }
@@ -2423,6 +2492,7 @@ async function openFloating() {
   const { doc } = state;
   floating = state;
   state.status.textContent = document.querySelector('[data-status]').textContent;
+  doc.getElementById('float-pause').addEventListener('click', () => (paused ? resume() : pause()));
   doc.getElementById('float-toggle').addEventListener('click', () => floatToggle(win));
   doc.getElementById('float-dock').addEventListener('click', () => dock());
   doc.getElementById('float-second').addEventListener('click', () => { if (!openSecond()) secondBlocked(); });
@@ -2432,13 +2502,13 @@ async function openFloating() {
     closeSecond();
     // Si se cierra la ventana flotante mientras se escucha, los subtítulos siguen en esta ventana.
     if ((running || starting) && !isWorkspace()) showWorkspace();
-    updateCoverShow();
+    showHome();
   };
   watchClose(state);
   document.body.dataset.floating = 'true';
   applyLangView();
-  renderMeters(capture.levels(), running);
-  updateCoverShow();
+  renderMeters(paused ? {} : capture.levels(), running && !paused);
+  showHome();
   return true;
 }
 
@@ -2588,7 +2658,7 @@ async function keepAwake(on) {
     } else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
   } catch (e) { /* no disponible */ }
 }
-document.addEventListener('visibilitychange', () => { if (running && document.visibilityState === 'visible') keepAwake(true); });
+document.addEventListener('visibilitychange', () => { if (running && !paused && document.visibilityState === 'visible') keepAwake(true); });
 
 // ---------- Utilidades ----------
 const mb = (b) => (b / 1048576).toFixed(0) + ' MB';
@@ -2601,8 +2671,9 @@ const labelOf = (k) => ({ parakeet: 'Parakeet v3', 'moonshine-tiny': 'Moonshine 
 // broken: motor cuyo proceso falló; hay que cargarlo de nuevo (sin esto, la escucha seguiría «activa» sin texto).
 const engineRestart = onceEvery(RESTART_EVERY);
 function transcriptionError(message, broken = null) {
+  if (paused) { stop(); setStatus('El reconocimiento de voz falló durante la pausa y la sesión finalizó. Pulse Iniciar para seguir.', 'error'); }
   if (!running) {
-    if (broken) broken.stop(); // la próxima vez que se pulse Empezar se carga de nuevo
+    if (broken) broken.stop(); // la próxima vez que se pulse Iniciar se carga de nuevo
     return;
   }
   const auto = engineRestart();
@@ -2681,8 +2752,7 @@ if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator
 // Botón principal (portada y modo acoplado): empieza a escuchar y muestra los subtítulos donde se eligió;
 // si ya escucha, se detiene.
 async function onStartClick() {
-  if (running) { stop(); return; }
-  if (starting) return;
+  if (running || starting) return;
   // El audio debe activarse dentro del mismo clic: Safari en iPhone y iPad no lo permite después.
   capture.prime((settings.denoise || settings.denoiseSys) && !MOBILE);
   // Primer uso en el ordenador: se pregunta qué se quiere subtitular.
@@ -2696,6 +2766,8 @@ async function onStartClick() {
   launch();
 }
 for (const b of startButtons()) b.addEventListener('click', onStartClick);
+for (const b of document.querySelectorAll('[data-action="pause"]')) b.addEventListener('click', () => (paused ? resume() : pause()));
+for (const b of document.querySelectorAll('[data-action="finish"]')) b.addEventListener('click', finish);
 
 // ---------- Ayuda inicial: qué subtitular y cómo compartir el sonido del equipo ----------
 // La pantalla se comparte en el mismo clic, antes de cargar los modelos: Chrome 111 o posterior solo abre el
@@ -2735,7 +2807,7 @@ async function launch() {
 
 // Botón de la ventana flotante: el selector se abre con el clic hecho en esa ventana.
 async function floatToggle(win) {
-  if (running) { stop(); return; }
+  if (running) { finish(); return; }
   if (starting) return;
   capture.prime((settings.denoise || settings.denoiseSys) && !MOBILE);
   if (needsShare() && !pendingDisplay) {
@@ -2938,20 +3010,30 @@ document.addEventListener('click', (e) => {
 // ---------- Modo acoplado ----------
 $('ws-home').addEventListener('click', showCover);
 $('cover-show').addEventListener('click', () => {
-  if (floating) { dock(); return; }
-  if (settings.view === 'floating' && !MOBILE) undock(); else showWorkspace();
+  if (floating && (running || starting)) { dock(); return; }
+  if (settings.view === 'floating' && !MOBILE && (running || starting)) undock(); else showWorkspace();
 });
-$('ws-undock').addEventListener('click', () => undock());
-$('ws-recs').addEventListener('click', () => setNav($('hist').dataset.nav !== 'open'));
-$('cover-new').addEventListener('click', () => setSetting('newRecord', !settings.newRecord));
-// «Registrar audio» en la portada: el mismo ajuste que Ajustes › Historial › «El texto y el audio» (modo Manual).
-$('cover-rec').addEventListener('click', () => {
-  const on = settings.historyMode !== 'manual';
-  setSetting('historyMode', on ? 'manual' : 'auto');
-  if (running) showNote(on ? 'El registro del audio empezará la próxima vez que pulse Empezar.' : 'El registro en curso continúa hasta que pulse Detener.');
-  else if (on) showNote('Se guardará también el audio de cada sesión en este equipo, enlazado con su texto en el Historial. Antes de registrar el audio de una llamada, informe a los participantes y obtenga su consentimiento cuando la ley lo exija.');
+// «Ventana flotante»: con una sesión en marcha (o con el texto a la vista) la abre o la cierra; en la portada, sin sesión,
+// solo elige dónde aparecerán los subtítulos.
+$('ws-undock').addEventListener('click', () => {
+  if (floating) dock();
+  else if (running || starting || isWorkspace()) undock();
+  else setSetting('view', settings.view === 'floating' ? 'docked' : 'floating');
 });
-$('ws-side-toggle').addEventListener('click', () => setSide(workspace.dataset.side !== 'open', true));
+// «Registro»: abre la lista. Al pulsarlo otra vez la pliega y, si los subtítulos no están en esta ventana, vuelve a la portada.
+$('ws-recs').addEventListener('click', () => {
+  if (!isWorkspace()) { openHistory(); return; }
+  if ($('hist').dataset.nav !== 'open') setNav(true);
+  else { setNav(false); if (floating || !(running || starting)) showCover(); }
+});
+// Menú «Qué se guarda»: se cierra al pulsar fuera o con Escape.
+const saveMenu = $('save-menu');
+document.addEventListener('click', (e) => { if (saveMenu.open && !saveMenu.contains(e.target)) saveMenu.open = false; });
+saveMenu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { saveMenu.open = false; saveMenu.querySelector('summary').focus(); } });
+$('ws-side-toggle').addEventListener('click', () => {
+  if (isWorkspace()) { setSide(workspace.dataset.side !== 'open', true); return; }
+  openDialog('settings-dlg'); listDevices(); refreshUsage();
+});
 $('ws-side-close').addEventListener('click', () => setSide(false, true));
 // Fuera del panel de ajustes (cuando se abre por encima de los subtítulos), un clic lo cierra.
 workspace.querySelector('.ws-main').addEventListener('click', (e) => { if (e.target === e.currentTarget && !WIDE()) setSide(false); });
@@ -2998,9 +3080,7 @@ function openDialog(id) {
   const d = $(id);
   if (d.showModal) d.showModal(); else d.setAttribute('open', '');
 }
-$('open-settings').addEventListener('click', () => { openDialog('settings-dlg'); listDevices(); refreshUsage(); });
 $('dev-permission').addEventListener('click', () => askDeviceNames());
-$('open-history').addEventListener('click', openHistory);
 for (const d of document.querySelectorAll('dialog')) {
   d.addEventListener('click', (e) => {
     const r = d.getBoundingClientRect();
@@ -3048,9 +3128,6 @@ if ($('deepl-check')) $('deepl-check').addEventListener('click', async () => {
     showDeeplStatus('No se pudo conectar con DeepL. Compruebe la conexión a internet.', false);
   } finally { b.disabled = false; }
 });
-const showCount = () => { $('count').textContent = transcript.lines.length ? `· ${transcript.lines.length}` : ''; };
-transcript.subscribe(showCount);
-showCount();
 applyFloatLook();
 
 if (!('documentPictureInPicture' in window) && !MOBILE) $('float-hint').hidden = false;
@@ -3079,14 +3156,7 @@ if (settings.engine === 'whisper' && settings.model !== 'turbo') {
 setStatus('');
 showCaptionsHint();
 showSourceSummary();
-updateCoverShow();
-// Tamaño de la primera descarga en este equipo.
-if (MOBILE) {
-  $('how-1-title').textContent = 'Acerque el equipo a quien habla';
-  $('how-1').textContent = 'En teléfonos y tabletas, el navegador solo permite usar el micrófono.';
-  $('how-download').textContent = 'La primera vez se descargan los modelos (unos 130 MB). Después funciona sin esperas.';
-  $('how-3').textContent = 'Pulse «Copiar texto» para copiarlo todo, o mantenga pulsado el texto para copiar una parte, por ejemplo, en un traductor.';
-}
+showHome();
 if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
   setStatus(window.isSecureContext ? 'Este navegador no permite capturar audio.' : 'La captura de audio requiere abrir la página con https://.', 'error');
 }
@@ -3095,7 +3165,7 @@ if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
 // Al abrir la página: comprueba el equipo, descarga (la primera vez) o carga del disco los modelos que este equipo
 // va a usar, y muestra el progreso de cada uno, para que el inicio no parezca detenido (petición de PolKent,
 // 21-12-2026). Los modelos imprescindibles (Kroko en el ordenador, Moonshine en el teléfono) quedan cargados, así
-// que «Empezar» responde al momento. Los grandes y opcionales (Whisper para la tarjeta gráfica, la corrección de la
+// que «Iniciar» responde al momento. Los grandes y opcionales (Whisper para la tarjeta gráfica, la corrección de la
 // traducción) siguen en segundo plano si la persona continúa antes. La primera vez muestra además los primeros
 // pasos y el programa para Windows y espera a que se pulse el botón; después se cierra sola en cuanto todo está listo.
 // En los navegadores automatizados de las pruebas (navigator.webdriver) no aparece, salvo con ?inicio.
@@ -3214,9 +3284,9 @@ function bootClose() {
   else { boot.el.classList.add('leaving'); setTimeout(done, 300); }
   bootBackground();
   const go = document.querySelector('.cover .start-btn');
-  if (go) go.focus();
+  if (go && !isWorkspace()) go.focus();
 }
-// Sin los modelos en el equipo, nada se descarga al abrir la página: la descarga empieza al pulsar «Empezar» en
+// Sin los modelos en el equipo, nada se descarga al abrir la página: la descarga empieza al pulsar Iniciar en
 // esta pantalla, después de leer los primeros pasos (petición de PolKent, 21-12-2026).
 $('boot-go').addEventListener('click', () => {
   if (boot.waiting) { const go = boot.waiting; boot.waiting = null; go(); } else bootClose();
@@ -3258,12 +3328,12 @@ async function runBoot() {
   if (settings.translate) bootRow('traductor', 'Traducción de cada frase', 'Traductor sin conexión (inglés ↔ español).');
   await refineGpuReady;
   if (refineOn()) bootRow('refine', 'Corrección de la traducción', `${refiner.model.name}, en la tarjeta gráfica. Se prepara en segundo plano.`, { size: refiner.model.size });
-  // Primera vez (o modelos borrados): se espera a que la persona pulse «Empezar» antes de descargar nada.
+  // Primera vez (o modelos borrados): se espera a que la persona pulse Iniciar antes de descargar nada.
   if (!cached && !boot.started) {
     boot.el.dataset.state = 'waiting';
     $('boot-title').textContent = 'Bienvenido a Interpreter Pro';
-    $('boot-sub').textContent = 'Lea los primeros pasos y pulse «Empezar» para descargar los modelos que usará este equipo. La descarga solo se realiza la primera vez; después la aplicación funciona sin conexión.';
-    $('boot-go').disabled = false; $('boot-go').textContent = 'Empezar';
+    $('boot-sub').textContent = 'Lea los primeros pasos y pulse «Descargar y continuar» para obtener los modelos que usará este equipo. La descarga solo se realiza la primera vez; después la aplicación funciona sin conexión.';
+    $('boot-go').disabled = false; $('boot-go').textContent = 'Descargar y continuar';
     await new Promise((resolve) => { boot.waiting = resolve; });
     $('boot-intro').open = false;
     $('boot-title').textContent = 'Preparando Interpreter Pro';
@@ -3291,7 +3361,7 @@ async function runBoot() {
     showEngineInfo();
   })();
 
-  // Opcionales, en paralelo y sin bloquear: Whisper (solo se descarga; se carga al pulsar Empezar), traductor y
+  // Opcionales, en paralelo y sin bloquear: Whisper (solo se descarga; se carga al pulsar Iniciar), traductor y
   // corrección de la traducción.
   const optional = [];
   if (gpu && !bootGpuDownload) {
@@ -3299,9 +3369,9 @@ async function runBoot() {
     bootGpuDownload = downloadOnly('./asr-worker.js', { modelKey: 'turbo', devicePref: settings.device }, (m) => {
       if (m.type === 'progress') bootFile('whisper', m.file, m.loaded, m.total);
       else if (m.type === 'cache' && m.cached) bootSet('whisper', boot.rows.get('whisper').st, 'Whisper large-v3-turbo, en la tarjeta gráfica. Guardado en este equipo.', '');
-    }).then(() => { bootSet('whisper', 'ok', 'Whisper large-v3-turbo, en la tarjeta gráfica. Listo: se usará al pulsar Empezar.'); return true; },
+    }).then(() => { bootSet('whisper', 'ok', 'Whisper large-v3-turbo, en la tarjeta gráfica. Listo: se usará al pulsar Iniciar.'); return true; },
       (e) => {
-        bootSet('whisper', 'err', `No se pudo descargar (${(e.download && e.download.reason) || e.message || e}). Se volverá a intentar al pulsar Empezar; mientras tanto, Kroko escribe y corrige el texto.`);
+        bootSet('whisper', 'err', `No se pudo descargar (${(e.download && e.download.reason) || e.message || e}). Se volverá a intentar al pulsar Iniciar; mientras tanto, Kroko escribe y corrige el texto.`);
         bootGpuDownload = null;
         return false;
       });
@@ -3341,13 +3411,13 @@ async function runBoot() {
   } catch (e) {
     bootHook = null;
     console.warn('Pantalla de inicio: el modelo no se pudo preparar.', e);
-    bootSet(essentialId, 'err', friendlyError(e).replace(' y pulse Empezar de nuevo', ''));
+    bootSet(essentialId, 'err', friendlyError(e).replace(' y pulse Iniciar de nuevo', ''));
     boot.el.dataset.state = 'error';
     $('boot-sub').textContent = 'No se pudo preparar el reconocimiento de voz.';
     $('boot-error').hidden = false;
     $('boot-error').textContent = e.download
-      ? 'La descarga se interrumpió. Lo ya descargado queda guardado: pulse «Reintentar» para continuar donde quedó, o «Continuar» para intentarlo de nuevo al pulsar Empezar.'
-      : 'Pulse «Reintentar», o «Continuar» para usar la aplicación (al pulsar Empezar se usará el modelo ligero si el principal no carga).';
+      ? 'La descarga se interrumpió. Lo ya descargado queda guardado: pulse «Reintentar» para continuar donde quedó, o «Continuar» para intentarlo de nuevo al pulsar Iniciar.'
+      : 'Pulse «Reintentar», o «Continuar» para usar la aplicación (al pulsar Iniciar se usará el modelo ligero si el principal no carga).';
     $('boot-retry').hidden = false;
     $('boot-go').disabled = false; $('boot-go').textContent = 'Continuar';
     return;
@@ -3356,11 +3426,11 @@ async function runBoot() {
   boot.el.dataset.state = pending ? 'loading' : 'ready';
   $('boot-title').textContent = 'Interpreter Pro está listo';
   $('boot-sub').textContent = pending
-    ? 'Ya puede empezar. Lo que falta se sigue descargando en segundo plano y se usará en cuanto termine.'
+    ? 'Ya puede usarlo. Lo que falta se sigue descargando en segundo plano y se usará en cuanto termine.'
     : 'Todo está preparado en este equipo.';
   $('boot-go').disabled = false;
-  $('boot-go').textContent = first && !clicked ? 'Empezar a usar Interpreter Pro' : 'Continuar';
-  // Después de pulsar «Empezar», y las siguientes veces, la pantalla se cierra sola (con lo que falte en segundo plano).
+  $('boot-go').textContent = first && !clicked ? 'Abrir Interpreter Pro' : 'Continuar';
+  // Después de pulsar Iniciar, y las siguientes veces, la pantalla se cierra sola (con lo que falte en segundo plano).
   if (!first || clicked) setTimeout(bootClose, 350);
   Promise.all(optional).then(() => {
     if (![...boot.rows.values()].some((r) => r.st === 'run' || r.st === 'bg')) {
@@ -3427,4 +3497,4 @@ privacyUI = initPrivacyUI({
 });
 
 // Para pruebas automáticas.
-window.__ip = { engines, get floating() { return floating; }, get floatingEs() { return floatingEs; }, translator, historyUI, setNav, startRecording, stop, get recording() { return recording; }, transcript, settings, asr, segmenter, capture, onSamples, onResult, commitFinal, correctLines, openFloating, MOBILE, corrector, dock, undock, showWorkspace, showCover, openCable, setStatus, showNote };
+window.__ip = { engines, get floating() { return floating; }, get floatingEs() { return floatingEs; }, translator, historyUI, setNav, startRecording, stop, get recording() { return recording; }, transcript, settings, asr, segmenter, capture, onSamples, onResult, commitFinal, correctLines, openFloating, MOBILE, corrector, dock, undock, showWorkspace, showCover, pause, resume, finish, get paused() { return paused; }, openCable, setStatus, showNote };

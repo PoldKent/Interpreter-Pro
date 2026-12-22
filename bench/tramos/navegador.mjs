@@ -51,7 +51,7 @@ await page.route('**/js/asr-worker.js', (r) => r.fulfill({ status: 200, contentT
     } else if (m.type === 'transcribe') setTimeout(() => self.postMessage({ type: 'result', id: m.id, kind: m.kind, segment: m.segment, text: '', lang: '', ms: 500, seconds: m.audio.length / 16000 }), 500);
   };` }));
 await page.goto('http://127.0.0.1:8123/');
-await page.locator('#workspace [data-action="start"], [data-action="start"]').first().click();
+await page.locator('[data-action="start"]:visible').first().click();
 await page.waitForFunction(() => /corrección con/.test(document.getElementById('engine-info').textContent), null, { timeout: 120000 }).catch(() => {});
 ok('corrección con la tarjeta gráfica (simulada) activa', await page.evaluate(() => /corrección con/.test(document.getElementById('engine-info').textContent)));
 await page.waitForTimeout(SECONDS * 1000);

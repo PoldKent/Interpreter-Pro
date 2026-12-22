@@ -116,6 +116,13 @@ export async function deleteTextSessions(exceptId = '') {
   for (const s of await listSessions()) if (s.kind === 'text' && s.id !== exceptId) await deleteSession(s.id);
 }
 
+// Segundos de audio desde el inicio del registro hasta el momento t: las pausas no se graban, así que no cuentan.
+export function audioPos(s, t) {
+  let ms = t - s.start;
+  for (const p of s.pauses || []) if (t > p.at) ms -= Math.min(t, p.until || Infinity) - p.at;
+  return Math.max(0, ms / 1000);
+}
+
 // Una sesión de escucha en curso.
 export class Recording {
   // stream: MediaStream de audio (1 o 2 canales); stereo: true si lleva micrófono y sistema por separado.
@@ -167,6 +174,20 @@ export class Recording {
     this._timer = setInterval(() => this.save(), 15000);
   }
 
+  // Pausa y reanudación de la sesión: el audio deja de grabarse y sigue después en el mismo archivo.
+  pause() {
+    if (!this.rec || this.rec.state !== 'recording') return;
+    this.rec.pause();
+    (this.session.pauses ||= []).push({ at: Date.now() });
+    this.save();
+  }
+  resume() {
+    if (!this.rec || this.rec.state !== 'paused') return;
+    this.endPause();
+    this.rec.resume();
+  }
+  endPause() { const p = (this.session.pauses || []).at(-1); if (p && !p.until) p.until = Date.now(); }
+
   // «Limpiar historial» con el registro en curso: se vacía y sigue con lo que se diga desde ahora.
   clear() { this.lines.clear(); this.saved = false; return deleteSession(this.id); }
 
@@ -181,7 +202,7 @@ export class Recording {
     if (!line || line.pending) return;
     if (removed) { this.lines.delete(line.id); return; }
     const begin = line.start || line.t;
-    this.lines.set(line.id, { t: line.t, offset: Math.max(0, (begin - this.start) / 1000), lang: line.lang, text: line.text, ...(line.tr ? { tr: line.tr } : {}) });
+    this.lines.set(line.id, { t: line.t, offset: audioPos(this.session, begin), lang: line.lang, text: line.text, ...(line.tr ? { tr: line.tr } : {}) });
     if (this.text && !this.saved) this.save();
   }
 
@@ -196,6 +217,7 @@ export class Recording {
 
   async stop() {
     clearInterval(this._timer);
+    this.endPause();
     if (this.rec && this.rec.state !== 'inactive') {
       await new Promise((resolve) => { this.rec.addEventListener('stop', resolve, { once: true }); this.rec.stop(); });
     }

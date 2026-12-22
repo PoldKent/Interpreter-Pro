@@ -54,8 +54,8 @@ El botón «Copiar texto» copia todo el texto de una vez, sin etiquetas ni hora
 ## Uso
 
 1. Abra **[poldkent.github.io/Interpreter-Pro](https://poldkent.github.io/Interpreter-Pro/)** en Chrome o Edge.
-2. En la portada, elija dónde ver los subtítulos: **En esta ventana** (junto a los ajustes) o **Ventana flotante** (siempre visible sobre las demás aplicaciones). Se puede cambiar en cualquier momento, también mientras se escucha, con los botones «Ventana flotante» y «Acoplar».
-3. Pulse **Empezar**. Para guardar también el audio, active antes «Registrar audio», debajo del botón. La primera vez, la aplicación pregunta qué desea subtitular: el sonido del equipo, el micrófono o ambos. Puede cambiarse después con «Cambiar» en la portada o en Ajustes → Audio.
+2. En la barra superior, elija dónde ver los subtítulos con el botón **Ventana flotante**: activado, en una ventana siempre visible sobre las demás aplicaciones; desactivado, en esta misma ventana, junto a los ajustes. Se puede cambiar en cualquier momento, también mientras se escucha. Con la ventana flotante abierta, la página muestra solo el estado de la sesión, sin repetir el texto.
+3. Pulse **Iniciar**. Mientras se escucha, **Pausar** deja de escuchar sin cerrar la sesión (**Reanudar** sigue en el mismo registro) y **Finalizar** la cierra. Para guardar también el audio, elija antes «El texto y el audio» en el botón «Solo el texto» de la barra superior. La primera vez, la aplicación pregunta qué desea subtitular: el sonido del equipo, el micrófono o ambos. Puede cambiarse después con «Cambiar» en la portada o en Ajustes → Audio.
 4. Si eligió el sonido del equipo en el navegador, una guía ilustrada indica cómo compartirlo: pulse **Compartir el sonido**, elija **«Toda la pantalla»**, active **«Compartir también el audio del sistema»** (viene desactivado) y pulse **«Compartir»**. Si falta un paso, la guía señala cuál.
 5. La primera vez se descargan los modelos; las siguientes veces se cargan desde el equipo.
 
@@ -83,16 +83,16 @@ Cómo usarlo:
 
 1. Descargue **InterpreterPro-Windows.zip** del [último release](https://github.com/PoldKent/Interpreter-Pro/releases/latest).
 2. Descomprímalo y abra `InterpreterPro.exe`, dentro de la carpeta InterpreterPro. No se instala nada: la carpeta solo contiene el programa, seis bibliotecas de Windows que necesita a su lado y las instrucciones.
-3. Pulse Empezar como en la página web.
+3. Pulse Iniciar como en la página web.
 
 El historial, los ajustes y los modelos se guardan en la carpeta «datos», junto al programa, así que la carpeta puede copiarse a otro equipo o a una memoria USB. El programa comprueba al abrirse, y cada 6 horas, si hay una versión nueva; la descarga en segundo plano y ofrece «Reiniciar y actualizar», nunca en medio de una transcripción. Para usar Live Captions, configúrelo antes con el inglés y el español descargados (Live Captions → Ajustes → Cambiar idioma). Más detalles en [`windows/InterpreterPro/LEEME.txt`](windows/InterpreterPro/LEEME.txt).
 
 ### Historial: solo el texto, o el texto y el audio
 
-Los subtítulos y el Historial son una sola vista (y un botón «Historial» en la portada): debajo del texto en vivo sigue «Todo el texto», agrupado por día, con búsqueda; el botón «Registro» muestra cada registro por separado. Lo que se guarda se elige en Ajustes → Historial.
+Los subtítulos y el Historial son una sola vista: debajo del texto en vivo sigue «Todo el texto», agrupado por día, con búsqueda; el botón «Registro» muestra cada registro por separado. Lo que se guarda se elige en la barra superior o en Ajustes → Historial.
 
-- **Solo el texto** (predeterminado): cada sesión queda en el Registro con la hora de cada frase. «Registro nuevo», en la portada, decide si cada *Empezar* crea uno o continúa el último; mientras se escucha, «Nuevo registro» separa dos llamadas sin detener.
-- **El texto y el audio** (o «Registrar audio» en la portada): al pulsar *Empezar* se guarda también el audio. Cada registro, por ejemplo cada llamada, se guarda por separado con su texto y una copia del audio original en Opus: unos 11 MB por hora con una fuente y 14 MB por hora con dos (estéreo, con el micrófono a la izquierda y el sistema a la derecha).
+- **Solo el texto** (predeterminado): cada sesión queda en el Registro con la hora de cada frase. «Registro nuevo» o «Continuar el último» decide qué ocurre al pulsar *Iniciar*; mientras se escucha, «Nuevo registro» separa dos llamadas sin finalizar.
+- **El texto y el audio**: al pulsar *Iniciar* se guarda también el audio; lo que ocurre durante una pausa no se guarda. Cada registro, por ejemplo cada llamada, se guarda por separado con su texto y una copia del audio original en Opus: unos 11 MB por hora con una fuente y 14 MB por hora con dos (estéreo, con el micrófono a la izquierda y el sistema a la derecha).
   - En el **Historial** puede escucharlo: seleccione una frase y pulse «Escuchar desde aquí», o pulse su hora. La frase que suena queda resaltada. También puede cambiarle el nombre, descargar el texto o el audio, o borrarlo.
   - Puede activar el borrado automático de los registros con más de 7, 30, 90 o 365 días.
 - Todo se guarda solo en este equipo (almacenamiento del navegador). Si borra los datos de navegación, también se borran los registros: exporte los importantes.
@@ -102,7 +102,7 @@ Los subtítulos y el Historial son una sola vista (y un botón «Historial» en 
 
 Se configura en Ajustes → Privacidad y datos.
 
-- **Compartir información técnica para mejorar la aplicación** (opcional, desactivado de forma predeterminada). Al detener los subtítulos se envía un informe anónimo que permite saber en qué equipos la aplicación funciona bien y en cuáles va lenta:
+- **Compartir información técnica para mejorar la aplicación** (opcional, desactivado de forma predeterminada). Al finalizar la sesión se envía un informe anónimo que permite saber en qué equipos la aplicación funciona bien y en cuáles va lenta:
   - Equipo: sistema operativo, navegador, número de núcleos, memoria (redondeada por el navegador), tarjeta gráfica y, si la persona lo escribe, el modelo del equipo (por ejemplo, «Asus Zenbook UX32VD»; los navegadores de ordenador no lo informan).
   - Configuración: perfil de reconocimiento, fuente de audio (micrófono, sistema o ambos, y si el sistema llega por cable virtual, Mezcla estéreo o pantalla compartida), idioma y modo del historial.
   - Tiempos: carga de los modelos y megabytes descargados, tiempo desde que termina cada frase hasta que se muestra (mediana, percentil 90 y máximo), velocidad de cada modelo, prueba de la tarjeta gráfica, corrección de Whisper, errores y avisos técnicos.

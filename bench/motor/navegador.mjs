@@ -79,7 +79,7 @@ await page.route('**/js/asr-worker.js', (r) => r.fulfill({ status: 200, contentT
     self.postMessage({ type: 'result', id: m.id, kind: m.kind, segment: m.segment, text, lang: m.hint || 'en', parts, ms: delay, seconds: m.audio.length / 16000 });
   };` }));
 await page.goto('http://127.0.0.1:8123/');
-await page.locator('#workspace [data-action="start"], [data-action="start"]').first().click();
+await page.locator('[data-action="start"]:visible').first().click();
 const infos = [];
 for (let i = 0; i < 600; i++) {
   const t = await page.evaluate(() => document.getElementById('engine-info').textContent).catch(() => '');

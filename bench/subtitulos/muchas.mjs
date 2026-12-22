@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { serve } from '../lc-hybrid/servidor.mjs';
 import { DualStream, KrokoStream } from '../../js/kroko.js';
+import { Slowdown } from '../../js/slowdown.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -35,6 +36,13 @@ const toks = (text, t0) => text.split(' ').map((w, i) => ({ tok: ` ${w}`, t: t0 
   s.accept(new Float32Array(16000 * 5));
   const g = s.skipLate();
   check(g.from === 0 && Math.abs(g.to - 3.84) < 1e-9 && s.ready() && s.behind < 1.28 && s.offset === 96, 'atrasado, sigue en el último bloque completo y con el mismo reloj');
+}
+{
+  const s = new Slowdown(); s.cpu = 'critical';
+  s.block('front', 400, 1.28); s.block('hidden', 1600, 1.28);
+  check(s.text() === '', 'sin atascos no se muestra nada');
+  s.skipped('hidden', 2.56, 1e12); s.skipped('hidden', 2.56, 1e12 + 5000); s.skipped('front', 1.28, 1e12 + 60000);
+  check(s.stalls.length === 2 && /delante 0,31, oculta o minimizada 1,25/.test(s.text()) && /ventana oculta o minimizada, procesador del equipo al límite/.test(s.text()), 'los atascos se explican');
 }
 
 const PORT = 8131;

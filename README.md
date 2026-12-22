@@ -26,6 +26,7 @@ El botón «Copiar texto» copia todo el texto de una vez, sin etiquetas ni hora
 | ⚡ **Texto mientras se habla, con o sin tarjeta gráfica** | Las palabras aparecen aproximadamente un segundo después de decirlas, también en un portátil de 2012 con 4 GB (Intel Core i5/i7 de 3.ª generación). Con una tarjeta gráfica rápida, Whisper large-v3-turbo corrige cada frase sin detener el texto en vivo. |
 | 🪟 **En esta ventana o flotante** | Los subtítulos se muestran junto a los ajustes o en una ventana flotante siempre visible; se cambia con un clic, también mientras se escucha. El inglés y el español pueden ir juntos, en dos columnas o en dos ventanas flotantes. |
 | 📋 **Texto fácil de copiar** | «Copiar texto» lo copia todo de una vez; una parte se selecciona y se copia con Ctrl+C. El texto nuevo no interrumpe una selección activa. |
+| ☎️ **Datos dictados** | Los correos, teléfonos y direcciones que se dictan aparecen en su forma (nombre@yahoo.com, 305-555-0198), en inglés y en español. Conviene confirmarlos siempre con la persona. |
 | 💾 **Historial** | «Solo el texto» (un historial continuo) o «El texto y el audio» (cada llamada por separado, con su texto y una copia del audio, que se escucha desde la frase elegida). |
 | 🔇 **Reducción de ruido** | RNNoise limpia el micrófono dentro de la aplicación, sin instalar nada. Opcionalmente limpia también el sonido del equipo, para escuchar con música de fondo. |
 | 🔒 **Privacidad** | El audio, el texto y las grabaciones no salen del equipo. Compartir información técnica para el desarrollo es opcional y anónimo, y todo lo guardado se borra con un botón. |
@@ -207,6 +208,7 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 | `prueba.html` | Prueba de precisión y velocidad (estándar, exigente o audio propio) |
 | `js/bench-*.js` | Prueba de precisión: motor, referencias, medición del texto en vivo, decisión Kroko o Whisper y Live Captions |
 | `js/engine-lock.js` | Aviso cuando otra pestaña de Interpreter Pro ya está trabajando |
+| `js/dictation.js`, `js/dictation-words.js` | Correos, teléfonos y direcciones dictados: palabras que se buscan con ventaja y forma en que se escriben |
 | `js/level.js` | Iguala el volumen del micrófono y del sonido del equipo antes de mezclarlos |
 | `js/lc-bridge.js` | Conexión con el programa para Windows (mensajes con la ventana WebView2) |
 | `js/lc-hybrid.js` | Modo híbrido de Windows 11: texto en vivo de Live Captions y frase definitiva de Interpreter Pro |

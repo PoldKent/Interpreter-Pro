@@ -2,6 +2,28 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.15.0] - 2026-12-22
+
+### Correos, teléfonos y direcciones dictados
+- Los datos dictados se escriben en su forma: `kds40@yahoo.com`, `305-555-0198`, `7079 Park Road, apartment 4B, zip code 33125`, `Calle Flores, número 1234`. Funciona en inglés y en español, en el texto en vivo y en el definitivo, y entiende el deletreo («Kilo Delta Sierra», «B as in boy», «V de Victor», «raya baja», «guion bajo»).
+- Mientras se dicta un dato, el reconocimiento busca con más cuidado las cifras, las letras y los servicios de correo: antes se perdían sobre todo las cifras repetidas («three three», «cero cero»).
+- Una pausa corta entre grupos de cifras ya no parte el dato en dos líneas.
+- No se completa nada: si falta una cifra, el teléfono sale sin ella y sin guiones. Un correo dudoso se deja con las palabras oídas. Solo se corrige el nombre de un servicio de correo conocido que salió casi igual («hotmill.com»).
+- Con corrección de la tarjeta gráfica: un teléfono escrito en cifras por Whisper y con palabras por Kroko ya cuenta como el mismo texto; antes la versión de Whisper podía descartarse.
+- Medido solo con el procesador:
+
+| Prueba | Antes | Ahora |
+| --- | --- | --- |
+| Datos bien escritos en pantalla (144 dictados sintéticos, sonido de teléfono) | 0 | 84 |
+| De ellos, teléfonos (48) | 0 | 32 |
+| Direcciones (48) | 0 | 32 |
+| Correos (48) | 0 | 20 |
+| Con aspecto correcto pero equivocados | 0 | 3 |
+| Correo de una llamada real (letras cambiadas aquí) | `KDS for zero at Yahoo.com` | `kds40@yahoo.com` |
+
+- En seis grabaciones de llamadas reales, el error del resto del texto queda igual (diferencias de 0,3 puntos o menos).
+- Pruebas nuevas: `bench/dictado/`.
+
 ## [1.14.0] - 2026-12-22
 
 ### Inglés y español por separado

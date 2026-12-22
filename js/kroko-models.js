@@ -7,13 +7,13 @@ export const KROKO_MODELS = {
     dir: 'sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06',
     repo: 'https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06/resolve/main/',
     sizes: { encoder: 70092599, decoder: 617488, joiner: 336817, tokens: 6310 },
-    meta: { ...COMMON, num_encoder_layers: '2,2,3,4,3,2', encoder_dims: '192,256,384,512,384,256' },
+    meta: { ...COMMON, lang: 'en', num_encoder_layers: '2,2,3,4,3,2', encoder_dims: '192,256,384,512,384,256' },
   },
   es: {
     dir: 'sherpa-onnx-streaming-zipformer-es-kroko-2025-08-06',
     repo: 'https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-es-kroko-2025-08-06/resolve/main/',
     sizes: { encoder: 154878102, decoder: 617488, joiner: 336817, tokens: 6385 },
-    meta: { ...COMMON, num_encoder_layers: '2,2,4,5,4,2', encoder_dims: '192,256,512,768,512,256' },
+    meta: { ...COMMON, lang: 'es', num_encoder_layers: '2,2,4,5,4,2', encoder_dims: '192,256,512,768,512,256' },
   },
 };
 

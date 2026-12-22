@@ -4,6 +4,8 @@
 // Al cerrarse cada frase se elige el idioma con las palabras que cada modelo escribió en ese tramo.
 // Este archivo no depende del navegador: el mismo código se usa en el banco de pruebas (bench/) con Node.js.
 
+import { DICT_WORDS, isDictating } from './dictation-words.js';
+
 const SR = 16000;
 const FRAME_LEN = 400, FRAME_SHIFT = 160, N_FFT = 512, N_MELS = 80;
 const PREEMPH = 0.97, LOW_FREQ = 20, HIGH_FREQ = SR / 2 - 400;
@@ -112,11 +114,19 @@ export async function createKroko(ort, files, opts = {}) {
   // meta: metadatos del codificador (ONNX Runtime Web no los expone; ver KROKO_MODELS en kroko-worker.js).
   const { meta } = opts;
   return {
-    ort, encoder, decoder, joiner, syms, unk,
+    ort, encoder, decoder, joiner, syms, unk, decCache: new Map(), lang: opts.lang || meta.lang,
     T: Number(meta.T), shift: Number(meta.decode_chunk_len), // bloque de 141 cuadros (1,28 s + margen), avance 128
     inputs: encoder.inputNames, outputs: encoder.outputNames, stateShapes: stateShapes(meta),
   };
 }
+
+// Búsqueda para datos dictados: hipótesis a la vez, ventaja por letra y margen de los candidatos.
+// Ajustado y comprobado con bench/dictado.
+export const DICT_BEAM = { size: 4, bonus: 0.5, range: 8, oh: 5 };
+const DICT_HOLD = 4; // segundos que dura el modo de dictado después de la última señal
+const DICT_TAIL = 40; // letras del final del texto en las que se busca la señal
+let DICTATION = true;
+export const setDictation = (on) => { DICTATION = on; }; // solo para las pruebas
 
 // Estado inicial del codificador (todo ceros), con lote de 1.
 function initStates(model) {
@@ -133,17 +143,32 @@ function initStates(model) {
 export class KrokoStream {
   constructor(model) {
     this.m = model; this.fb = new OnlineFbank(); this.feats = []; this.base = 0; // índice del primer cuadro guardado
-    this.processed = 0; this.states = initStates(model); this.ctx = [-1, 0]; this.decOut = null; this.offset = 0;
+    this.processed = 0; this.states = initStates(model); this.ctx = [-1, 0]; this.offset = 0;
+    this.tail = ''; this.word = null; this.dictUntil = -1; // dictado de correos, teléfonos y direcciones
   }
   accept(samples) { this.fb.accept(samples); for (const f of this.fb.frames()) this.feats.push(f); }
   // Segundos de audio cuyo texto ya es definitivo.
   get until() { return this.processed * 0.01; }
   ready() { return this.processed + this.m.T < this.base + this.feats.length; }
-  async runDecoder() {
-    const { ort } = this.m;
-    const y = new ort.Tensor('int64', BigInt64Array.from(this.ctx.map(BigInt)), [1, 2]);
-    const r = await this.m.decoder.run({ [this.m.decoder.inputNames[0]]: y });
-    this.decOut = r[this.m.decoder.outputNames[0]];
+  // Salida del decodificador para los dos últimos símbolos (se guardan las ya calculadas: es la misma siempre).
+  async decoderFor(ctx) {
+    const key = ctx[0] * 65536 + ctx[1];
+    let out = this.m.decCache.get(key);
+    if (!out) {
+      const { ort } = this.m;
+      const y = new ort.Tensor('int64', BigInt64Array.from(ctx.map(BigInt)), [1, 2]);
+      const r = await this.m.decoder.run({ [this.m.decoder.inputNames[0]]: y });
+      out = r[this.m.decoder.outputNames[0]];
+      if (this.m.decCache.size > 2000) this.m.decCache.clear();
+      this.m.decCache.set(key, out);
+    }
+    return out;
+  }
+  async joinerFor(frame, dim, ctx) {
+    const { ort, joiner } = this.m;
+    const e = new ort.Tensor('float32', frame, [1, dim]);
+    const r = await joiner.run({ [joiner.inputNames[0]]: e, [joiner.inputNames[1]]: await this.decoderFor(ctx) });
+    return r[joiner.outputNames[0]].data;
   }
   // maxChunks: bloques que se procesan como máximo en esta llamada (por defecto, todos los disponibles).
   async decode(maxChunks = Infinity) {
@@ -161,26 +186,87 @@ export class KrokoStream {
       // Se descartan los cuadros que ya no se usarán.
       const drop = this.processed - this.base;
       if (drop > 0) { this.feats.splice(0, drop); this.base = this.processed; }
-      if (!this.decOut) await this.runDecoder();
       const frames = enc.dims[1], dim = enc.dims[2];
-      for (let t = 0; t < frames; t++) {
-        const e = new ort.Tensor('float32', enc.data.subarray(t * dim, (t + 1) * dim), [1, dim]);
-        const jr = await this.m.joiner.run({ [this.m.joiner.inputNames[0]]: e, [this.m.joiner.inputNames[1]]: this.decOut });
-        const logit = jr[this.m.joiner.outputNames[0]].data;
-        let y = 0, best = logit[0];
-        for (let k = 1; k < logit.length; k++) if (logit[k] > best) { best = logit[k]; y = k; }
-        if (y !== 0 && y !== this.m.unk) {
-          // Log-probabilidad con temperatura 2, como sherpa-onnx (ys_probs).
-          let mx = -Infinity; for (let k = 0; k < logit.length; k++) mx = Math.max(mx, logit[k] / 2);
-          let z = 0; for (let k = 0; k < logit.length; k++) z += Math.exp(logit[k] / 2 - mx);
-          toks.push({ tok: this.m.syms[y], t: +((this.offset + t) * OUT_SHIFT).toFixed(2), lp: logit[y] / 2 - mx - Math.log(z) });
-          this.ctx = [this.ctx[1], y];
-          await this.runDecoder();
-        }
-      }
+      const got = await this.search(enc.data, frames, dim);
+      toks.push(...got);
       this.offset += frames;
     }
     return toks;
+  }
+  // Texto de un bloque. Lo normal es quedarse en cada instante con el símbolo más probable. Si se está dictando un
+  // correo, un teléfono o una dirección (ver js/dictation-words.js), el bloque se busca de nuevo con varias
+  // hipótesis a la vez y con ventaja para las palabras del dictado.
+  async search(data, frames, dim) {
+    const ctx0 = this.ctx;
+    let toks = await this.greedy(data, frames, dim);
+    const now = this.offset * OUT_SHIFT;
+    const tail = (this.tail + toks.map((x) => x.tok).join('')).slice(-90);
+    if (DICTATION && isDictating(tail.slice(-DICT_TAIL), this.m.lang)) this.dictUntil = now + DICT_HOLD;
+    if (DICTATION && this.m.lang && now < this.dictUntil) {
+      this.ctx = ctx0;
+      toks = await this.beam(data, frames, dim);
+    } else this.word = null;
+    this.tail = (this.tail + toks.map((x) => x.tok).join('')).slice(-90);
+    return toks;
+  }
+  async greedy(data, frames, dim) {
+    const toks = [];
+    for (let t = 0; t < frames; t++) {
+      const logit = await this.joinerFor(data.subarray(t * dim, (t + 1) * dim), dim, this.ctx);
+      let y = 0, best = logit[0];
+      for (let k = 1; k < logit.length; k++) if (logit[k] > best) { best = logit[k]; y = k; }
+      if (y !== 0 && y !== this.m.unk) {
+        toks.push(this.piece(logit, y, t));
+        this.ctx = [this.ctx[1], y];
+      }
+    }
+    return toks;
+  }
+  // Log-probabilidad con temperatura 2, como sherpa-onnx (ys_probs).
+  piece(logit, y, t) {
+    let mx = -Infinity; for (let k = 0; k < logit.length; k++) mx = Math.max(mx, logit[k] / 2);
+    let z = 0; for (let k = 0; k < logit.length; k++) z += Math.exp(logit[k] / 2 - mx);
+    return { tok: this.m.syms[y], t: +((this.offset + t) * OUT_SHIFT).toFixed(2), lp: logit[y] / 2 - mx - Math.log(z) };
+  }
+  // Búsqueda por haz con ventaja (B.bonus por letra) para las palabras que empiezan como una del dictado. La ventaja
+  // se retira si la palabra acaba siendo otra. El audio manda: una palabra que no suena parecido no la gana.
+  async beam(data, frames, dim) {
+    const B = DICT_BEAM, words = DICT_WORDS[this.m.lang], syms = this.m.syms;
+    if (this.word == null) this.word = (this.tail.match(/[^\s]*$/) || [''])[0].toLowerCase();
+    let hyps = [{ ctx: this.ctx, lp: 0, kept: 0, word: this.word, toks: null }];
+    const gain = (w) => (w && words.prefixes.has(w) ? w.length * B.bonus : 0);
+    const size = (w) => (w === 'oh' ? B.oh : w.length); // «oh» (cero) es tan corta que sin esto sale «or» o «of»
+    const full = (w) => { const x = w.replace(/[.,;:!?-]+$/, ''); return words.words.has(x) ? size(x) * B.bonus : 0; };
+    const base = gain(this.word);
+    const total = (h) => h.lp + h.kept + Math.max(gain(h.word), full(h.word)) - base;
+    for (let t = 0; t < frames; t++) {
+      const frame = data.subarray(t * dim, (t + 1) * dim);
+      const next = new Map();
+      const put = (h) => {
+        const k = h.key, o = next.get(k);
+        if (!o) next.set(k, h);
+        else { const m = Math.max(o.lp, h.lp); const lp = m + Math.log(Math.exp(o.lp - m) + Math.exp(h.lp - m)); if (h.lp > o.lp) next.set(k, h); next.get(k).lp = lp; }
+      };
+      for (const h of hyps) {
+        const logit = await this.joinerFor(frame, dim, h.ctx);
+        let mx = -Infinity; for (let k = 0; k < logit.length; k++) if (logit[k] > mx) mx = logit[k];
+        let z = 0; for (let k = 0; k < logit.length; k++) z += Math.exp(logit[k] - mx);
+        const norm = mx + Math.log(z);
+        put({ ...h, key: h.key || '', lp: h.lp + logit[0] - norm });
+        for (let y = 1; y < logit.length; y++) {
+          if (y === this.m.unk || logit[y] < mx - B.range) continue;
+          const tok = syms[y], starts = /^\s/.test(tok);
+          const word = (starts ? tok.trim() : h.word + tok).toLowerCase();
+          put({ ctx: [h.ctx[1], y], lp: h.lp + logit[y] - norm, kept: h.kept + (starts ? full(h.word) : 0), word,
+            key: `${h.key || ''},${y}`, toks: { prev: h.toks, logit, y, t } });
+        }
+      }
+      hyps = [...next.values()].sort((a, b) => total(b) - total(a)).slice(0, B.size);
+    }
+    const best = hyps[0], out = [];
+    for (let n = best.toks; n; n = n.prev) out.push(this.piece(n.logit, n.y, n.t));
+    this.ctx = best.ctx; this.word = best.word;
+    return out.reverse();
   }
 }
 

@@ -238,12 +238,12 @@ async function detectLang(encoder_outputs, input_features) {
   const vocab = logits.dims.at(-1);
   const data = logits.data;
   const base = data.length - vocab;
-  const lang = data[base + langIds.es] > data[base + langIds.en] ? 'es' : 'en';
+  const margin = data[base + langIds.en] - data[base + langIds.es]; // > 0 inglés
   // Libera la caché de este paso (en GPU no se libera sola).
   for (const [k, t] of Object.entries(out)) {
     if (k !== 'logits' && t && typeof t.dispose === 'function') t.dispose();
   }
-  return lang;
+  return { lang: margin >= 0 ? 'en' : 'es', margin };
 }
 
 async function decode(input_features, encoder_outputs, language, seconds, withScore) {
@@ -270,7 +270,7 @@ async function decode(input_features, encoder_outputs, language, seconds, withSc
 }
 
 async function transcribe({ audio, lang, kind, hint }) {
-  const r = await transcribeOnce(audio, lang, kind, hint);
+  const r = await transcribeOnce(audio, lang, kind, hint, null, kind === 'final' && lang === 'auto');
   if (kind !== 'final') return r;
   // Frase con los dos idiomas sin pausa: poco texto para su duración. Se corta en la pausa interna más
   // larga y cada parte se transcribe con su propio idioma detectado.
@@ -298,7 +298,9 @@ async function transcribe({ audio, lang, kind, hint }) {
 // hint: idioma que el motor en vivo (Kroko) ya mostró para esta frase. Si la detección de Whisper no coincide,
 // se sigue la pista: Kroko reconoce el idioma de forma fiable y Whisper, en algunas tarjetas gráficas, no.
 // t (opcional): se rellena con los milisegundos de cada paso, para el desglose de la prueba de velocidad.
-async function transcribeOnce(audio, lang, kind, hint, t) {
+// checkHint: comprobar una pista de español (solo en la corrección de una frase entera; un tramo suelto es muy corto).
+const HEARD_EN = 3; // medido con 38 frases en inglés con acento: 36 pasan de 3; en 76 en español, ninguna pasa de 0,5
+async function transcribeOnce(audio, lang, kind, hint, t, checkHint = false) {
   let t0 = performance.now();
   const lap = (k) => { if (t) { const now = performance.now(); t[k] = Math.round(now - t0); t0 = now; } };
   const inputs = await processor(audio);
@@ -316,9 +318,13 @@ async function transcribeOnce(audio, lang, kind, hint, t) {
   // operaciones se encolan y terminan al leer un resultado).
   if (t) { try { await encoder_outputs.ort_tensor?.getData?.(); } catch (e) { /* ya en la CPU */ } }
   lap('codificador');
-  // Con la pista de Kroko (que reconoce el idioma de forma fiable) no se detecta el idioma: el resultado se
-  // descartaba igualmente y costaba una pasada más del decodificador.
-  let language = hint === 'en' || hint === 'es' ? hint : await detectLang(encoder_outputs, input_features);
+  // Con la pista de Kroko no se detecta el idioma, salvo en una frase entera marcada como español: el inglés con acento
+  // hispano a veces llega con esa pista y Whisper, obligado a escribir en español, lo traduce («Thank you for calling»
+  // → «Gracias por llamar»). Si Whisper oye inglés con claridad (HEARD_EN), se transcribe en inglés, y main.js decide
+  // con las dos versiones (chooseFinal).
+  let language = hint;
+  if (hint !== 'en' && hint !== 'es') language = (await detectLang(encoder_outputs, input_features)).lang;
+  else if (hint === 'es' && checkHint && (await detectLang(encoder_outputs, input_features)).margin >= HEARD_EN) language = 'en';
   lap('idioma');
   // Con un solo idioma elegido, lo que esté en el otro no se transcribe.
   if ((lang === 'en' || lang === 'es') && language !== lang) return { text: '', lang: language, score: 0 };

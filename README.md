@@ -211,6 +211,7 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 | `js/bench-*.js` | Prueba de precisión: motor, referencias, medición del texto en vivo, decisión Kroko o Whisper y Live Captions |
 | `js/engine-lock.js` | Aviso cuando otra pestaña de Interpreter Pro ya está trabajando |
 | `js/dictation.js`, `js/dictation-words.js` | Correos, teléfonos y direcciones dictados: palabras que se buscan con ventaja y forma en que se escriben |
+| `js/text-lang.js` | En qué idioma está escrito un texto: decide la etiqueta EN o ES del inglés con acento |
 | `js/level.js` | Iguala el volumen del micrófono y del sonido del equipo antes de mezclarlos |
 | `js/lc-bridge.js` | Conexión con el programa para Windows (mensajes con la ventana WebView2) |
 | `js/lc-hybrid.js` | Modo híbrido de Windows 11: texto en vivo de Live Captions y frase definitiva de Interpreter Pro |

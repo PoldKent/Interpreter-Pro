@@ -5,6 +5,7 @@
 // Este archivo no depende del navegador: el mismo código se usa en el banco de pruebas (bench/) con Node.js.
 
 import { DICT_WORDS, isDictating } from './dictation-words.js';
+import { langEvidence, labelFor } from './text-lang.js';
 
 const SR = 16000;
 const FRAME_LEN = 400, FRAME_SHIFT = 160, N_FFT = 512, N_MELS = 80;
@@ -303,19 +304,34 @@ function dropLeadingPunct(toks) { let k = 0; while (k < toks.length && /^\s*[.,;
 export const textOf = (toks) => toks.map((x) => x.tok).join('').trim();
 const meanLp = (toks) => toks.reduce((s, x) => s + x.lp, 0) / toks.length;
 
-// Devuelve 'en' o 'es'. Medido con las cuatro llamadas reales: el idioma equivocado solo en 10 de 318 frases.
+const share = (words, set) => words.filter((w) => set.has(w)).length / Math.max(1, words.length);
+// > 0 inglés, < 0 español: palabras frecuentes de cada idioma en el texto de su modelo y seguridad media de cada uno.
+function modelScore(en, es) {
+  return (share(wordsIn(textOf(en)), EN_WORDS) - share(wordsIn(textOf(es)), ES_WORDS)) * 2 + (meanLp(en) - meanLp(es));
+}
+// Inglés con acento hispano (v1.18.0): el modelo de español lo entiende y lo escribe en inglés («Thank you for calling
+// Ricoma»), a menudo con más seguridad que el modelo de inglés, y la frase salía en inglés pero marcada como español.
+// Lo que delata el idioma es el texto del modelo de español: si está en inglés, se dijo en inglés. Al revés no vale:
+// el modelo de inglés escribe palabras inglesas sueltas sobre cualquier frase en español.
+// Medido (bench/idioma/etiquetas.mjs): ver el CHANGELOG, 1.18.0.
+const HEARD_ENGLISH = 2;
+
+// Devuelve 'en' o 'es'.
 export function chooseLang(en, es, prev, minWords = 3) {
   const te = textOf(en), ts = textOf(es);
-  // Con menos de 3 palabras no hay bastante información: se mantiene el idioma de la frase anterior.
-  if (prev && Math.max(te.split(/\s+/).filter(Boolean).length, ts.split(/\s+/).filter(Boolean).length) < minWords) return prev;
+  const heard = langEvidence(ts); // en qué idioma está lo que escribió el modelo de español
+  const count = (t) => t.split(/\s+/).filter(Boolean).length;
+  // Con menos de 3 palabras decide una palabra clara del modelo de español («Hello», «gracias»); sin ella («Okay»)
+  // se mantiene el idioma de la frase anterior.
+  if (prev && Math.max(count(te), count(ts)) < minWords) return heard.sum >= 1 ? 'en' : heard.sum <= -1 ? 'es' : prev;
   if (!ts) return 'en';
-  if (!te) return 'es';
-  const we = wordsIn(te), ws = wordsIn(ts);
-  const fe = we.filter((w) => EN_WORDS.has(w)).length / Math.max(1, we.length);
-  const fs = ws.filter((w) => ES_WORDS.has(w)).length / Math.max(1, ws.length);
-  const score = (fe - fs) * 2 + (meanLp(en) - meanLp(es)) + (prev === 'en' ? 0.3 : prev === 'es' ? -0.3 : 0);
+  if (!te) return heard.mean > 0 ? 'en' : 'es';
+  const score = modelScore(en, es) + HEARD_ENGLISH * Math.max(0, heard.mean) + (prev === 'en' ? 0.3 : prev === 'es' ? -0.3 : 0);
   return score >= 0 ? 'en' : 'es';
 }
+// Piezas que se muestran de un tramo en inglés: las del modelo de inglés o, si no escribió nada, las del modelo de
+// español cuando están en inglés.
+const englishToks = (en, es) => (en.length || langEvidence(textOf(es)).mean <= 0 ? en : es);
 
 // Idioma por tramos dentro de una frase: en una consulta con intérprete, una misma frase del detector de voz puede
 // llevar una respuesta corta en un idioma y la interpretación en el otro («Sí, sí. — Yes, yes.»). La frase se parte
@@ -366,10 +382,8 @@ function langScore(en, es) {
   const we = wordsIn(textOf(en)), ws = wordsIn(textOf(es));
   if (!we.length && !ws.length) return 0;
   if (!ws.length) return 1;
-  if (!we.length) return -1;
-  const fe = we.filter((w) => EN_WORDS.has(w)).length / we.length;
-  const fs = ws.filter((w) => ES_WORDS.has(w)).length / ws.length;
-  return (fe - fs) * 2 + (meanLp(en) - meanLp(es));
+  if (!we.length) return langEvidence(textOf(es)).mean > 0 ? 1 : -1;
+  return modelScore(en, es);
 }
 const wordCount = (toks) => wordsIn(textOf(toks)).length;
 function turnCuts(en, es, margin, minWords, depth = 2) {
@@ -482,8 +496,9 @@ export function splitLang(en, es, prev, { gap = SPLIT_GAP, minWords = 3, silence
     if (more.length) cuts = [...cuts, ...more].sort((a, b) => a - b);
   }
   if (!cuts.length) {
-    const lang = chooseLang(en, es, prev, minWords); const text = textOf(lang === 'en' ? en : es);
-    return { text, lang, parts: text ? [{ text, lang }] : [] };
+    const lang = chooseLang(en, es, prev, minWords); const text = textOf(lang === 'en' ? englishToks(en, es) : es);
+    const shown = labelFor(text, lang);
+    return { text, lang: shown, parts: text ? [{ text, lang: shown }] : [] };
   }
   const pieces = (toks) => {
     const out = Array.from({ length: cuts.length + 1 }, () => []);
@@ -506,14 +521,14 @@ export function splitLang(en, es, prev, { gap = SPLIT_GAP, minWords = 3, silence
     const isTail = k && tails.includes(cuts[k - 1]);
     const l = isTail && !a.some(isWord) ? 'es' : isTail && !b.some(isWord) ? 'en' : chooseLang(a, b, lang, minWords);
     langs.push(l);
-    if ((l === 'en' ? a : b).length) lang = l;
+    if ((l === 'en' ? englishToks(a, b) : b).length) lang = l;
   }
   if (edge) fixEdges(pe, ps, langs);
   const groups = []; lang = prev;
   for (let k = 0; k < pe.length; k++) {
     const l = langs[k];
     if (!l) continue;
-    const t = l === 'en' ? pe[k] : ps[k];
+    const t = l === 'en' ? englishToks(pe[k], ps[k]) : ps[k];
     if (!t.length) continue;
     const g = groups[groups.length - 1];
     if (g && g.lang === l) { if (!/^\s/.test(t[0].tok)) g.toks.push({ tok: ' ' }); g.toks.push(...t); } else groups.push({ lang: l, toks: [...t], from: k ? cuts[k - 1] : null });
@@ -521,7 +536,15 @@ export function splitLang(en, es, prev, { gap = SPLIT_GAP, minWords = 3, silence
   }
   // at: segundos (en la escala de las piezas) del corte donde empieza el tramo; null en el primero. Sirve para
   // partir el audio de la frase y corregir cada tramo con Whisper en su idioma (ver main.js, corrector).
-  const parts = groups.map((g, i) => ({ text: textOf(g.toks), lang: g.lang, at: i ? g.from : null })).filter((g) => g.text);
+  const parts = [];
+  groups.forEach((g, i) => {
+    const text = textOf(g.toks); if (!text) return;
+    // El idioma del tramo ya unido se comprueba con su texto; si pasa a ser el del tramo anterior, se unen.
+    const l = labelFor(text, g.lang), last = parts[parts.length - 1];
+    if (last && last.lang === l) last.text += ' ' + text;
+    else parts.push({ text, lang: l, at: i && parts.length ? g.from : null });
+  });
+  if (parts.length) lang = parts[parts.length - 1].lang;
   return { text: parts.map((g) => g.text).join(' '), lang: lang || 'en', parts };
 }
 

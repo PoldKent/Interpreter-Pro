@@ -2,6 +2,22 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.18.0] - 2026-12-22
+
+### El inglés con acento ya no se marca como español
+- Una frase dicha en inglés con acento hispano podía salir escrita en inglés pero con la etiqueta ES y en la columna de español («Thank you for calling Ricoma»). Ocurría sobre todo después de una frase en español. El modelo de español entiende bien ese inglés y lo escribe en inglés, a veces con más seguridad que el modelo de inglés, y la aplicación se quedaba con su etiqueta. Ahora se mira en qué idioma está lo que escribió.
+- Una frase en inglés marcada como español también se le pedía en español a la corrección con tarjeta gráfica, que entonces la traducía («Gracias por llamar a Ricoma»). Ahora Whisper comprueba si oye inglés antes de escribirla en español.
+- Última comprobación en cada frase: un texto claramente en inglés va siempre a inglés, y uno claramente en español, a español. Con un solo idioma elegido en Ajustes no cambia nada.
+- Medido con cuatro llamadas reales en inglés (2 900 palabras) y las piezas de Kroko:
+
+| Palabras en inglés marcadas como español | Antes | Ahora |
+| --- | --- | --- |
+| Llamadas tal como fueron | 92 | 3 |
+| Con una frase en español antes de cada frase (caso difícil) | 265 | 28 |
+
+- La precisión del texto queda casi igual (consulta con intérprete 17,8 → 17,6 %, prueba exigente 11,5 → 10,9 %, llamadas en un idioma entre −0,3 y +0,4 puntos). En la llamada en español, las palabras marcadas como inglés pasan de 40 a 46 (casi todas son la grabación en inglés del principio) y en el caso difícil bajan de 120 a 62. La corrección con una tarjeta gráfica real no se ha podido medir: se probó Whisper en el procesador.
+- Prueba nueva: `bench/idioma/etiquetas.mjs`.
+
 ## [1.17.0] - 2026-12-22
 
 ### Registros también con solo texto

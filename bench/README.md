@@ -11,6 +11,7 @@ Herramientas vigentes:
 | [`altavoces/`](altavoces/README.md) | Sonido de los altavoces en el programa de Windows |
 | [`ruido/`](ruido/README.md) | Reducción de ruido |
 | [`dictado/`](dictado/README.md) | Correos, teléfonos y direcciones dictados |
+| [`idioma/`](idioma/etiquetas.mjs) | Etiqueta de idioma de cada frase: inglés con acento hispano, textos mezclados y traducciones de Whisper |
 | `exigente/` | Generación del audio de la prueba exigente |
 
 Las secciones siguientes son el historial de mediciones de la etapa Moonshine y Parakeet (9 y 10 de diciembre de 2026). Sus scripts (`asr.mjs`, `moon.mjs`, `pk.mjs`, `pipeline.mjs`, `score*.py`, etc.) se retiraron en la versión 1.2.8; siguen en el historial de git (commit `a07ed08`).

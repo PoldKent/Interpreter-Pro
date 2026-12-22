@@ -7,6 +7,7 @@ import { Recording, purgeOlderThan, lastTextSession } from './sessions.js';
 import { initHistoryUI } from './history-ui.js';
 import { DualStream, partPieces, SPLIT_SHIFT } from './kroko.js';
 import { formatDictation, midDictation } from './dictation.js';
+import { labelFor, accentedEnglish } from './text-lang.js';
 import { clean, wordsOf, similarity, spokenLength, textOf, DISJOINT, SHORTER } from './phrase-text.js';
 import { audioRoute, loudOtherOutput } from './audio-route.js';
 import { krokoThreads, KROKO_MODELS } from './kroko-models.js';
@@ -1496,7 +1497,8 @@ function chooseFinal(base, wh) {
   if ((bilingual() || mixed) && wordsOf(p).length >= 4 && spokenLength(w) < SHORTER * spokenLength(p)) return base;
   // Whisper escribió la frase en el otro idioma (la pista del texto en vivo no era el idioma que Kroko eligió al
   // final): suele ser una traducción («la impresora» → «the impressora»).
-  if (!mixed && !wh.split && base.lang && wh.lang && base.lang !== wh.lang) return base;
+  const whLang = labelFor(w, wh.lang);
+  if (!mixed && !wh.split && base.lang && wh.lang && base.lang !== whLang) return base.lang === 'es' && accentedEnglish(p, w) ? wh : base;
   const sim = similarity(p, w);
   if (wordsOf(p).length >= 3 && sim < DISJOINT) {
     console.info('Frase final de Kroko (Whisper no comparte palabras):', { kroko: p, whisper: w, similitud: sim });
@@ -1624,8 +1626,11 @@ function tally(w, used) {
 // Partes de una versión final, ya limpias: una por idioma si la frase cambió de idioma.
 function partsOf(m) {
   return (m.parts && m.parts.length > 1 ? m.parts : [{ text: m.text, lang: m.lang }])
-    .map((p) => ({ text: clean(p.text), lang: p.lang })).filter((p) => p.text);
+    .map((p) => { const text = clean(p.text); return { text, lang: shownLang(text, p.lang) }; }).filter((p) => p.text);
 }
+// Un texto claramente en inglés va siempre a inglés (y uno en español, a español), lo escribiera el modelo que lo
+// escribiera. Con un solo idioma elegido en Ajustes no hay nada que repartir.
+const shownLang = (text, lang) => (settings.lang === 'auto' ? labelFor(text, lang) : lang);
 
 const activeRecording = () => recording || (lastRecording && lastRecording.accepting() ? lastRecording : null);
 // Registro al que pertenece una frase: con un registro recién empezado, las que se dijeron antes son del anterior.

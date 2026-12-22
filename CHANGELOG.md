@@ -2,6 +2,25 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.21.0] - 2026-12-22
+
+### El texto ya no se atrasa en los equipos modestos
+- Con un historial largo, la página dibujaba todas las frases guardadas (hasta 5 000) y las repasaba con cada palabra nueva. En un portátil de 2 núcleos sin tarjeta gráfica eso le quitaba a los modelos el procesador que necesitan. La página de pruebas no carga el historial, así que allí no se notaba. Ahora se dibujan solo las últimas 150; las anteriores aparecen al subir, al buscar y con Ctrl+A o Ctrl+F. El historial las conserva todas.
+- Los indicadores de sonido ya no tienen animaciones continuas, que obligaban a redibujar la página durante toda la llamada.
+- Medido en la aplicación real con los modelos reales, 3 000 frases, la traducción activada y un procesador limitado (% de un núcleo del servidor de pruebas):
+
+| | Antes | Ahora |
+| --- | --- | --- |
+| Página (dibujo y lógica) | 27 % | 5 % |
+| Total de la aplicación | 87 % | 48 % |
+| Frase definitiva | 2,9 s | 1,0 s |
+
+- **Si aun así el equipo no da abasto**, ya no se acumula: cuando esperan más de 2 segundos de audio, los modelos saltan a lo más reciente. Donde falta audio aparece «…», e Información técnica indica cuántos segundos se saltaron. Con un modelo frenado a propósito, el retraso subía sin parar (12,5 s a los 40 s); ahora se queda entre 3 y 4 s. Solo se aplica cuando Kroko trabaja sin corrección con tarjeta gráfica y sin Live Captions.
+- Si la frase se cierra antes de que lleguen sus palabras, se muestran según llegan, sin esperar a la frase definitiva.
+- Al pulsar **Detener**, lo que no esté escrito en 3 segundos se descarta.
+- Si el equipo va al día, el texto reconocido es idéntico al de la versión anterior (comprobado con los dos audios de prueba).
+- Prueba nueva: `bench/subtitulos/muchas.mjs`. No se ha medido todavía en un portátil de 2 núcleos real.
+
 ## [1.20.0] - 2026-12-22
 
 ### La traducción trata de «usted» también sin tarjeta gráfica

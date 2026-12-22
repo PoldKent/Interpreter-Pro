@@ -14,6 +14,7 @@ let model = null;
 let stream = null;
 let lang = 'en';
 let busy = false;
+let late = 0; // segundos de audio atrasado a partir de los que se salta a lo más reciente (0: nunca)
 let fed = 0; // muestras recibidas desde el último reinicio
 
 async function load(msg) {
@@ -54,10 +55,15 @@ async function pump() {
   busy = true;
   try {
     while (stream.ready()) {
-      const s = stream; const t0 = performance.now();
+      const s = stream;
+      // Solo cuenta como atraso el audio que sigue esperando después de recoger todos los mensajes.
+      if (late) { let n; do { n = fed; await new Promise((r) => setTimeout(r, 0)); } while (n !== fed); }
+      if (s !== stream) continue;
+      const gap = late && s.behind > late ? s.skipLate() : null;
+      const t0 = performance.now();
       const toks = await s.decode(1);
       if (s !== stream) continue; // se reinició mientras tanto
-      self.postMessage({ type: 'tokens', lang, toks, until: s.until, received: fed / 16000, ms: Math.round(performance.now() - t0) });
+      self.postMessage({ type: 'tokens', lang, toks, until: s.until, gap, received: fed / 16000, ms: Math.round(performance.now() - t0) });
       if (stream.ready()) await new Promise((r) => setTimeout(r, 0));
     }
   } catch (err) {
@@ -72,6 +78,7 @@ self.onmessage = async (e) => {
   try {
     if (msg.type === 'load') await load(msg);
     else if (msg.type === 'reset') { reset(); self.postMessage({ type: 'tokens', lang, toks: [], until: 0, received: 0, ms: 0, reset: true }); }
+    else if (msg.type === 'late') late = msg.seconds;
     else if (msg.type === 'audio') { stream.accept(msg.samples); fed += msg.samples.length; pump(); }
   } catch (err) {
     self.postMessage({ type: 'error', message: String((err && err.message) || err), ...downloadInfo(err) });

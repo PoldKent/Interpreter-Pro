@@ -151,6 +151,20 @@ export class KrokoStream {
   // Segundos de audio cuyo texto ya es definitivo.
   get until() { return this.processed * 0.01; }
   ready() { return this.processed + this.m.T < this.base + this.feats.length; }
+  // Segundos de audio que esperan, sin contar el bloque que toca ahora.
+  get behind() { return (this.base + this.feats.length - this.processed - this.m.T) * 0.01; }
+  // Descarta los bloques atrasados y sigue desde el más reciente, con una secuencia nueva (los mismos bordes de bloque
+  // y el mismo reloj). Devuelve el tramo que no se escuchó: { from, to } en segundos.
+  skipLate() {
+    const n = Math.floor((this.behind * 100) / this.m.shift);
+    if (n < 1) return null;
+    const from = this.until;
+    this.processed += n * this.m.shift;
+    this.feats.splice(0, this.processed - this.base); this.base = this.processed;
+    this.offset = Math.round((this.processed * 0.01) / OUT_SHIFT);
+    this.states = initStates(this.m); this.ctx = [-1, 0]; this.tail = ''; this.word = null; this.dictUntil = -1;
+    return { from, to: this.until };
+  }
   // Salida del decodificador para los dos últimos símbolos (se guardan las ya calculadas: es la misma siempre).
   async decoderFor(ctx) {
     const key = ctx[0] * 65536 + ctx[1];
@@ -573,12 +587,14 @@ export function partPieces(parts, start, samples, shift = SPLIT_SHIFT) {
 // llamadas reales (20,0 %) y adelanta la frase unos 0,1 s; sin margen se pierde algo (20,2 %).
 export const READY_MARGIN = 0.15;
 
+const GAP = '…';
 export class DualStream {
   // langs: idiomas que se escuchan; con el idioma fijado en Ajustes solo funciona su modelo.
   constructor(langs = ['en', 'es']) {
     this.langs = langs; this.toks = { en: [], es: [] }; this.until = { en: Infinity, es: Infinity };
     for (const l of langs) this.until[l] = 0;
     this.pending = []; this.prev = null; this.lastEnd = 0;
+    this.gaps = []; // tramos que algún modelo no escuchó (ver skip)
     this.turn = SPLIT_TURN; // margen del corte por cambio de idioma (0: sin él)
     this.log = null; // si es una lista, la prueba de precisión guarda aquí las piezas de cada frase definitiva
   }
@@ -589,7 +605,12 @@ export class DualStream {
     const lang = this.langs[0]; const text = textOf(lang === 'en' ? en : es);
     return { text, lang, parts: text ? [{ text, lang }] : [] };
   }
-  add(lang, toks, until) { for (const x of toks) this.toks[lang].push(x); this.until[lang] = until; }
+  add(lang, toks, until) {
+    for (const x of toks) if (!this.gaps.some((g) => x.t > g.from && x.t < g.to)) this.put(lang, x);
+    this.until[lang] = until;
+    const h = this.heard;
+    if (this.gaps.length) this.gaps = this.gaps.filter((g) => g.to > h);
+  }
   // Frase cerrada por el detector de voz: end = segundos desde el inicio de la secuencia.
   endPhrase(id, end, info = {}) { const e = Math.max(end, this.lastEnd); this.pending.push({ id, end: e, info }); this.lastEnd = e; }
   // Piezas de un idioma hasta el final de la frase, sin partir la última palabra.
@@ -613,9 +634,38 @@ export class DualStream {
     }
     return out;
   }
+  // Texto que ya hay de cada frase cerrada que aún no es definitiva: [{ id, text, lang }].
+  waiting() {
+    let from = -Infinity;
+    return this.pending.map((p) => {
+      const of = (l) => dropLeadingPunct(this.toks[l].filter((x) => x.t > from && x.t <= p.end));
+      const { text, parts, lang } = this.split(of('en'), of('es'));
+      from = p.end;
+      return { id: p.id, text, lang: parts.length ? parts[0].lang : lang };
+    });
+  }
+  // Segundos que ya escucharon todos los modelos.
+  get heard() { return Math.min(this.until.en, this.until.es); }
+  // Se quita lo que solo escuchó el modelo que va por delante: sin la versión del otro no se puede elegir el idioma.
+  trim() { const h = this.heard; for (const l of this.langs) this.toks[l] = this.toks[l].filter((x) => x.t <= h); }
+  // Un modelo se atrasó y no escuchó de `from` a `to`: ese tramo no cuenta en ninguno de los dos (con la versión de uno
+  // solo no se puede elegir el idioma) y, con mark, queda señalado con «…» en su frase.
+  skip(from, to, mark) {
+    this.gaps.push({ from, to });
+    for (const l of this.langs) {
+      this.toks[l] = this.toks[l].filter((x) => x.t <= from || x.t >= to);
+      if (mark) this.put(l, { tok: GAP, t: from, lp: -1 });
+    }
+  }
+  put(lang, x) {
+    const a = this.toks[lang]; let n = a.length;
+    while (n > 0 && a[n - 1].t > x.t) n--;
+    if (x.tok === GAP && ((a[n - 1] || {}).tok === GAP || (a[n] || {}).tok === GAP)) return;
+    a.splice(n, 0, x);
+  }
   // Texto provisional de la frase en curso (lo que aún no pertenece a ninguna frase cerrada).
   live() {
-    const after = this.pending.length ? this.pending[this.pending.length - 1].end : -1;
+    const after = this.pending.length ? this.pending[this.pending.length - 1].end : -Infinity;
     const en = dropLeadingPunct(this.toks.en.filter((x) => x.t > after)), es = dropLeadingPunct(this.toks.es.filter((x) => x.t > after));
     const { text, lang, parts } = this.split(en, es);
     return { text, lang, parts };

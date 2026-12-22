@@ -6,6 +6,11 @@
 // En la ventana principal (enableHistory) es además el historial: todo lo anterior queda encima, separado por días,
 // se puede buscar y, si hay audio grabado, escuchar desde cualquier frase (js/history-ui.js).
 
+// Frases dibujadas a la vez. Con miles de frases en la página, cada palabra nueva obligaba al navegador a repasarlas
+// todas: en un portátil de 2 núcleos eso le quitaba a los modelos el procesador que necesitan y el texto se retrasaba
+// cada vez más. Las anteriores se dibujan al subir, al buscar y al pulsar Ctrl+A o Ctrl+F.
+export const WINDOW = 150;
+
 const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
 const fold = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 export function dayLabel(t) {
@@ -64,7 +69,14 @@ export class CaptionsView {
     this.query = '';    // búsqueda activa (texto ya normalizado)
     this.lastDay = '';
     this.deferred = new Map(); // correcciones esperando a que se quite la selección
+    this.onKey = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || !['a', 'f'].includes((e.key || '').toLowerCase())) return;
+      if (e.target && e.target.closest && e.target.closest('input, textarea')) return;
+      if (this.root.offsetParent) this.showOlder(Infinity);
+    };
+    this.doc.addEventListener('keydown', this.onKey, true);
     this.scroller.addEventListener('scroll', () => {
+      if (this.scroller.scrollTop < 400 && !this._programmatic) this.showOlder();
       const atBottom = this.distanceFromBottom() < 24;
       if (atBottom) { this.follow = true; this.jump.hidden = true; }
       else if (!this._programmatic) this.follow = false;
@@ -97,7 +109,7 @@ export class CaptionsView {
 
   el(tag, cls) { const e = this.doc.createElement(tag); if (cls) e.className = cls; return e; }
 
-  destroy() { this.unsub && this.unsub(); this.ro && this.ro.disconnect(); this.doc.removeEventListener('selectionchange', this.onSelection); this.stopTyper(); }
+  destroy() { this.unsub && this.unsub(); this.ro && this.ro.disconnect(); this.doc.removeEventListener('selectionchange', this.onSelection); this.doc.removeEventListener('keydown', this.onKey, true); this.stopTyper(); }
 
   applySettings(s) {
     const st = this.root.style;
@@ -154,7 +166,11 @@ export class CaptionsView {
 
   // Búsqueda sin tildes ni mayúsculas: solo quedan a la vista las frases que contienen el texto (y su día).
   filter(q) {
+    const had = !!this.query;
     this.query = fold((q || '').trim());
+    // La búsqueda recorre todo el historial; al quitarla se vuelve a las últimas frases.
+    if (this.query) this.showOlder(Infinity);
+    else if (had) this.renderAll();
     let shown = 0;
     let header = null;
     let headerHas = false;
@@ -218,19 +234,62 @@ export class CaptionsView {
 
   renderAll() {
     this.rows.clear();
-    const frag = this.doc.createDocumentFragment();
-    this.lastDay = '';
-    for (const l of this.t.lines) {
-      if (this.hist) {
-        const k = dayKey(l.t);
-        if (k !== this.lastDay) { frag.append(this.dayNode(l.t)); this.lastDay = k; }
-      }
-      frag.append(this.lineNode(l));
-    }
+    const { frag, day } = this.block(this.query ? this.t.lines : this.t.lines.slice(-WINDOW));
+    this.lastDay = day;
     this.list.replaceChildren(frag);
     if (this.query) this.filter(this.query);
     this.renderLive(this.t.live);
     this.toBottom();
+  }
+
+  // Frases seguidas, con el encabezado de cada día.
+  block(lines) {
+    const frag = this.doc.createDocumentFragment();
+    let day = '';
+    for (const l of lines) {
+      if (this.hist) {
+        const k = dayKey(l.t);
+        if (k !== day) { frag.append(this.dayNode(l.t)); day = k; }
+      }
+      frag.append(this.lineNode(l));
+    }
+    return { frag, day };
+  }
+
+  // Dibuja encima las n frases anteriores a la primera dibujada, sin mover lo que se está leyendo.
+  showOlder(n = WINDOW) {
+    const first = this.list.querySelector('.cap-line');
+    if (!first) return;
+    const at = this.t.lines.indexOf(first.__line);
+    if (at <= 0) return;
+    const { frag, day } = this.block(this.t.lines.slice(Math.max(0, at - n), at));
+    const top = first.getBoundingClientRect().top;
+    const head = this.list.firstElementChild;
+    if (head.classList.contains('cap-day') && day === dayKey(first.__line.t)) head.remove();
+    this.list.prepend(frag);
+    const moved = first.getBoundingClientRect().top - top;
+    if (moved) this.scroller.scrollTop += moved;
+  }
+
+  dropFirst() {
+    const row = this.list.querySelector('.cap-line');
+    if (row) this.removeRow(row.__line.id);
+  }
+
+  // Mientras se siguen las frases nuevas, las más antiguas dejan de estar dibujadas (siguen en el historial).
+  dropOlder() {
+    if (this.rows.size <= WINDOW * 2 || this.query || !this.follow || this.hasSelection()) return;
+    while (this.rows.size > WINDOW) this.dropFirst();
+    this.tidyDays();
+  }
+
+  // Quita los días sin frases y deja uno al principio.
+  tidyDays() {
+    if (!this.hist) return;
+    const day = (e) => e && e.classList.contains('cap-day');
+    while (day(this.list.firstElementChild) && (!this.list.firstElementChild.nextElementSibling || day(this.list.firstElementChild.nextElementSibling))) this.list.firstElementChild.remove();
+    const first = this.list.firstElementChild;
+    if (first && !day(first)) this.list.prepend(this.dayNode(first.__line.t));
   }
 
   // El modelo entrega el texto provisional a ráfagas (un bloque cada ~1,3 s). Para que fluya palabra a palabra
@@ -339,18 +398,16 @@ export class CaptionsView {
       return;
     }
     if (ev.type === 'insert') {
+      // Si la frase anterior no está dibujada, esta tampoco: las dos saldrán al subir.
       const prev = this.rows.get(ev.after);
-      if (prev && prev.isConnected) prev.after(this.lineNode(ev.line)); else this.list.append(this.lineNode(ev.line));
+      if (prev) prev.after(this.lineNode(ev.line));
     } else if (ev.type === 'add') {
-      for (let i = 0; i < ev.dropped; i++) {
-        const first = this.list.querySelector('.cap-line');
-        if (!first) break;
-        first.remove();
+      // Las frases que el historial descartó por antiguas, si estaban dibujadas, se quitan (y su día, si quedó vacío).
+      if (ev.dropped) {
+        while (this.rows.size > this.t.lines.length - 1) this.dropFirst();
+        this.tidyDays();
       }
-      // Un día que se quedó sin frases (por las que se descartaron) también se quita.
-      while (this.list.firstChild && this.list.firstChild.classList && this.list.firstChild.classList.contains('cap-day')
-        && (!this.list.firstChild.nextSibling || this.list.firstChild.nextSibling.classList.contains('cap-day'))) this.list.firstChild.remove();
-      if (this.rows.size > 6000) for (const [id, r] of this.rows) { if (!r.isConnected) this.rows.delete(id); }
+      this.dropOlder();
       let newDay = null;
       if (this.hist) {
         const k = dayKey(ev.line.t);

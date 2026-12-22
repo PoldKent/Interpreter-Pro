@@ -51,11 +51,11 @@
 }
 .meter .dot { width: 8px; height: 8px; border-radius: 50%; background: #8a9099; }
 .meter .bar { width: 34px; height: 6px; border-radius: 3px; background: rgba(127, 127, 127, .3); overflow: hidden; }
-.meter .bar i { display: block; height: 100%; width: calc(var(--lvl) * 100%); background: #2ecc71; transition: width .08s linear; }
+/* Sin animaciones continuas: están a la vista toda la llamada y redibujar 60 veces por segundo le quita procesador al
+   reconocimiento de voz en los equipos modestos. El nivel ya se mueve con el sonido. */
+.meter .bar i { display: block; height: 100%; background: #2ecc71; transform: scaleX(var(--lvl)); transform-origin: left; }
 .meter[data-on="true"] { opacity: 1; }
-.meter[data-on="true"] .dot { background: #2ecc71; animation: ip-pulse 1.4s ease-in-out infinite; }
-@keyframes ip-pulse { 50% { box-shadow: 0 0 0 4px rgba(46, 204, 113, .25); } }
-@media (prefers-reduced-motion: reduce) { .meter[data-on="true"] .dot { animation: none; } .meter .bar i { transition: none; } }
+.meter[data-on="true"] .dot { background: #2ecc71; box-shadow: 0 0 0 3px rgba(46, 204, 113, .25); }
 /* Solo los indicadores de las fuentes elegidas. */
 body[data-source="mic"] [data-meter="system"], body[data-source="system"] [data-meter="mic"] { display: none !important; }
 

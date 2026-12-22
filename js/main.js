@@ -647,13 +647,17 @@ class Engine {
 // El texto aparece mientras se habla (bloques de 1,28 s). Al cerrarse cada frase (detector de voz), su texto se da
 // por definitivo cuando los dos modelos ya procesaron el audio hasta un poco después del final, y se elige el
 // idioma con lo que escribió cada modelo (ver js/kroko.js). Es el motor de los ordenadores sin tarjeta gráfica.
+// Si el equipo no da abasto y se juntan más de LATE_S segundos de audio por procesar, los modelos se saltan lo atrasado y
+// siguen por lo más reciente (petición del usuario, 22-12-2026: en su portátil de 2 núcleos el retraso se acumuló hasta
+// 173 s). STOP_S: lo que se espera al detener.
+const LATE_S = 2, STOP_S = 3;
 class StreamEngine {
   constructor() { this.kind = 'kroko'; this.workers = {}; this.ready = false; this.loading = null; this.loadedKey = ''; this.dual = null; this.synced = {}; this.ends = new Map(); this.lag = { en: 0, es: 0 }; }
   key() { return 'kroko'; }
   stale() { return false; }
   stop() {
     for (const w of Object.values(this.workers)) w.terminate();
-    this.workers = {}; this.ready = false; this.loading = null; this.loadedKey = ''; this.dual = null;
+    this.workers = {}; this.ready = false; this.loading = null; this.loadedKey = ''; this.dual = null; this.late = 0;
     this.settle();
   }
   // Frases cerradas que los modelos ya no van a terminar (reinicio o parada a mitad): se dan por definitivas con el
@@ -699,6 +703,8 @@ class StreamEngine {
   // Nueva secuencia: los modelos empiezan desde cero y el tiempo cuenta desde la siguiente muestra.
   reset() {
     this.settle();
+    clearTimeout(this.stopTimer);
+    this.gaps = { en: 0, es: 0 };
     recentLangs.length = 0;
     segmenter.hold = false;
     this.dual = new DualStream(); this.base = segmenter.total + segmenter.pending.length; this.fed = 0;
@@ -709,8 +715,17 @@ class StreamEngine {
   // Antes del detector de frases: el bloque va a los modelos, salvo que estén en pausa (silencio largo).
   feed(samples) {
     if (!this.ready || !this.dual) return;
+    this.setLate();
     const block = this.gate ? this.gate.take(samples) : samples;
     if (block) this.send(block);
+  }
+  // Con tarjeta gráfica no se salta nada: Whisper corrige cada frase con su audio completo. Con Live Captions tampoco:
+  // el texto en vivo no depende de estos modelos.
+  setLate() {
+    const late = settings.engine === 'kroko' && !lcActive() ? LATE_S : 0;
+    if (late === this.late) return;
+    this.late = late;
+    for (const w of Object.values(this.workers)) w.postMessage({ type: 'late', seconds: late });
   }
   send(samples) {
     this.fed += samples.length;
@@ -737,6 +752,8 @@ class StreamEngine {
     } else this.base += r.skipped;
     for (const b of r.blocks) this.send(b);
   }
+  // Segundos de audio que se saltó en esta sesión el modelo más atrasado.
+  get jumped() { return this.gaps ? Math.max(this.gaps.en, this.gaps.es) : 0; }
   get paused() { return !!(this.gate && this.gate.paused); }
   // Activar o desactivar la pausa durante la escucha; al desactivarla, los modelos reanudan al momento.
   setIdlePause(on) {
@@ -762,15 +779,33 @@ class StreamEngine {
     // Se ignoran las piezas de la secuencia anterior hasta que el modelo confirma el reinicio.
     if (m.reset) { this.synced[m.lang] = true; return; }
     if (!this.synced[m.lang]) return;
+    // El modelo iba atrasado y se saltó un tramo: se señala si había voz.
+    if (m.gap) { this.gaps[m.lang] += m.gap.to - m.gap.from; this.dual.skip(m.gap.from, m.gap.to, !!segmenter.seg || this.dual.pending.length > 0); }
     this.dual.add(m.lang, m.toks, m.until);
     // Retraso del modelo respecto al audio recibido (crece si la CPU no da abasto).
     this.lag[m.lang] = Math.max(0, this.fed / 16000 - m.until);
     if (m.ms) this.rtf = this.rtf == null ? m.ms / 1280 : 0.8 * this.rtf + 0.2 * (m.ms / 1280);
     this.deliver();
-    const live = segmenter.seg ? this.dual.live() : null;
+    let live = segmenter.seg ? this.dual.live() : null, liveId = segmenter.seg && segmenter.seg.id;
     // Mientras se dicta un dato, una pausa corta no parte la frase.
     const last = transcript.lines[transcript.lines.length - 1];
     segmenter.hold = !!live && midDictation(live.text, live.lang, last && Date.now() - last.t < 20000 ? last.text : '');
+    // En un equipo lento la frase puede cerrarse antes de que lleguen sus palabras: se muestran según llegan, sin
+    // esperar a la versión definitiva. Con tarjeta gráfica no: la versión de Whisper puede llegar antes que la de Kroko y
+    // la frase ya estaría en su sitio.
+    if (settings.live && settings.engine === 'kroko' && !lcActive()) {
+      let late = null; // la más antigua que aún no tiene línea
+      for (const p of this.dual.waiting()) {
+        const line = transcript.findPending(p.id);
+        if (settings.lang !== 'auto' && p.lang !== settings.lang) continue;
+        if (line) { if (p.text) transcript.revise(line, clean(p.text), p.lang); continue; }
+        if (late && !late.text) break; // en orden: no se adelanta a una frase anterior todavía sin palabras
+        if (late && p.text) transcript.addPending(late.id, clean(late.text), late.lang);
+        if (!late || p.text) late = p;
+      }
+      if (late && live && live.text && late.text) transcript.addPending(late.id, clean(late.text), late.lang);
+      else if (late) { live = late.text ? late : null; liveId = late.id; }
+    }
     if (settings.live && live) {
       // Con Live Captions escribiendo el texto en vivo, nuestro motor solo indica el idioma de la frase en curso.
       if (lcActive()) {
@@ -782,14 +817,15 @@ class StreamEngine {
         return;
       }
       const text = clean(live.text);
-      liveSeg = segmenter.seg.id;
+      liveSeg = liveId;
       // Con un solo idioma elegido, el texto en el otro idioma no se muestra (ni queda el anterior).
       if (settings.lang !== 'auto' && live.lang !== settings.lang) transcript.setLive('', '');
       else transcript.setLive(text, live.lang);
     }
   }
-  deliver() {
-    for (const p of this.dual.ready()) {
+  // margin: segundos que los modelos deben haber escuchado después de la frase.
+  deliver(margin) {
+    for (const p of this.dual.ready(margin)) {
       const info = this.ends.get(p.id) || { at: performance.now(), seconds: 0 };
       this.ends.delete(p.id);
       // Una frase que cambia de idioma llega en partes (una línea por idioma); con el idioma fijado en Ajustes
@@ -806,6 +842,16 @@ class StreamEngine {
     if (!this.ready || !this.dual) return;
     if (this.gate) this.resumed(this.gate.resume());
     for (let i = 0; i < 16; i++) this.send(new Float32Array(1600));
+    // Lo que no esté escrito enseguida se descarta: al detener no debe seguir saliendo texto atrasado.
+    clearTimeout(this.stopTimer);
+    if (settings.engine === 'kroko') this.stopTimer = setTimeout(() => this.finish(), STOP_S * 1000);
+  }
+  finish() {
+    if (running || !this.dual) return;
+    this.dual.trim();
+    this.deliver(-Infinity);
+    this.dual = null;
+    for (const w of Object.values(this.workers)) w.postMessage({ type: 'reset' });
   }
 }
 
@@ -1709,7 +1755,7 @@ function commitFinal(m) {
   if (m.stream) {
     const lag = Math.max(engines.kroko.lag.en, engines.kroko.lag.es);
     $('speed').textContent = `Frase final ${secs(m.ms || 0)} s después de terminar${m.corrMs ? ` (corrección de la tarjeta gráfica: ${secs(m.corrMs)} s)` : ''}`
-      + `${lag > 4 ? ' (el equipo va más lento que el habla: el texto llegará con retraso)' : ''}`;
+      + `${engines.kroko.jumped >= 1 ? ` (el equipo va más lento que el habla: se saltaron ${Math.round(engines.kroko.jumped)} s de audio en esta sesión para seguir al día; faltan palabras donde aparece «…»)` : lag > 4 ? ' (el equipo va más lento que el habla: el texto llegará con retraso)' : ''}`;
   } else $('speed').textContent = `Última frase: ${secs(m.seconds * 1000)} s de audio procesados en ${secs(m.ms)} s${rtf > 1 ? ' (más lento que el habla: el texto llegará con algo de retraso)' : ''}`;
   return made;
 }
@@ -3375,4 +3421,4 @@ privacyUI = initPrivacyUI({
 });
 
 // Para pruebas automáticas.
-window.__ip = { get floating() { return floating; }, get floatingEs() { return floatingEs; }, translator, historyUI, setNav, startRecording, stop, get recording() { return recording; }, transcript, settings, asr, segmenter, capture, onSamples, onResult, commitFinal, correctLines, openFloating, MOBILE, corrector, dock, undock, showWorkspace, showCover, openCable, setStatus, showNote };
+window.__ip = { engines, get floating() { return floating; }, get floatingEs() { return floatingEs; }, translator, historyUI, setNav, startRecording, stop, get recording() { return recording; }, transcript, settings, asr, segmenter, capture, onSamples, onResult, commitFinal, correctLines, openFloating, MOBILE, corrector, dock, undock, showWorkspace, showCover, openCable, setStatus, showNote };

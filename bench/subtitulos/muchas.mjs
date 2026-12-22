@@ -1,0 +1,93 @@
+// Historial largo y equipo atrasado (v1.20.0). Sin modelos.
+//   1. Reglas (Node): saltar audio atrasado conserva lo escrito, señala el hueco y no mezcla idiomas.
+//   2. index.html con 3 000 frases: solo se dibujan las últimas; las demás salen al subir, al buscar y con Ctrl+A.
+// Uso: node bench/subtitulos/muchas.mjs
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { serve } from '../lc-hybrid/servidor.mjs';
+import { DualStream, KrokoStream } from '../../js/kroko.js';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+let fails = 0;
+const check = (ok, msg) => { console.log(`${ok ? 'BIEN ' : 'FALLO'} ${msg}`); if (!ok) fails++; };
+
+const toks = (text, t0) => text.split(' ').map((w, i) => ({ tok: ` ${w}`, t: t0 + i * 0.3, lp: -0.1 }));
+{
+  const d = new DualStream();
+  d.add('en', toks('the patient is here and', 0), 2);
+  d.add('en', toks('we have to go now', 4), 6);
+  d.add('es', [], 2);
+  d.skip(2, 4.5, true); // el modelo de español no escuchó de 2 a 4,5 s
+  d.add('es', [], 6);
+  d.endPhrase(1, 5.5);
+  const [p] = d.ready();
+  check(p.text === 'the patient is here and… to go now', `el hueco queda señalado y lo que solo oyó un modelo no se usa: «${p.text}»`);
+  d.endPhrase(2, 9);
+  check(!d.ready().length && d.ready(-Infinity).length === 1, 'al detener, las frases que faltan se cierran con lo que haya');
+}
+{
+  const model = { T: 141, shift: 128, stateShapes: [], syms: [], ort: {} };
+  const s = new KrokoStream(model);
+  s.accept(new Float32Array(16000 * 1.5));
+  check(!s.skipLate() && s.ready(), 'al día no se salta nada');
+  s.accept(new Float32Array(16000 * 5));
+  const g = s.skipLate();
+  check(g.from === 0 && Math.abs(g.to - 3.84) < 1e-9 && s.ready() && s.behind < 1.28 && s.offset === 96, 'atrasado, sigue en el último bloque completo y con el mismo reloj');
+}
+
+const PORT = 8131;
+const server = await serve(ROOT, '/sin-modelos', '/sin-ort', PORT);
+const browser = await chromium.launch({ args: ['--no-proxy-server'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const errors = [];
+page.on('pageerror', (e) => errors.push(String(e)));
+await page.addInitScript(() => {
+  localStorage.setItem('ip.settings.v1', JSON.stringify({ onboarded: true, introSeen: true, source: 'mic', view: 'docked', settingsVersion: 9, historyMode: 'auto' }));
+  localStorage.setItem('ip.transcript.v1', JSON.stringify(Array.from({ length: 3000 }, (_, i) => ({ id: i + 1, t: Date.now() - (3000 - i) * 60000, lang: i % 2 ? 'es' : 'en', text: `Frase número ${i} de la llamada` }))));
+});
+await page.goto(`http://127.0.0.1:${PORT}/`);
+await page.waitForFunction(() => window.__ip);
+await page.evaluate(() => window.__ip.showWorkspace());
+await page.waitForTimeout(500);
+const state = () => page.evaluate(() => {
+  const rows = [...document.querySelectorAll('#ws-captions .cap-line')], list = document.querySelector('#ws-captions .cap-lines');
+  const nums = rows.map((r) => +/\d+/.exec(r.querySelector('.cap-text').textContent)[0]);
+  const days = [...list.querySelectorAll('.cap-day')].map((d) => d.textContent);
+  return { n: rows.length, first: nums[0], last: nums[nums.length - 1], sorted: nums.every((x, i) => !i || x === nums[i - 1] + 1), days: new Set(days).size === days.length && list.firstElementChild.className === 'cap-day' };
+});
+let s = await state();
+check(s.n === 150 && s.last === 2999 && s.days, 'al abrir se dibujan las 150 últimas');
+const read = await page.evaluate(async () => {
+  const sc = document.querySelector('#ws-captions .cap-scroll'), row = document.querySelectorAll('#ws-captions .cap-line')[4];
+  const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  sc.scrollTop = 300; const y = row.getBoundingClientRect().top; await frame(); await frame();
+  return Math.abs(row.getBoundingClientRect().top - y);
+});
+s = await state();
+check(s.n === 300 && s.sorted && s.days && read < 2, `al subir aparecen las anteriores, en orden y sin que se mueva lo que se lee (${read.toFixed(1)} px)`);
+await page.evaluate(() => { const sc = document.querySelector('#ws-captions .cap-scroll'); sc.scrollTop = sc.scrollHeight; });
+await page.waitForTimeout(100);
+await page.evaluate(() => { for (let i = 3000; i < 3010; i++) window.__ip.transcript.add(`Frase número ${i} de la llamada`, 'en'); });
+s = await state();
+check(s.n < 200 && s.last === 3009 && s.sorted && s.days, `al seguir lo nuevo, las antiguas dejan de dibujarse (${s.n})`);
+check(await page.evaluate(() => window.__ip.transcript.lines.length) === 3010, 'el historial las conserva todas');
+await page.evaluate(() => { document.activeElement.blur(); });
+await page.keyboard.press('Control+a');
+s = await state();
+check(s.n === 3010 && s.sorted && s.days && await page.evaluate(() => getSelection().toString().includes('Frase número 0 de la llamada')), 'Ctrl+A selecciona todo el historial');
+await page.evaluate(() => { getSelection().removeAllRanges(); const sc = document.querySelector('#ws-captions .cap-scroll'); sc.scrollTop = sc.scrollHeight; });
+await page.waitForTimeout(100);
+await page.evaluate(() => window.__ip.transcript.add('Frase número 3010 de la llamada', 'en'));
+check((await state()).n < 200, 'al quitar la selección se vuelve a las últimas');
+await page.evaluate(() => { const i = document.querySelector('input[type="search"]'); i.value = 'numero 17 de'; i.dispatchEvent(new Event('input', { bubbles: true })); });
+await page.waitForTimeout(600);
+check(await page.evaluate(() => [...document.querySelectorAll('#ws-captions .cap-line')].filter((r) => !r.hidden).map((r) => r.querySelector('.cap-text').textContent).join()) === 'Frase número 17 de la llamada', 'la búsqueda encuentra frases que no estaban dibujadas');
+await page.evaluate(() => { const i = document.querySelector('input[type="search"]'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); });
+await page.waitForTimeout(600);
+s = await state();
+check(s.n === 150 && s.last === 3010, 'al borrar la búsqueda se vuelve a las últimas');
+check(!errors.length, `sin errores de JavaScript ${errors.join(' | ')}`);
+await browser.close(); server.close();
+process.exit(fails ? 1 : 0);

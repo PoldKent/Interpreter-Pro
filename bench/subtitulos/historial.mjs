@@ -1,0 +1,40 @@
+// «Limpiar historial» y «Registro» en la vista de subtítulos (index.html en Chromium, sin modelos): el botón está a la
+// vista, pide un segundo clic y borra el texto. Uso: node bench/subtitulos/historial.mjs
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { serve } from '../lc-hybrid/servidor.mjs';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const server = await serve(ROOT, '/sin-modelos', '/sin-ort', 8126);
+const browser = await chromium.launch({ args: ['--no-proxy-server'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const errors = [];
+page.on('pageerror', (e) => errors.push(String(e)));
+let fails = 0;
+const check = (ok, msg) => { console.log(`${ok ? 'BIEN ' : 'FALLO'} ${msg}`); if (!ok) fails++; };
+await page.addInitScript(() => localStorage.setItem('ip.settings.v1', JSON.stringify({ onboarded: true, introSeen: true, source: 'mic', view: 'docked', settingsVersion: 9, historyMode: 'auto' })));
+await page.goto('http://127.0.0.1:8126/');
+await page.waitForFunction(() => window.__ip, null, { timeout: 60000 });
+await page.evaluate(() => { const t = window.__ip.transcript; t.add('Buenos días.', 'es'); t.add('Good morning.', 'en'); });
+await page.click('#open-history');
+const del = page.locator('#hist-delete');
+const count = () => page.evaluate(() => window.__ip.transcript.lines.length);
+check(await del.isVisible() && (await del.innerText()).trim() === 'Limpiar historial', '«Limpiar historial» a la vista');
+check((await page.locator('#ws-recs .tool-label').innerText()) === 'Registro' && !(await page.locator('.ws-bar').innerText()).includes('Grabaciones'), 'la barra dice «Registro»');
+check(await count() === 2, `hay texto antes de limpiar (${await count()})`);
+if (process.env.FOTO) await page.screenshot({ path: process.env.FOTO });
+await del.click();
+check(await count() === 2 && /Pulse de nuevo/.test(await del.innerText()), 'el primer clic solo pide confirmación');
+await page.locator('.hist-item').first().click();
+await del.click();
+check(await count() === 2, 'al elegir otro texto, la confirmación empieza de nuevo');
+await del.click();
+check(await count() === 0, 'el segundo clic limpia el historial');
+await page.setViewportSize({ width: 390, height: 780 });
+const box = await del.boundingBox();
+check(box && box.x >= 0 && box.x + box.width <= 390, 'cabe en un teléfono');
+check(!errors.length, `sin errores de JavaScript ${errors.join(' | ')}`);
+await browser.close(); server.close();
+process.exit(fails ? 1 : 0);

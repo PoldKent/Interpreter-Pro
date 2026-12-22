@@ -39,7 +39,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     showTip();
     const info = await storageInfo();
     $('hist-storage').textContent = info.quota && sessions.length
-      ? `Grabaciones: ${fmtBytes(sessions.reduce((n, s) => n + (s.bytes || 0), 0))}. Espacio disponible en este equipo: ${fmtBytes(Math.max(0, info.quota - info.usage))}.${info.persisted ? '' : ' Si el disco se llena, el navegador podría borrar los datos: descargue las grabaciones importantes.'}`
+      ? `Registros: ${fmtBytes(sessions.reduce((n, s) => n + (s.bytes || 0), 0))}. Espacio disponible en este equipo: ${fmtBytes(Math.max(0, info.quota - info.usage))}.${info.persisted ? '' : ' Si el disco se llena, el navegador podría borrar los datos: descargue los registros importantes.'}`
       : '';
   }
 
@@ -71,7 +71,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     if (sessions.length) {
       const h = document.createElement('li');
       h.className = 'hist-group';
-      h.textContent = 'Grabaciones';
+      h.textContent = 'Registro';
       list.append(h);
     }
     const r = active();
@@ -84,6 +84,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
   }
 
   async function select(id) {
+    del.dataset.confirm = 'false'; // la confirmación era para lo que se veía antes
     if (id !== ALL) {
       const s = await getSession(id);
       if (!s) { refresh(); return; }
@@ -99,12 +100,16 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
   }
 
   // ---------- Cabecera: nombre, datos y acciones ----------
+  // Un botón a la vista para borrar lo que se ve; pide un segundo clic.
+  const del = $('hist-delete');
+  const delText = del.querySelector('.lbl');
+  const delLabel = () => (selected === ALL ? 'Limpiar historial' : 'Borrar registro');
   function renderHead() {
     const rec = selected !== ALL && session;
     $('hist-heading').hidden = !!rec;
     $('hist-name').hidden = !rec;
     $('hist-dl-audio').hidden = !(rec && session.hasAudio);
-    $('hist-delete').textContent = rec ? 'Borrar la grabación' : 'Borrar el historial';
+    if (del.dataset.confirm !== 'true') delText.textContent = delLabel();
     if (rec) {
       $('hist-name').value = session.name;
       const d = new Date(session.start);
@@ -123,16 +128,16 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
       tip.textContent = 'Seleccione una frase, o pulse su hora, para escuchar el audio desde ese punto.';
     } else if (selected === ALL) {
       // Debajo de los subtítulos, solo lo útil: cómo escuchar lo grabado.
-      tip.textContent = anyAudio ? 'Las frases con ▶ tienen audio grabado: pulse ▶, o seleccione la frase, para escucharlas.' : '';
+      tip.textContent = anyAudio ? 'Las frases con ▶ tienen audio: pulse ▶, o seleccione la frase, para escucharlas.' : '';
     } else if (settings.historyMode !== 'manual') {
-      tip.append('Para poder escuchar el audio de cada frase, active «Grabar el audio» en la portada o en ');
+      tip.append('Para poder escuchar el audio de cada frase, active «Registrar audio» en la portada o en ');
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'inline-link';
       b.textContent = 'Ajustes › Historial';
       b.addEventListener('click', () => openSettings && openSettings());
       tip.append(b, ' («El texto y el audio»).');
-    } else tip.textContent = 'Esta grabación no contiene audio.';
+    } else tip.textContent = 'Este registro no contiene audio.';
   }
 
   function showCount() {
@@ -225,7 +230,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     if (!lines.length) {
       const p = document.createElement('p');
       p.className = 'h-empty';
-      p.textContent = 'Esta grabación no contiene texto.';
+      p.textContent = 'Este registro no contiene texto.';
       box.append(p);
     }
     applySearch();
@@ -526,24 +531,22 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
   });
   $('hist-dl-audio').addEventListener('click', async () => session && download(`${fileBase()}.${extOf(session.mime)}`, await getAudio(session)));
 
-  const del = $('hist-delete');
-  const delLabel = () => (selected === ALL ? 'Borrar el historial' : 'Borrar la grabación');
   del.addEventListener('click', async () => {
     if (del.dataset.confirm !== 'true') {
       del.dataset.confirm = 'true';
-      del.textContent = 'Pulse de nuevo para confirmar';
-      setTimeout(() => { del.dataset.confirm = 'false'; del.textContent = delLabel(); }, 4000);
+      delText.textContent = 'Pulse de nuevo para confirmar';
+      setTimeout(() => { del.dataset.confirm = 'false'; delText.textContent = delLabel(); }, 4000);
       return;
     }
     del.dataset.confirm = 'false';
-    del.textContent = delLabel();
+    delText.textContent = delLabel();
     if (selected === ALL) { transcript.clear(); renderList(); showCount(); return; }
     if (!session) return;
     const r = active();
     if (r && r.id === session.id) {
       if (isRecording()) {
-        del.textContent = 'Detenga la grabación antes de borrarla';
-        setTimeout(() => { del.textContent = delLabel(); }, 4000);
+        delText.textContent = 'Detenga el registro antes de borrarlo';
+        setTimeout(() => { delText.textContent = delLabel(); }, 4000);
         return;
       }
       // Recién detenida: deja de recibir frases para que no vuelva a guardarse después de borrarla.

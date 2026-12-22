@@ -1,7 +1,11 @@
-// Frases de prueba para comparar traductores (prueba-traduccion.html). Origen: transcripciones de llamadas reales
+// Frases de prueba para comparar traductores (prueba.html, parte «Traducción»). Origen: transcripciones de llamadas reales
 // de PolKent (consulta médica con intérprete y llamadas de soporte técnico), con pequeños arreglos de puntuación.
 // Referencias: traducciones de calidad profesional preparadas para esta prueba (español de Latinoamérica, «usted»
 // con pacientes y clientes, como haría un intérprete). Sirven para comparar modelos entre sí, no como verdad absoluta.
+// Las 48 primeras son las de las pruebas de la v1.7 (OLD_COUNT), para poder comparar con aquellos resultados. Las
+// siguientes (v1.16) son inventadas y comprueban lo que más daño hace si se pierde: dosis, fechas, negaciones, correos,
+// teléfonos y direcciones. `keep` son los datos que deben aparecer en la traducción; cada uno puede ser una lista de
+// formas válidas. Los nombres, correos y teléfonos no son de personas reales.
 // Las frases van en el orden de la conversación: los modelos que admiten contexto reciben las dos anteriores.
 
 export const MT_SENTENCES = [
@@ -56,4 +60,35 @@ export const MT_SENTENCES = [
   { lang: 'en', text: 'To make it tighter, do I turn it clockwise or counterclockwise?', ref: 'Para apretarlo más, ¿lo giro en el sentido de las agujas del reloj o en sentido contrario?' },
   { lang: 'en', text: "I don't know if my kids came in here and moved my machine, but it's all loose.", ref: 'No sé si mis hijos entraron aquí y movieron mi máquina, pero está todo flojo.' },
   { lang: 'en', text: 'If it is too loose, you can tighten it by turning the knobs to the right.', ref: 'Si está demasiado flojo, puede apretarlo girando las perillas hacia la derecha.' },
+  // Datos que no se pueden perder (frases inventadas).
+  { lang: 'en', text: 'Take one 500 milligram tablet every 8 hours for 10 days, and do not skip any doses.', ref: 'Tome una tableta de 500 miligramos cada 8 horas durante 10 días y no se salte ninguna dosis.', keep: ['500', '8', '10'] },
+  { lang: 'en', text: 'You should not take ibuprofen while you are on this blood thinner.', ref: 'No debe tomar ibuprofeno mientras esté tomando este anticoagulante.', keep: ['no', 'ibuprofeno'] },
+  { lang: 'en', text: 'Your appointment is on March 14 at 9:30 in the morning, not in the afternoon.', ref: 'Su cita es el 14 de marzo a las 9:30 de la mañana, no por la tarde.', keep: ['14', 'marzo', '9:30'] },
+  { lang: 'en', text: 'Are you allergic to penicillin or any other medication?', ref: '¿Es usted alérgico a la penicilina o a algún otro medicamento?', keep: ['penicilina'] },
+  { lang: 'en', text: 'Please call us back at 305-555-0198, extension 24.', ref: 'Por favor, llámenos al 305-555-0198, extensión 24.', keep: ['305-555-0198', '24'] },
+  { lang: 'en', text: 'My email is kds40@yahoo.com and my order number is 88213.', ref: 'Mi correo es kds40@yahoo.com y mi número de pedido es 88213.', keep: ['kds40@yahoo.com', '88213'] },
+  { lang: 'en', text: 'We will ship the part to 7079 Park Road, apartment 4B, zip code 33125.', ref: 'Le enviaremos la pieza a 7079 Park Road, apartamento 4B, código postal 33125.', keep: ['7079 Park Road', '4B', '33125'] },
+  { lang: 'en', text: 'Did you bring your insurance card with you?', ref: '¿Trajo su tarjeta del seguro?', keep: ['seguro'] },
+  { lang: 'es', text: 'Me tomo dos pastillas de 20 miligramos por la mañana y una por la noche.', ref: 'I take two 20 milligram pills in the morning and one at night.', keep: [['two', '2'], '20', ['one', '1']] },
+  { lang: 'es', text: 'No soy alérgica a nada, pero la aspirina me cae mal al estómago.', ref: "I'm not allergic to anything, but aspirin upsets my stomach.", keep: [['not', "I'm not", 'no'], 'aspirin'] },
+  { lang: 'es', text: 'El dolor empezó hace 3 semanas y ya no puedo levantar el brazo izquierdo.', ref: "The pain started 3 weeks ago and I can't lift my left arm anymore.", keep: [['3', 'three'], 'left', ["can't", 'cannot', 'no longer']] },
+  { lang: 'es', text: 'Mi hija nació el 22 de agosto de 2019.', ref: 'My daughter was born on August 22, 2019.', keep: ['22', 'August', '2019'] },
+  { lang: 'es', text: 'Mi correo es rosa.luna17@gmail.com y mi teléfono es 786-555-0142.', ref: 'My email is rosa.luna17@gmail.com and my phone number is 786-555-0142.', keep: ['rosa.luna17@gmail.com', '786-555-0142'] },
+  { lang: 'es', text: 'Vivo en la Calle Flores, número 1234, apartamento 5, en Hialeah.', ref: 'I live at 1234 Calle Flores, apartment 5, in Hialeah.', keep: ['1234', 'Flores', '5', 'Hialeah'] },
+  { lang: 'es', text: 'La máquina marca el error 32 desde ayer y no me deja bordar.', ref: "The machine has been showing error 32 since yesterday and it won't let me embroider.", keep: ['32', 'yesterday'] },
+  { lang: 'es', text: 'No, todavía no me ha llegado el reembolso de 149 dólares.', ref: "No, I still haven't received the 149 dollar refund.", keep: ['149', 'refund'] },
 ];
+export const OLD_COUNT = 48;
+
+// Dato conservado: los que llevan 5 cifras o más, o una arroba, se comparan sin espacios ni signos (305-555-0198 =
+// 305 555 0198); los demás, como palabra entera.
+const plain = (t) => String(t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/’/g, "'");
+const squash = (t) => plain(t).replace(/[^a-z0-9]/g, '');
+export function keeps(out, item) {
+  const words = ` ${plain(out).replace(/[^a-z0-9':]+/g, ' ')} `;
+  return (Array.isArray(item) ? item : [item]).some((x) => (x.includes('@') ? plain(out).includes(plain(x))
+    : (x.match(/\d/g) || []).length >= 5 ? squash(out).includes(squash(x))
+    : words.includes(` ${plain(x).replace(/[^a-z0-9':]+/g, ' ')} `)));
+}
+// ¿Tutea? Un intérprete trata de «usted» a pacientes y clientes.
+export const usesTu = (t) => /(^|[^\p{L}])(tú|te|ti|tu|tus|contigo|tienes|puedes|debes|estás|eres|has|quieres|necesitas|vas|sabes|deberías|tuviste|trajiste|toma|llámanos)(?![\p{L}])/iu.test(t);

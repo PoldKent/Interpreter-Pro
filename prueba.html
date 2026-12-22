@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Interpreter Pro · Prueba de precisión</title>
+<title>Interpreter Pro · Pruebas de este equipo</title>
 <script>
 // Aislamiento de origen (ver coi-sw.js): habilita SharedArrayBuffer, necesario para que Whisper large-v3-turbo
 // use la tarjeta gráfica (el backend WebGPU de onnxruntime-web lo requiere). Sin él, el perfil con tarjeta gráfica
@@ -22,7 +22,7 @@
 <style>
   /* Mismos colores que la aplicación (css/app.css). */
   :root { color-scheme: dark; }
-  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.5; max-width: 760px; margin: 0 auto; padding: 24px; background: #0a0f19; color: #e7ecf3; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.5; max-width: 860px; margin: 0 auto; padding: 24px; background: #0a0f19; color: #e7ecf3; }
   a { color: #8ab4ff; }
   h1 { font-size: 1.5rem; }
   h2 { font-size: 1.1rem; margin-top: 1.6em; }
@@ -40,27 +40,62 @@
   fieldset.pruebas { border: 0; padding: 0; margin: 8px 0 4px; }
   fieldset.pruebas legend { font-weight: 600; margin-bottom: 4px; }
   fieldset.pruebas label { display: block; margin: 4px 0; }
+  .partes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 16px 0; }
+  .parte { display: flex; gap: 10px; align-items: flex-start; border: 1px solid #243048; background: #111827; border-radius: 14px; padding: 14px; cursor: pointer; }
+  .parte:has(input:checked) { border-color: #3b82f6; }
+  .parte:has(input:focus-visible) { outline: 2px solid #8ab4ff; outline-offset: 2px; }
+  .parte input { margin-top: 4px; flex: none; }
+  .parte small, .cand small, .tenue { color: #93a1b5; }
+  .parte small { display: block; }
+  details.opciones { border-top: 1px solid #243048; padding: 10px 0; }
+  details.opciones > summary, #det summary { cursor: pointer; font-weight: 600; }
+  label.cand { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; }
+  .tabla { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  th, td { border-bottom: 1px solid #243048; padding: 7px 8px; text-align: left; vertical-align: top; }
+  th { color: #93a1b5; font-weight: 600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.mejor td { background: rgba(74, 222, 128, .08); }
+  .bajo { color: #ff8a84; }
+  .veredicto { font-weight: 600; }
   .aviso { border: 1px solid #d97706; background: rgba(217,119,6,.12); border-radius: 8px; padding: 4px 14px 10px; margin-top: 12px; }
 </style>
 </head>
 <body>
 <p class="nota"><a href="./">← Volver a Interpreter Pro</a></p>
-<h1>Prueba de precisión y velocidad</h1>
-<p>Esta página mide en este equipo la <strong>precisión</strong> y la <strong>velocidad</strong> del motor de reconocimiento de Interpreter Pro, sobre un audio bilingüe (inglés y español) de una consulta médica o sobre <strong>su propio audio</strong>. Dentro del programa de Interpreter Pro para Windows 11 mide además <strong>Live Captions con el mismo audio y a la vez</strong>, y el informe compara los dos.</p>
-<p class="nota">Si el equipo tiene una tarjeta gráfica útil, se mide además el perfil con tarjeta gráfica, en el que Whisper large-v3-turbo corrige cada frase (como en la aplicación). En los equipos sin tarjeta gráfica (su Zenbook, la Acer) solo se mide Kroko en la CPU, que es lo que usa la app en esos equipos.</p>
-<p class="nota">La medición reproduce el audio en tiempo real, como en una llamada: la prueba estándar dura algo más de minuto y medio y la exigente, unos tres minutos y medio. Durante ese tiempo, mantenga esta pestaña a la vista y no use el equipo, para que el retraso medido sea el real.</p>
-<p class="nota">Todo ocurre dentro del navegador: el audio no sale del equipo. La primera vez se descargan los modelos de Kroko (unos 225 MB); en equipos con tarjeta gráfica, Whisper descarga además ~1,4 GB la primera vez. Todo queda guardado para las siguientes pruebas.</p>
+<h1>Pruebas de este equipo</h1>
+<p>Elija qué medir y pulse «Empezar». Las partes se hacen una detrás de otra y al final hay <strong>un solo informe</strong> para copiar o enviar.</p>
+
+<div class="partes" id="partes">
+  <label class="parte"><input type="checkbox" value="precision" checked><span><strong>Precisión y velocidad</strong><small>Cuántas palabras acierta y cuánto tarda el texto. Unos 2 minutos.</small></span></label>
+  <label class="parte"><input type="checkbox" value="rendimiento" checked><span><strong>Rendimiento</strong><small>Busca los ajustes con los que este equipo va más rápido, también al traducir. Unos 5 minutos.</small></span></label>
+  <label class="parte"><input type="checkbox" value="traduccion" checked><span><strong>Traducción</strong><small>Compara los traductores con 64 frases de llamadas. De 1 a 10 minutos, según el equipo.</small></span></label>
+</div>
 
 <div class="caja">
   <div class="equipo" id="equipo">Detectando el equipo…</div>
+  <p id="estado" role="status">Preparando…</p>
+  <div id="progreso" hidden>
+    <div id="barra-fondo"><div id="barra"></div></div>
+    <div id="parcial"></div>
+  </div>
+  <button class="primario" id="empezar" disabled>Empezar</button>
+  <button id="detener" hidden>Detener</button>
+  <div id="ocupado" class="aviso" hidden>
+    <p><strong>Hay otra pestaña de Interpreter Pro trabajando</strong> (escuchando o haciendo estas pruebas). Las dos compartirían el procesador, así que el retraso y la carga medidos no serían fiables.</p>
+    <p>Detenga o cierre la otra pestaña y pulse «Empezar» de nuevo. Si mide de todos modos, el informe lo indicará.</p>
+    <button id="ocupado-seguir">Medir de todos modos</button>
+    <button id="ocupado-cancelar">Cancelar</button>
+  </div>
+  <p class="nota">Mantenga esta pestaña a la vista y no use el equipo mientras mide. El audio no sale del equipo. La primera vez se descargan los modelos que falten: unos 225 MB para el texto y 50 MB para traducir; con tarjeta gráfica, además, 1,4 GB (Whisper) y 2,8 GB (Qwen3).</p>
+
+  <details class="opciones" id="op-precision" data-parte="precision"><summary>Opciones de precisión: audio, música de fondo y Live Captions</summary>
   <fieldset class="pruebas">
     <legend>Qué prueba hacer</legend>
     <label><input type="radio" name="prueba" value="estandar" checked> <strong>Estándar</strong> — 90 s, voces limpias.</label>
     <label><input type="radio" name="prueba" value="exigente"> <strong>Exigente</strong> — 3 min: seis voces con acentos distintos, respuestas sin pausa, murmullo de sala de espera y una persona hablando por el altavoz del teléfono.</label>
   </fieldset>
-  <p id="estado">Preparando…</p>
-  <button class="primario" id="empezar" disabled>Empezar la prueba</button>
-  <button id="elegir" disabled>Usar mi propio audio…</button>
+  <button id="elegir">Usar mi propio audio…</button>
   <p class="nota"><label><input type="checkbox" id="pausa" checked> Pausar los modelos en los silencios largos (como la aplicación)</label></p>
   <p class="nota"><strong>Música de fondo</strong> (para probar la reducción de ruido): <button id="elegir-musica" type="button">Elegir música…</button> <span id="musica-nombre">ninguna</span>
     <label>Volumen <select id="musica-nivel"><option value="no">sin música</option><option value="suave">suave (15 dB bajo la voz)</option><option value="media">media (8 dB bajo la voz)</option><option value="fuerte">fuerte (3 dB bajo la voz)</option></select></label></p>
@@ -78,37 +113,49 @@
     <label><input type="checkbox" id="con-lc" checked> <strong>Medir también Live Captions</strong> con el mismo audio y al mismo tiempo</label>
     <p class="nota">El audio sonará por los altavoces o auriculares predeterminados de Windows, que es lo que oye Live Captions. Mantenga el volumen audible y no reproduzca otros sonidos mientras dura la prueba.</p>
   </div>
-  <p id="lc-fuera" class="nota">Para medir también Live Captions, abra esta prueba desde el programa de Interpreter Pro para Windows 11 (Ajustes › Opciones avanzadas › Prueba de precisión y velocidad).</p>
-  <div id="ocupado" class="aviso" hidden>
-    <p><strong>Hay otra pestaña de Interpreter Pro trabajando</strong> (escuchando o haciendo esta misma prueba). Las dos compartirían el procesador, así que el retraso y la carga medidos no serían fiables.</p>
-    <p>Detenga o cierre la otra pestaña y pulse «Empezar la prueba» de nuevo. Si mide de todos modos, el informe lo indicará.</p>
-    <button id="ocupado-seguir">Medir de todos modos</button>
-    <button id="ocupado-cancelar">Cancelar</button>
-  </div>
-  <div id="progreso" hidden>
-    <div id="barra-fondo"><div id="barra"></div></div>
-    <div id="parcial"></div>
-  </div>
+  <p id="lc-fuera" class="nota">Para medir también Live Captions, abra esta prueba desde el programa de Interpreter Pro para Windows 11 (Ajustes › Opciones avanzadas › Pruebas de este equipo).</p>
+  </details>
+
+  <details class="opciones" id="op-traduccion" data-parte="traduccion"><summary>Opciones de traducción: qué traductores comparar</summary>
+    <div id="cands"></div>
+    <p class="nota" id="chrome-box"><button id="chrome-prep" type="button">Preparar el traductor de Chrome</button> <span id="chrome-st" class="tenue"></span><br>Chrome pide un clic para descargar cada sentido. Púlselo hasta que los dos digan «listo».</p>
+  </details>
+</div>
+
+<div class="caja" id="res-rendimiento" hidden>
+  <h2>Rendimiento</h2>
+  <p id="perf-veredicto" class="veredicto"></p>
+  <button id="perf-aplicar" class="primario" hidden>Usar este ajuste en Interpreter Pro</button>
+  <button id="perf-auto" hidden>Volver al ajuste automático</button>
+  <span id="perf-st" class="tenue" role="status"></span>
+  <div class="tabla"><table id="perf-tabla">
+    <thead><tr><th>Hilos</th><th>Traduciendo</th><th class="num">Carga</th><th class="num">Texto en vivo</th><th class="num">p90</th><th class="num">Frase definitiva</th><th class="num">Traducción</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+  <p class="nota">Carga: cuánto trabaja el modelo más ocupado. Por debajo de 1 sigue el habla; cuanto más baja, más margen para los demás programas.</p>
+</div>
+
+<div class="caja" id="res-traduccion" hidden>
+  <h2>Traducción</h2>
+  <p id="mt-veredicto" class="veredicto"></p>
+  <div class="tabla"><table id="mt-tabla">
+    <thead><tr><th>Traductor</th><th class="num">Precisión</th><th class="num">EN → ES</th><th class="num">ES → EN</th><th class="num">Datos</th><th class="num">En «tú»</th><th class="num">Por frase</th><th class="num">p90</th><th>Estado</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+  <p class="nota">Precisión: parecido con una traducción de referencia, de 0 a 100; sirve para comparar traductores entre sí. Datos: cifras, dosis, correos, teléfonos y direcciones que se conservan. En «tú»: frases que tutean en lugar de tratar de usted.</p>
+  <details id="det"><summary>Ver todas las traducciones</summary><div class="tabla" id="frases"></div></details>
 </div>
 
 <div class="caja" id="informe-caja" hidden>
-  <h2>Informe de este equipo</h2>
-  <p class="nota">Copie o descargue este informe y envíelo por correo o por el chat del proyecto.</p>
-  <textarea id="informe" readonly></textarea>
+  <h2>Informe</h2>
+  <p class="nota">Cópielo o descárguelo y envíelo por correo o por el chat del proyecto.</p>
+  <textarea id="informe" readonly aria-label="Informe"></textarea>
   <button id="copiar">Copiar el informe</button>
   <button id="descargar">Descargar</button>
-  <button id="descargar-piezas">Descargar datos del corte de idioma</button>
+  <button id="descargar-piezas" hidden>Descargar datos del corte de idioma</button>
   <div id="correo"></div>
 </div>
 
-<h2>Cómo comparar con Live Captions</h2>
-<ol class="nota">
-  <li>Abra el programa de Interpreter Pro para Windows 11 y entre en Ajustes › Opciones avanzadas › Prueba de precisión y velocidad.</li>
-  <li>Elija la prueba estándar, la exigente o su propio audio (con su texto correcto, si lo tiene) y deje marcada «Medir también Live Captions».</li>
-  <li>Al terminar, el informe compara la precisión y la velocidad de Live Captions y de Interpreter Pro sobre el mismo audio.</li>
-</ol>
-<p class="nota">En equipos sin Windows 11 solo se mide Interpreter Pro; Live Captions no existe ahí.</p>
-
-<script type="module" src="js/bench-run.js"></script>
+<script type="module" src="js/bench-page.js"></script>
 </body>
 </html>

@@ -68,7 +68,12 @@ function wordTimes(toks) {
 // idlePause: pausa de los modelos en los silencios largos, igual que la aplicación (js/silence-gate.js).
 // feed: audio que reciben los modelos si es distinto del que suena (por ejemplo, el mismo audio con reducción de
 // ruido); misma longitud que audio. Live Captions oye siempre `audio`.
-export async function runLive({ audio, feed = null, segments, onLoad, onProgress, collectAudio = false, play = false, beforePlay = null, onStart = null, idlePause = true }) {
+// useThreads: { en, es } hilos de cada modelo (si no, los de la aplicación); onLine({ text, lang }): cada frase
+// definitiva en cuanto aparece; signal: AbortSignal para detener la prueba.
+export async function runLive({ audio, feed = null, segments, onLoad, onProgress, collectAudio = false, play = false, beforePlay = null, onStart = null, idlePause = true,
+  useThreads = null, onLine = null, signal = null }) {
+  const t0 = performance.now();
+  if (signal) signal.throwIfAborted();
   const workers = {}, threads = { en: 1, es: 1 };
   const ms = { en: 0, es: 0 }, maxLag = { en: 0, es: 0 };
   let onTokens = null;
@@ -87,13 +92,15 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
         else if (onLoad) onLoad(m);
       };
       w.onerror = (ev) => reject(new Error(ev.message || 'no se pudo iniciar el motor de reconocimiento'));
-      w.postMessage({ type: 'load', lang, threads: krokoThreads(lang) });
+      w.postMessage({ type: 'load', lang, threads: useThreads ? useThreads[lang] : krokoThreads(lang) });
+      if (signal) signal.addEventListener('abort', () => reject(signal.reason), { once: true });
     })));
   } catch (err) {
     for (const w of Object.values(workers)) w.terminate();
     throw err;
   }
 
+  const loadS = (performance.now() - t0) / 1000;
   if (beforePlay) await beforePlay();
 
   // 2. Reproducción al ritmo real.
@@ -123,7 +130,7 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
   const deliver = () => {
     for (const p of dual.ready()) {
       if (p.text) {
-        for (const part of (p.parts.length ? p.parts : [{ text: p.text, lang: p.lang }])) lines.push(part);
+        for (const part of (p.parts.length ? p.parts : [{ text: p.text, lang: p.lang }])) { lines.push(part); if (onLine) onLine(part); }
         finalLat.push(wall() - toReal(p.end));
         if (collectAudio && segAudio.has(p.id)) corr.push({ id: p.id, end: toReal(p.end), kroko: { text: p.text, lang: p.lang, parts: p.parts }, audio: segAudio.get(p.id), hint: segHint.get(p.id) });
       }
@@ -153,6 +160,8 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
   const checkDone = () => { if (finished && !dual.pending.length && Math.min(dual.until.en, dual.until.es) >= (audio.length - base) / SR) resolveDone(); };
   let resolveDone, rejectDone, incomplete = false;
   const done = new Promise((res, rej) => { resolveDone = res; rejectDone = rej; });
+  done.catch(() => {}); // si se detiene mientras se prepara la reproducción, el error se recoge más abajo
+  if (signal) { if (signal.aborted) rejectDone(signal.reason); else signal.addEventListener('abort', () => rejectDone(signal.reason), { once: true }); }
   onTokens = (m, err) => {
     if (err) { rejectDone(err); return; }
     if (m.reset) { synced[m.lang] = true; return; }
@@ -269,6 +278,7 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
     // Factor de tiempo real de cada modelo en su propio núcleo (por encima de 1, el equipo no da abasto).
     rtf: { en: +(ms.en / 1000 / seconds).toFixed(3), es: +(ms.es / 1000 / seconds).toFixed(3), max: +(Math.max(ms.en, ms.es) / 1000 / seconds).toFixed(3) },
     seconds: +seconds.toFixed(1),
+    loadS: +loadS.toFixed(1),
     engineLat: { p50: pctl(engineLat, 0.5), p90: pctl(engineLat, 0.9), n: engineLat.length },
     screenLat: { p50: pctl(screenLat, 0.5), p90: pctl(screenLat, 0.9), n: screenLat.length },
     finalLat: { p50: pctl(finalLat, 0.5), p90: pctl(finalLat, 0.9) },

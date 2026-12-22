@@ -1,21 +1,26 @@
-// Prueba de traductores (prueba-traduccion.html): compara, en el equipo de la persona, la precisión y la velocidad de
-// varios traductores con frases de llamadas reales (js/mt-bench-data.js). Precisión = chrF contra la referencia
-// (0-100, más es mejor). Velocidad = mediana y p90 por frase, ya cargado el modelo.
+// Parte «Traducción» de la página de pruebas (prueba.html): compara, en este equipo, las traducciones que puede dar la
+// aplicación con frases de llamadas (js/mt-bench-data.js). Se mide:
+//   precisión: chrF contra la referencia (0-100, más es mejor);
+//   datos: cifras, dosis, correos, teléfonos y direcciones que siguen en la traducción;
+//   trato: frases en inglés que quedaron en «tú» en lugar de «usted»;
+//   velocidad: mediana y p90 por frase, ya cargado el modelo.
 
-import { MT_SENTENCES } from './mt-bench-data.js';
+import { MT_SENTENCES, OLD_COUNT, keeps, usesTu } from './mt-bench-data.js';
 import { LocalMT } from './local-mt.js';
+import { plausible } from './tr-refiner.js';
 
-// Modo «mixto» (el mejor de la prueba anterior): inglés → español = Firefox traduce y el modelo corrige;
-// español → inglés = el modelo traduce directamente con el contexto.
+// Con `llm`, modo mixto, igual que la aplicación (js/tr-refiner.js): inglés → español, el modelo corrige el borrador del
+// traductor rápido (`base`); español → inglés, el modelo traduce la frase con el contexto.
+// Se retiraron los que perdieron en las pruebas de la v1.7: Phi-4 mini (no carga), Granite 4.0 micro (67,3), Opus-MT
+// (65,6), Qwen3 4B solo (68,4) y Qwen3 corrigiendo los dos sentidos (71,7). El mejor fue Firefox + Qwen3 4B (73,5).
+const QWEN = { id: 'onnx-community/Qwen3-4B-ONNX', dtype: 'q4f16' };
 export const CANDIDATES = [
-  { id: 'firefox', name: 'Firefox Translations (el actual)', note: 'Libre (MPL-2.0) · procesador · 50 MB', kind: 'firefox', def: true },
-  { id: 'chrome', name: 'Traductor integrado de Chrome (de Google)', note: 'NO libre, como referencia · sin conexión · solo Chrome 138+', kind: 'chrome', def: true },
-  { id: 'mix-qwen3-4b', name: 'Qwen3 4B, modo mixto', note: 'Libre (Apache 2.0) · tarjeta gráfica · 2,8 GB (ya descargado) · EN → ES: corrige a Firefox; ES → EN: traduce', kind: 'llm', postedit: 'en', ids: ['onnx-community/Qwen3-4B-ONNX'], dtypes: ['q4f16'], def: true },
-  { id: 'mix-phi4-mini', name: 'Phi-4 mini (Microsoft), modo mixto', note: 'Libre (MIT) · tarjeta gráfica · descarga de 3,4 GB', kind: 'llm', postedit: 'en', ids: ['onnx-community/Phi-4-mini-instruct-web-q4f16'], dtypes: ['q4f16'], def: true },
-  { id: 'mix-granite-micro', name: 'Granite 4.0 micro 3B (IBM), modo mixto', note: 'Libre (Apache 2.0) · tarjeta gráfica · descarga de unos 2 GB', kind: 'llm', postedit: 'en', ids: ['onnx-community/granite-4.0-micro-ONNX-web'], dtypes: ['q4f16'], def: true },
-  { id: 'ff+qwen3-4b', name: 'Firefox + corrección de Qwen3 4B (los dos sentidos)', note: 'Libre · en la prueba anterior: 71,7', kind: 'llm', postedit: 'all', ids: ['onnx-community/Qwen3-4B-ONNX'], dtypes: ['q4f16'] },
-  { id: 'qwen3-4b', name: 'Qwen3 4B traduciendo solo', note: 'Libre · en la prueba anterior: 68,4 (74,0 en ES → EN)', kind: 'llm', ids: ['onnx-community/Qwen3-4B-ONNX'], dtypes: ['q4f16'] },
-  { id: 'opus', name: 'Opus-MT de la Universidad de Helsinki', note: 'Libre (CC-BY 4.0) · procesador · en una prueba anterior: 65,6', kind: 'marian', models: { en: 'onnx-community/opus-mt-en-es', es: 'onnx-community/opus-mt-es-en' } },
+  { id: 'firefox', name: 'Firefox Translations', note: 'Libre · procesador · 50 MB', base: 'firefox', def: true },
+  { id: 'chrome', name: 'Traductor de Chrome', note: 'No es libre · procesador · solo en Chrome 138 o posterior', base: 'chrome', def: true },
+  { id: 'firefox+qwen3', name: 'Firefox + Qwen3 4B', note: 'Libre · tarjeta gráfica · 2,8 GB (los mismos que usa la aplicación)', base: 'firefox', llm: QWEN, def: true },
+  { id: 'chrome+qwen3', name: 'Chrome + Qwen3 4B', note: 'Tarjeta gráfica · lo que usa la aplicación en Chrome', base: 'chrome', llm: QWEN, def: true },
+  { id: 'firefox+gemma4', name: 'Firefox + Gemma 4 E2B (candidato nuevo)', note: 'Libre (Apache 2.0) · tarjeta gráfica · descarga de varios GB · todavía sin probar en ningún equipo', base: 'firefox',
+    llm: { id: 'onnx-community/gemma-4-E2B-it-ONNX', dtype: 'q4f16', tjs: '4.3.2', main: 'decoder_model_merged' }, def: false },
 ];
 
 // ---------- chrF (caracteres, n = 1..6, beta = 2), como sacrebleu sin espacios ----------
@@ -73,25 +78,13 @@ export function prepareChrome(onProgress = () => {}) {
   }).then((t) => { chromeTr[a] = t; });
 }
 
-// ---------- Modelos de Transformers.js, cada intento en un worker nuevo ----------
-// Intentos en orden; se usa el primero que carga. El motivo de cada fallo se guarda en el resultado.
-function attempts(c, gpu) {
-  const out = [];
-  if (c.kind === 'marian') {
-    if (gpu) out.push({ device: 'webgpu', dtype: 'fp32' });
-    out.push({ device: 'wasm', dtype: 'fp32' }, { device: 'wasm', dtype: 'q8' });
-    return out;
-  }
-  if (!gpu) return out;
-  for (const id of c.ids) for (const dtype of c.dtypes || ['q4f16', 'q4', 'fp16']) out.push({ id, device: 'webgpu', dtype });
-  return out;
-}
-
+// ---------- Modelos de lenguaje, en un worker ----------
 class WorkerEngine {
   constructor(c, a) { this.c = c; this.a = a; this.w = null; this.n = 0; this.wait = new Map(); }
   load(onTick) {
     this.w = new Worker(new URL('./mt-llm-worker.js', import.meta.url), { type: 'module' });
     return new Promise((resolve, reject) => {
+      this.cancel = reject;
       this.w.onerror = (e) => reject(new Error(e.message || 'el worker se cerró'));
       this.w.onmessage = (ev) => {
         const m = ev.data;
@@ -100,7 +93,7 @@ class WorkerEngine {
         else if (m.type === 'error') reject(new Error(m.message));
         else if (m.type === 'out') { const f = this.wait.get(m.n); this.wait.delete(m.n); if (f) f(m); }
       };
-      this.w.postMessage({ type: 'load', kind: this.c.kind, models: this.c.models, noThink: this.c.noThink, ...this.a });
+      this.w.postMessage({ type: 'load', kind: 'llm', tjs: this.c.tjs, main: this.c.main, ...this.a });
     });
   }
   translate(s, ctx, draft) {
@@ -110,7 +103,13 @@ class WorkerEngine {
       this.w.postMessage({ type: 'tr', n, s, ctx, draft });
     });
   }
-  close() { if (this.w) this.w.terminate(); this.w = null; }
+  close() {
+    if (this.w) this.w.terminate();
+    this.w = null;
+    if (this.cancel) this.cancel(new Error('detenido'));
+    for (const f of this.wait.values()) f({ error: 'detenido' });
+    this.wait.clear();
+  }
 }
 
 let firefoxShared = null;
@@ -126,91 +125,87 @@ async function firefoxEngine(onProgress) {
   return firefoxShared;
 }
 
-const REFUSAL = /\b(I'm sorry|I am sorry|I can't|I cannot|I don't have|as an AI|Lo siento|no puedo)\b/i;
-export function plausible(fix, src, draft) {
-  if (!fix || (REFUSAL.test(fix) && !REFUSAL.test(src))) return false;
-  const r = fix.length / Math.max(1, draft.length);
-  return r > 0.5 && r < 1.8;
+// ---------- Traductores ----------
+// El modelo grande se conserva entre dos candidatos que usan el mismo y se cierra al cambiar de modelo o al terminar.
+let llm = null; // { key, eng, ready }
+export function closeEngines() { if (llm) llm.eng.close(); llm = null; }
+async function llmEngine(m, tick) {
+  if (llm && llm.key === m.id) return llm.ready;
+  closeEngines();
+  if (!(navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null))) throw new Error('necesita una tarjeta gráfica con WebGPU');
+  const eng = new WorkerEngine(m, { id: m.id, dtype: m.dtype, device: 'webgpu' });
+  const mine = { key: m.id, eng, ready: eng.load(tick).then(() => eng) };
+  llm = mine;
+  try { return await mine.ready; } catch (e) { if (llm === mine) closeEngines(); throw e; }
+}
+async function chromeEngine() {
+  const st = await chromeState();
+  if (!st.ok) throw new Error('Translator' in self ? 'pulse antes «Preparar el traductor de Chrome» hasta que los dos sentidos digan «listo»' : 'este navegador no lo tiene');
+  for (const [a, b] of CHROME_DIRS) if (!chromeTr[a]) chromeTr[a] = await self.Translator.create({ sourceLanguage: a, targetLanguage: b });
+  return { device: 'procesador', translate: (s) => chromeTr[s.lang].translate(s.text) };
+}
+export const baseEngine = (base, onProgress = () => {}) => (base === 'chrome' ? chromeEngine() : firefoxEngine(onProgress));
+
+async function makeEngine(c, tick) {
+  const base = await baseEngine(c.base, tick);
+  if (!c.llm) return base;
+  const eng = await llmEngine(c.llm, tick);
+  return {
+    device: 'tarjeta gráfica',
+    translate: async (s, ctx) => {
+      const draft = await base.translate(s);
+      let fix = '';
+      try { fix = String(await eng.translate(s, ctx, s.lang === 'en' ? draft : undefined) || '').trim(); } catch (e) { if (e.message === 'detenido') throw e; }
+      return plausible(fix, s.text, draft) ? fix : draft;
+    },
+  };
 }
 
-// Crea el traductor de un candidato. onProgress(texto) para mostrar la descarga; tries recibe cada fallo.
-async function makeEngine(c, onProgress, tries) {
-  if (c.kind === 'firefox') return firefoxEngine(onProgress);
-  if (c.kind === 'chrome') {
-    const st = await chromeState();
-    if (!st.ok) throw new Error(`antes pulse «Preparar el traductor de Chrome» hasta que los dos sentidos digan «listo» (${st.text})`);
-    for (const [a, b] of CHROME_DIRS) if (!chromeTr[a]) chromeTr[a] = await self.Translator.create({ sourceLanguage: a, targetLanguage: b });
-    return { device: 'Chrome', translate: (s) => chromeTr[s.lang].translate(s.text) };
-  }
-  const gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null));
-  const list = attempts(c, gpu);
-  if (!list.length) throw new Error('Este modelo necesita una tarjeta gráfica con WebGPU.');
-  for (const a of list) {
-    const label = `${a.id ? a.id.split('/')[0] + ' · ' : ''}${a.device === 'webgpu' ? 'tarjeta gráfica' : 'procesador'} ${a.dtype}`;
-    onProgress(`probando ${label}`);
-    const eng = new WorkerEngine(c, a);
-    tries.loading = eng; // para cerrarlo si la carga se queda parada
-    try {
-      await eng.load((t) => onProgress(t ? `${label}: ${t}` : null));
-      if (!c.postedit) return { device: label, id: a.id || '', dtype: a.dtype, translate: (s, ctx) => eng.translate(s, ctx), close: () => eng.close() };
-      // Revisión: Firefox da el borrador y el modelo de lenguaje lo corrige. Si la corrección no parece una
-      // traducción (vacía, una respuesta, mucho más larga o corta), se queda el borrador, como haría la aplicación.
-      onProgress('cargando Firefox Translations');
-      const mt = await firefoxEngine(onProgress);
-      return {
-        device: `Firefox + ${label}`, id: a.id || '', dtype: a.dtype, close: () => eng.close(),
-        translate: async (s, ctx) => {
-          if (c.postedit === 'en' && s.lang !== 'en') return eng.translate(s, ctx);
-          const draft = await mt.translate(s);
-          let fix = '';
-          try { fix = String(await eng.translate(s, ctx, draft) || '').trim(); } catch (e) { return draft; }
-          return plausible(fix, s.text, draft) ? fix : draft;
-        },
-      };
-    } catch (e) {
-      eng.close();
-      tries.push(`${label}: ${e.message}`);
-      console.warn(c.id, label, e);
-    }
-  }
-  throw new Error(tries.join(' | '));
-}
+const avg = (xs) => Math.round((xs.reduce((n, x) => n + x, 0) / (xs.length || 1)) * 10) / 10;
 
-// Ejecuta un candidato con todas las frases. onRow(i, salida, ms) por frase.
-export async function runCandidate(c, { onProgress, onRow }) {
+// Mide un candidato con todas las frases. onProgress(texto, fracción); signal: AbortSignal del botón «Detener».
+export async function runCandidate(c, { onProgress, signal }) {
   const t0 = performance.now();
   // Si la carga pasa 10 minutos sin ningún avance (ni bytes descargados ni pasos), se da por fallida.
   let last = Date.now();
-  const tick = (t) => { last = Date.now(); if (t) onProgress(t); };
-  let timer;
-  const stall = new Promise((_, reject) => { timer = setInterval(() => { if (Date.now() - last > 600000) reject(new Error('la carga se detuvo (10 minutos sin avance)')); }, 5000); });
-  const tries = [];
-  let eng, loadMs = 0;
-  const rows = [];
-  try { eng = await Promise.race([makeEngine(c, tick, tries), stall]); } catch (e) { if (tries.loading) tries.loading.close(); throw e; } finally { clearInterval(timer); }
+  const tick = (t) => { last = Date.now(); if (t) onProgress(t, 0); };
+  let timer, stop;
+  const halted = new Promise((_, reject) => {
+    timer = setInterval(() => { if (Date.now() - last > 600000) reject(new Error('la carga se detuvo (10 minutos sin avance)')); }, 5000);
+    stop = () => { reject(signal.reason); closeEngines(); };
+    if (signal) { if (signal.aborted) stop(); else signal.addEventListener('abort', stop, { once: true }); }
+  });
+  halted.catch(() => {});
+  let eng;
   try {
-  loadMs = performance.now() - t0;
-  onProgress('calentando');
-  await eng.translate({ lang: 'en', text: 'Good morning.' }, '');
-  for (let i = 0; i < MT_SENTENCES.length; i++) {
-    const s = MT_SENTENCES[i];
-    const ctx = MT_SENTENCES.slice(Math.max(0, i - 2), i).map((x) => x.text).join('\n');
-    onProgress(`frase ${i + 1} de ${MT_SENTENCES.length}`);
-    const a = performance.now();
-    let out = '';
-    try { out = String(await eng.translate(s, ctx) || '').trim(); } catch (e) { out = `[error: ${e.message}]`; }
-    const ms = performance.now() - a;
-    const score = chrf(out, s.ref);
-    rows.push({ i, lang: s.lang, out, ms: Math.round(ms), chrf: Math.round(score * 10) / 10 });
-    onRow(i, out, ms, score);
-  }
-  } finally { if (eng.close) eng.close(); }
-  const by = (l) => rows.filter((r) => r.lang === l);
-  const avg = (xs) => xs.reduce((n, r) => n + r.chrf, 0) / (xs.length || 1);
-  return {
-    id: c.id, name: c.name, device: eng.device, model: eng.id || '', dtype: eng.dtype || '', intentosFallidos: [...tries], loadS: Math.round(loadMs / 100) / 10,
-    chrf: Math.round(avg(rows) * 10) / 10, chrfEnEs: Math.round(avg(by('en')) * 10) / 10, chrfEsEn: Math.round(avg(by('es')) * 10) / 10,
-    msMedian: Math.round(quantile(rows.map((r) => r.ms), 0.5)), msP90: Math.round(quantile(rows.map((r) => r.ms), 0.9)),
-    rows,
-  };
+    onProgress('preparando', 0);
+    try { eng = await Promise.race([makeEngine(c, tick), halted]); }
+    catch (e) { closeEngines(); throw e; }
+    finally { clearInterval(timer); }
+    const loadMs = performance.now() - t0;
+    await Promise.race([eng.translate({ lang: 'en', text: 'Good morning.' }, ''), halted]); // la primera frase prepara el modelo
+    const rows = [];
+    for (let i = 0; i < MT_SENTENCES.length; i++) {
+      if (signal) signal.throwIfAborted();
+      const s = MT_SENTENCES[i];
+      const ctx = MT_SENTENCES.slice(Math.max(0, i - 2), i).map((x) => x.text).join('\n');
+      onProgress(`frase ${i + 1} de ${MT_SENTENCES.length}`, i / MT_SENTENCES.length);
+      const a = performance.now();
+      let out = '';
+      try { out = String(await Promise.race([eng.translate(s, ctx), halted]) || '').trim(); }
+      catch (e) { if (signal && signal.aborted) throw signal.reason; out = `[error: ${e.message}]`; }
+      const ms = performance.now() - a;
+      rows.push({ i, lang: s.lang, out, ms: Math.round(ms), chrf: Math.round(chrf(out, s.ref) * 10) / 10,
+        lost: (s.keep || []).filter((k) => !keeps(out, k)).map((k) => (Array.isArray(k) ? k[0] : k)), tu: s.lang === 'en' && usesTu(out) });
+    }
+    const of = (f) => avg(rows.filter(f).map((r) => r.chrf));
+    const ms = rows.map((r) => r.ms);
+    const data = MT_SENTENCES.reduce((n, s) => n + (s.keep || []).length, 0);
+    return {
+      id: c.id, name: c.name, device: eng.device, loadS: Math.round(loadMs / 100) / 10,
+      chrf: of(() => true), chrfEnEs: of((r) => r.lang === 'en'), chrfEsEn: of((r) => r.lang === 'es'), chrfOld: of((r) => r.i < OLD_COUNT),
+      data, kept: data - rows.reduce((n, r) => n + r.lost.length, 0), tu: rows.filter((r) => r.tu).length, en: rows.filter((r) => r.lang === 'en').length,
+      msMedian: Math.round(quantile(ms, 0.5)), msP90: Math.round(quantile(ms, 0.9)), rows,
+    };
+  } finally { clearInterval(timer); if (signal) signal.removeEventListener('abort', stop); }
 }

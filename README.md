@@ -29,7 +29,7 @@ El botón «Copiar texto» copia todo el texto de una vez, sin etiquetas ni hora
 | ☎️ **Datos dictados** | Los correos, teléfonos y direcciones que se dictan aparecen en su forma (nombre@yahoo.com, 305-555-0198), en inglés y en español. Conviene confirmarlos siempre con la persona. |
 | 💾 **Historial** | «Solo el texto» (un historial continuo) o «El texto y el audio» (cada llamada por separado, con su texto y una copia del audio, que se escucha desde la frase elegida). |
 | 🔇 **Reducción de ruido** | RNNoise limpia el micrófono dentro de la aplicación, sin instalar nada. Opcionalmente limpia también el sonido del equipo, para escuchar con música de fondo. |
-| 🔒 **Privacidad** | El audio, el texto y las grabaciones no salen del equipo. Compartir información técnica para el desarrollo es opcional y anónimo, y todo lo guardado se borra con un botón. |
+| 🔒 **Privacidad** | El audio, el texto y los registros no salen del equipo. Compartir información técnica para el desarrollo es opcional y anónimo, y todo lo guardado se borra con un botón. |
 | 🖥️ **Programa para Windows (opcional)** | Portable, sin instalar: escucha los altavoces sin compartir la pantalla ni instalar VB-Cable y, en Windows 11, usa Live Captions para que el texto en vivo aparezca antes. Se actualiza solo. |
 | 🎯 **Prueba de precisión** | Mide la precisión y la velocidad en su propio equipo, con un audio de prueba o con el suyo, y la compara con Live Captions dentro del programa para Windows 11. |
 | 📱 **Teléfonos y tabletas** | Subtítulos a pantalla completa, con los ajustes a mano, usando el micrófono en Chrome para Android y Safari para iPhone y iPad. |
@@ -55,7 +55,7 @@ El botón «Copiar texto» copia todo el texto de una vez, sin etiquetas ni hora
 
 1. Abra **[poldkent.github.io/Interpreter-Pro](https://poldkent.github.io/Interpreter-Pro/)** en Chrome o Edge.
 2. En la portada, elija dónde ver los subtítulos: **En esta ventana** (junto a los ajustes) o **Ventana flotante** (siempre visible sobre las demás aplicaciones). Se puede cambiar en cualquier momento, también mientras se escucha, con los botones «Ventana flotante» y «Acoplar».
-3. Pulse **Empezar**. Para guardar también el audio, active antes «Grabar el audio», debajo del botón. La primera vez, la aplicación pregunta qué desea subtitular: el sonido del equipo, el micrófono o ambos. Puede cambiarse después con «Cambiar» en la portada o en Ajustes → Audio.
+3. Pulse **Empezar**. Para guardar también el audio, active antes «Registrar audio», debajo del botón. La primera vez, la aplicación pregunta qué desea subtitular: el sonido del equipo, el micrófono o ambos. Puede cambiarse después con «Cambiar» en la portada o en Ajustes → Audio.
 4. Si eligió el sonido del equipo en el navegador, una guía ilustrada indica cómo compartirlo: pulse **Compartir el sonido**, elija **«Toda la pantalla»**, active **«Compartir también el audio del sistema»** (viene desactivado) y pulse **«Compartir»**. Si falta un paso, la guía señala cuál.
 5. La primera vez se descargan los modelos; las siguientes veces se cargan desde el equipo.
 
@@ -89,14 +89,14 @@ El historial, los ajustes y los modelos se guardan en la carpeta «datos», junt
 
 ### Historial: solo el texto, o el texto y el audio
 
-Los subtítulos y el Historial son una sola vista (y un botón «Historial» en la portada): debajo del texto en vivo sigue «Todo el texto», agrupado por día, con búsqueda; el botón «Grabaciones» muestra cada grabación por separado. Lo que se guarda se elige en Ajustes → Historial.
+Los subtítulos y el Historial son una sola vista (y un botón «Historial» en la portada): debajo del texto en vivo sigue «Todo el texto», agrupado por día, con búsqueda; el botón «Registro» muestra cada registro por separado. Lo que se guarda se elige en Ajustes → Historial.
 
 - **Solo el texto** (predeterminado): todo el texto se agrega a un único historial continuo, que puede descargarse en formato .txt.
-- **El texto y el audio** (o «Grabar el audio» en la portada): al pulsar *Empezar* se graba también el audio. Cada grabación, por ejemplo cada llamada, se guarda por separado con su texto y una copia del audio original en Opus: unos 11 MB por hora con una fuente y 14 MB por hora con dos (estéreo, con el micrófono a la izquierda y el sistema a la derecha).
+- **El texto y el audio** (o «Registrar audio» en la portada): al pulsar *Empezar* se guarda también el audio. Cada registro, por ejemplo cada llamada, se guarda por separado con su texto y una copia del audio original en Opus: unos 11 MB por hora con una fuente y 14 MB por hora con dos (estéreo, con el micrófono a la izquierda y el sistema a la derecha).
   - En el **Historial** puede escucharla: seleccione una frase y pulse «Escuchar desde aquí», o pulse su hora. La frase que suena queda resaltada. También puede cambiarle el nombre, descargar el texto y, en el menú «⋯», el audio o borrarla.
-  - Puede activar el borrado automático de las grabaciones con más de 7, 30, 90 o 365 días.
-- Todo se guarda solo en este equipo (almacenamiento del navegador). Si borra los datos de navegación, también se borran las grabaciones: exporte las importantes.
-- Antes de grabar una llamada, informe a los participantes y obtenga su consentimiento cuando la ley lo exija.
+  - Puede activar el borrado automático de los registros con más de 7, 30, 90 o 365 días.
+- Todo se guarda solo en este equipo (almacenamiento del navegador). Si borra los datos de navegación, también se borran los registros: exporte los importantes.
+- Antes de registrar el audio de una llamada, informe a los participantes y obtenga su consentimiento cuando la ley lo exija.
 
 ### Privacidad y datos
 
@@ -109,7 +109,7 @@ Se configura en Ajustes → Privacidad y datos.
   - **Nunca** se envía audio, texto transcrito, nombres de dispositivos (los micrófonos suelen llevar el nombre de su dueño) ni identificadores persistentes, y los informes se guardan sin la dirección IP. Cada informe lleva un número aleatorio propio, distinto en cada envío.
   - En «Ver la información que se comparte» se muestra el informe exacto, que también puede copiarse o descargarse. Sin conexión, el informe se envía en la siguiente visita.
   - Los informes se guardan en una base de datos Supabase del proyecto. La aplicación solo puede añadir informes: no puede leerlos, modificarlos ni borrarlos (ver `docs/supabase-informes.sql`).
-- **Borrar todos los datos de la aplicación:** elimina de este navegador los modelos descargados, el historial, las grabaciones con su audio y los ajustes, previa confirmación. Solo se borra lo que pertenece a Interpreter Pro: otras páginas publicadas en la misma dirección (poldkent.github.io) conservan sus datos. La caché general del navegador no es accesible para las páginas web; se vacía con la opción «Borrar datos de navegación» del navegador.
+- **Borrar todos los datos de la aplicación:** elimina de este navegador los modelos descargados, el historial, los registros con su audio y los ajustes, previa confirmación. Solo se borra lo que pertenece a Interpreter Pro: otras páginas publicadas en la misma dirección (poldkent.github.io) conservan sus datos. La caché general del navegador no es accesible para las páginas web; se vacía con la opción «Borrar datos de navegación» del navegador.
 
 ### Teléfonos y tabletas
 
@@ -130,7 +130,7 @@ Tabla medida con la versión 1.0.0. La versión 1.1.2 mejoró el corte entre idi
 
 **Comparación con Windows Live Captions.** En la *prueba exigente* (una consulta de urgencias de 3 minutos con seis voces y acentos, respuestas sin pausa, ruido de sala de espera y una voz por teléfono), las frases definitivas de Interpreter Pro tienen un 12,1 % de error, frente al 19,0 % de dos Live Captions a la vez (una en inglés y otra en español). Live Captions escribe antes: por eso el programa para Windows 11 usa su texto en vivo y deja la frase definitiva a Interpreter Pro. Con Live Captions simuladas en la aplicación, cada palabra aparece 0,79 s después de decirse (mediana), frente a 1,6–1,7 s del texto en vivo propio en el mismo equipo. En un tramo anterior de 70 s en inglés de una llamada real (139 palabras): Live Captions 7,2 %, Kroko 9,4 %, Kroko + Whisper 7,9 %.
 
-**Medir en su equipo:** Ajustes → Opciones avanzadas → «Prueba de precisión y velocidad» (o [`prueba.html`](https://poldkent.github.io/Interpreter-Pro/prueba.html)). Se elige la prueba estándar (90 s), la exigente (3 min) o un audio propio, con su texto correcto si se quiere medir la precisión. Dentro del programa para Windows 11 se mide también Live Captions con el mismo audio y a la vez, y el informe compara la precisión y el retraso de los dos.
+**Medir en su equipo:** Ajustes → Opciones avanzadas → «Pruebas de este equipo» (o [`prueba.html`](https://poldkent.github.io/Interpreter-Pro/prueba.html)). Una sola página con tres partes, que se pueden hacer juntas o por separado, y un solo informe: **precisión y velocidad** (prueba estándar de 90 s, exigente de 3 min o un audio propio; dentro del programa para Windows 11 se mide a la vez Live Captions), **rendimiento** (prueba varios repartos de hilos y la traducción a la vez, y permite guardar el más rápido) y **traducción** (compara los traductores con 64 frases: precisión, datos conservados, trato de usted y tiempo).
 
 Las mediciones de versiones anteriores (Moonshine, Parakeet v3, audio sintético) se conservan en [`bench/README.md`](bench/README.md) y [`bench/streaming/README.md`](bench/streaming/README.md).
 
@@ -205,7 +205,9 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 | --- | --- |
 | `index.html` | Portada, modo acoplado (subtítulos e historial con los ajustes al lado, también en teléfonos), Ajustes, guías y plantilla de la ventana flotante |
 | `js/main.js` | Ajustes, dispositivos, inicio y detención, motores, modo acoplado y ventana flotante, guías y modo Manual |
-| `prueba.html` | Prueba de precisión y velocidad (estándar, exigente o audio propio) |
+| `prueba.html`, `js/bench-page.js` | Página única de pruebas: precisión, rendimiento y traducción, con un solo informe |
+| `js/bench-perf.js` | Prueba de rendimiento: compara repartos de hilos y mide la traducción a la vez |
+| `js/mt-bench.js`, `js/mt-bench-data.js` | Prueba de traducción: traductores, frases y puntuación |
 | `js/bench-*.js` | Prueba de precisión: motor, referencias, medición del texto en vivo, decisión Kroko o Whisper y Live Captions |
 | `js/engine-lock.js` | Aviso cuando otra pestaña de Interpreter Pro ya está trabajando |
 | `js/dictation.js`, `js/dictation-words.js` | Correos, teléfonos y direcciones dictados: palabras que se buscan con ventaja y forma en que se escriben |

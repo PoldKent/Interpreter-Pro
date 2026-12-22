@@ -89,7 +89,8 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await page.addInitScript(hostMock, { segments: REF.segments, lat: 700 });
-await page.goto('http://127.0.0.1:8123/prueba.html');
+await page.goto('http://127.0.0.1:8123/prueba.html#precision');
+await page.evaluate(() => { document.getElementById('op-precision').open = true; });
 await page.waitForFunction(() => !document.getElementById('lc-caja').hidden, null, { timeout: 30000 });
 // Audio propio (el mismo archivo de referencia, como si fuera de la persona) y su texto correcto, con etiquetas.
 await page.waitForFunction(() => !document.getElementById('elegir').disabled);

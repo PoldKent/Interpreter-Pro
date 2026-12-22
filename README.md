@@ -76,7 +76,7 @@ El botón «Copiar texto» copia todo el texto de una vez, sin etiquetas ni hora
 El programa muestra la misma aplicación que la página web y añade dos cosas:
 
 - **Sonido de los altavoces sin compartir la pantalla ni instalar VB-Cable** (Windows 10 versión 2004 o posterior y Windows 11). En Ajustes, «Sonido del equipo» elige por defecto «Altavoces de Windows». La precisión y la velocidad son las mismas que con el micrófono.
-- **Modo híbrido con Live Captions (Windows 11):** dos Live Captions ocultas (inglés y español) escriben el texto en vivo, que aparece antes, y la frase definitiva la sigue escribiendo Interpreter Pro, que comete menos errores. Se desactiva en Ajustes → Opciones avanzadas. En Windows 10, o sin Live Captions, todo el texto lo escribe Interpreter Pro.
+- **Modo híbrido con Live Captions (Windows 11):** dos Live Captions ocultas (inglés y español) escriben el texto en vivo, que aparece antes, y la frase definitiva la sigue escribiendo Interpreter Pro, que comete menos errores. Con un solo idioma elegido se abre solo la de ese idioma y la Live Captions que la persona ya tenga abierta no se cierra. Se desactiva en Ajustes → Opciones avanzadas. En Windows 10, o sin Live Captions, todo el texto lo escribe Interpreter Pro.
 
 Cómo usarlo:
 
@@ -207,6 +207,7 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 | `prueba.html` | Prueba de precisión y velocidad (estándar, exigente o audio propio) |
 | `js/bench-*.js` | Prueba de precisión: motor, referencias, medición del texto en vivo, decisión Kroko o Whisper y Live Captions |
 | `js/engine-lock.js` | Aviso cuando otra pestaña de Interpreter Pro ya está trabajando |
+| `js/level.js` | Iguala el volumen del micrófono y del sonido del equipo antes de mezclarlos |
 | `js/lc-bridge.js` | Conexión con el programa para Windows (mensajes con la ventana WebView2) |
 | `js/lc-hybrid.js` | Modo híbrido de Windows 11: texto en vivo de Live Captions y frase definitiva de Interpreter Pro |
 | `js/native-audio.js` | Altavoces de Windows recibidos del programa, convertidos en una pista de audio normal |

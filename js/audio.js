@@ -1,6 +1,7 @@
 // Captura de audio (micrófono, sistema o pestaña) a 16 kHz y corte en frases con un detector de voz por energía.
 
 import { NATIVE, isNative } from './native-audio.js';
+import { Leveler } from './level.js';
 
 const SR = 16000;
 export const DISPLAY = 'display';
@@ -86,19 +87,39 @@ export async function denoiseSamples(samples) {
   return (await back.startRendering()).getChannelData(0).slice();
 }
 
+// Una entrada por fuente. Con dos (micrófono y sonido del equipo) se iguala su volumen antes de sumarlas (js/level.js).
 const WORKLET_SRC = `
+const Leveler = ${Leveler.toString()};
 class Tap extends AudioWorkletProcessor {
-  constructor() { super(); this.buf = new Float32Array(1600); this.n = 0; }
+  constructor() {
+    super();
+    this.buf = new Float32Array(1600); this.n = 0;
+    this.lev = null; this.mono = [];
+  }
   process(inputs) {
-    const ch = inputs[0];
-    if (ch && ch.length) {
-      const a = ch[0];
-      for (let i = 0; i < a.length; i++) {
-        let v = a[i];
-        for (let c = 1; c < ch.length; c++) v += ch[c][i];
-        this.buf[this.n++] = v / ch.length;
-        if (this.n === this.buf.length) { this.port.postMessage(this.buf.slice(0)); this.n = 0; }
+    const live = inputs.find((ch) => ch && ch.length);
+    if (!live) return true;
+    const len = live[0].length;
+    if (!this.lev || this.out.length !== len) {
+      if (!this.lev) this.lev = new Leveler(inputs.length, sampleRate);
+      this.out = new Float32Array(len);
+      this.mono = inputs.map(() => new Float32Array(len));
+    }
+    const chans = inputs.map((ch, k) => {
+      if (!ch || !ch.length) return null;
+      if (ch.length === 1) return ch[0];
+      const m = this.mono[k];
+      for (let i = 0; i < len; i++) {
+        let v = 0;
+        for (let c = 0; c < ch.length; c++) v += ch[c][i];
+        m[i] = v / ch.length;
       }
+      return m;
+    });
+    const a = this.lev.mix(chans, len, this.out);
+    for (let i = 0; i < len; i++) {
+      this.buf[this.n++] = a[i];
+      if (this.n === this.buf.length) { this.port.postMessage(this.buf.slice(0)); this.n = 0; }
     }
     return true;
   }
@@ -337,15 +358,15 @@ export class AudioCapture {
     const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
     await this.ctx.audioWorklet.addModule(url);
     URL.revokeObjectURL(url);
-    const tap = new AudioWorkletNode(this.ctx, 'tap', { numberOfInputs: 1, numberOfOutputs: 0 });
+    const tap = new AudioWorkletNode(this.ctx, 'tap', { numberOfInputs: streams.length, numberOfOutputs: 0 });
     tap.port.onmessage = (e) => this.onSamples(ratio === 1 ? e.data : downsample(e.data, ratio));
     this.meters = {};
     this.raw = {};
-    for (const { kind, stream: s, feed } of streams) {
+    for (const [k, { kind, stream: s, feed }] of streams.entries()) {
       this.raw[kind] = s;
       const audioOnly = new MediaStream((feed || s).getAudioTracks());
       const src = this.ctx.createMediaStreamSource(audioOnly);
-      src.connect(tap);
+      src.connect(tap, 0, k);
       const an = this.ctx.createAnalyser();
       an.fftSize = 512;
       src.connect(an);

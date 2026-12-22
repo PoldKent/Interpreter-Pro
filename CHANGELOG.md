@@ -2,6 +2,25 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.13.0] - 2026-12-22
+
+### El volumen de las dos voces se iguala solo
+- Con «Micrófono y sonido del equipo», si una de las dos fuentes llega más baja, la aplicación la sube (hasta 14 dB) antes de transcribir. Una voz baja junto a otra alta perdía palabras, sobre todo al empezar cada turno. No hay nada que configurar; con una sola fuente el audio no cambia.
+- Medido con una llamada real en inglés de 11 minutos, separando las dos voces y bajando la del agente (referencia: Vibe):
+
+| Voz del agente | Error de esa voz, antes | Ahora | Palabras perdidas |
+| --- | --- | --- | --- |
+| Volumen original | 14,6 % | 13,9 % | 30 → 29 |
+| 10 dB más baja | 27,1 % | 14,9 % | 103 → 38 |
+| 10 dB más baja y con eco de la otra voz | 27,6 % | 16,2 % | 94 → 36 |
+
+- La otra voz queda igual (alrededor del 11 %).
+- Prueba nueva: `bench/volumen/navegador.mjs`.
+
+### Su Live Captions sigue abierta con un solo idioma (programa 0.9.0 para Windows)
+- Al pulsar Empezar, el programa cerraba la ventana de Live Captions que la persona tuviera abierta. Ahora, con solo **Inglés** o solo **Español** elegido en Ajustes, abre únicamente la de ese idioma y no cierra la de la persona, que puede seguir usándola en el otro idioma.
+- Con «Inglés y español» no cambia: se necesitan las dos, y la de la persona se cierra y vuelve a abrirse al terminar.
+
 ## [1.12.1] - 2026-12-21
 
 ### La descarga empieza al pulsar «Empezar»

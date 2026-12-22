@@ -150,12 +150,19 @@ internal static class Lc
         return null;
     }
 
-    public static void KillAll()
+    // Cierra todas las Live Captions, salvo las de `keep` (las de la persona que deben seguir abiertas).
+    public static void KillAll(ICollection<int>? keep = null)
     {
         foreach (var p in Process.GetProcessesByName("LiveCaptions"))
         {
+            if (keep != null && keep.Contains(p.Id)) continue;
             try { p.Kill(); p.WaitForExit(5000); } catch { /* ya cerrado */ }
         }
+    }
+
+    public static bool Running(int pid)
+    {
+        try { using var p = Process.GetProcessById(pid); return !p.HasExited; } catch { return false; }
     }
 
     public static Process? Start()

@@ -3,9 +3,11 @@
 // español, y envía a la página el texto de cada una cada vez que cambia. En un navegador normal no hay programa:
 // `available` es falso y la aplicación funciona como siempre.
 //
-// Mensajes de la página al programa: { type: 'lc-hello' } · { type: 'lc-start', mode } · { type: 'lc-stop' }
+// Mensajes de la página al programa: { type: 'lc-hello' } · { type: 'lc-start', mode, lang } · { type: 'lc-stop' }
 //   mode (programa 0.7 o posterior): qué oye Live Captions, como su ajuste AudioCaptureMode de Windows:
 //     1 sonido del equipo · 2 micrófono · 3 los dos
+//   lang (programa 0.9 o posterior): 'en' o 'es' abre solo la de ese idioma y deja abierta la Live Captions que la
+//     persona tenga a la vista; 'auto' abre las dos (y cierra la de la persona hasta que se cierran ellas)
 //   { type: 'lc-fix' }      (0.7 o posterior) Live Captions no oye la conversación: activa el sonido del equipo y
 //                           el micrófono en Live Captions y vuelve a abrir las dos
 //   { type: 'lc-restart' }  (0.7 o posterior) vuelve a abrir las dos Live Captions (después de un error)
@@ -79,7 +81,7 @@ export class LcBridge {
       this.state = m.state; this.detail = m.detail || '';
       if (this.onStatus) this.onStatus(this.state, this.detail);
     } else if (m.type === 'lc-hello') {
-      this.info = { version: m.version || '', liveCaptions: !!m.liveCaptions, loopback: !!m.loopback, floating: !!m.floating, outputs: !!m.outputs, audioInfo: !!m.audioInfo };
+      this.info = { version: m.version || '', liveCaptions: !!m.liveCaptions, loopback: !!m.loopback, floating: !!m.floating, outputs: !!m.outputs, audioInfo: !!m.audioInfo, oneLang: !!m.oneLang };
       this.waiters.splice(0).forEach((fn) => fn(this.info));
     }
   }
@@ -102,7 +104,7 @@ export class LcBridge {
   // Programa 0.7 o posterior: corrige solo lo que oye Live Captions, la vuelve a abrir y busca actualizaciones.
   get canFix() { return !!(this.info && atLeast(this.info.version, '0.7.0')); }
 
-  start(mode) { if (this.usable) { this.state = 'starting'; this.send({ type: 'lc-start', mode }); } }
+  start(mode, lang = 'auto') { if (this.usable) { this.state = 'starting'; this.send({ type: 'lc-start', mode, lang }); } }
   fix() { if (this.usable && this.canFix) { this.state = 'starting'; this.send({ type: 'lc-fix' }); return true; } return false; }
   restart() { if (this.usable && this.canFix) { this.state = 'starting'; this.send({ type: 'lc-restart' }); return true; } return false; }
   stop() { if (this.usable && this.state !== 'off') { this.send({ type: 'lc-stop' }); this.state = 'off'; } }

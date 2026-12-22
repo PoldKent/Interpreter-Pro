@@ -160,13 +160,14 @@ internal sealed class MainWindow : Window
     {
         if (!Uri.TryCreate(e.Source, UriKind.Absolute, out var src) || src.Host != home.Host) return;
         string type;
-        string? device = null;
+        string? device = null, lang = null;
         int mode = 0, ms = 1500;
         try
         {
             using var doc = JsonDocument.Parse(e.WebMessageAsJson);
             type = doc.RootElement.GetProperty("type").GetString() ?? "";
             if (doc.RootElement.TryGetProperty("device", out var dv) && dv.ValueKind == JsonValueKind.String) device = dv.GetString();
+            if (doc.RootElement.TryGetProperty("lang", out var lv) && lv.ValueKind == JsonValueKind.String) lang = lv.GetString();
             if (doc.RootElement.TryGetProperty("mode", out var md) && md.ValueKind == JsonValueKind.Number) mode = md.GetInt32();
             if (doc.RootElement.TryGetProperty("ms", out var mv) && mv.ValueKind == JsonValueKind.Number) ms = Math.Clamp(mv.GetInt32(), 0, 5000);
         }
@@ -174,7 +175,7 @@ internal sealed class MainWindow : Window
         switch (type)
         {
             case "lc-hello":
-                Post(new { type = "lc-hello", version = Version, liveCaptions = Lc.Exists, loopback = true, floating = true, outputs = true, audioInfo = true });
+                Post(new { type = "lc-hello", version = Version, liveCaptions = Lc.Exists, loopback = true, floating = true, outputs = true, audioInfo = true, oneLang = true });
                 if (lc.State != "stopped") Post(new { type = "lc-status", state = lc.State, detail = lc.Detail });
                 // La página se recargó (o se abrió otra vez): se le repite el aviso de versión nueva.
                 if (updater.ReadyVersion != null) Post(new { type = "upd", state = "ready", version = updater.ReadyVersion, url = updater.ManualUrl });
@@ -186,7 +187,7 @@ internal sealed class MainWindow : Window
             case "upd-apply": ApplyUpdate(); break;
             case "upd-check": _ = updater.CheckNow(); break;
             case "float-drag": floatWin?.BeginDrag(); break;
-            case "lc-start": lc.Start(mode); break;
+            case "lc-start": lc.Start(mode, lang); break;
             case "lc-fix": lc.Fix(); break;
             case "lc-restart": lc.Restart(); break;
             case "lc-stop": lc.Stop(); break;

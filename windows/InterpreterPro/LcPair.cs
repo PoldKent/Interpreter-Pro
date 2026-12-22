@@ -8,8 +8,10 @@ namespace InterpreterPro;
 // sigue abierta CloseAfter por si se vuelve a empezar enseguida; después se cierran las dos, porque cada una
 // transcribe todo el sonido del equipo y, abiertas sin usarse, vuelven lento un equipo modesto (programa 0.5.1).
 // Al cerrar el programa también se cierran y se devuelve el idioma que tenía la persona. Si la persona tenía su propia
-// Live Captions abierta, se cierra al empezar (las ocultas no pueden abrirse junto a ella) y se le vuelve a abrir
-// cuando se cierran las ocultas: al salir, tras CloseAfter sin usarse o si no se pudieron abrir.
+// Live Captions abierta, se cierra al empezar y se le vuelve a abrir cuando se cierran las ocultas: al salir, tras
+// CloseAfter sin usarse o si no se pudieron abrir.
+// Con un solo idioma elegido en la página (programa 0.9) se abre solo la de ese idioma, y la Live Captions de la
+// persona no se cierra: puede seguir usándola, por ejemplo, en el otro idioma.
 internal sealed class LcPair : IDisposable
 {
     static readonly Dictionary<string, string> Code = new() { ["en"] = "en-US", ["es"] = "es-MX" };
@@ -37,6 +39,8 @@ internal sealed class LcPair : IDisposable
     int? origMode;
     bool origModeRead;
     int wantMode, openedMode;
+    // Idioma pedido por la página («en», «es» o «» = los dos) y con el que se abrieron las actuales.
+    string wantLang = "", openedLang = "";
     // «Live Captions no oye la conversación»: tras abrirlas, se activa además la casilla del micrófono en las
     // compilaciones de Windows 11 que aún no tienen AudioCaptureMode.
     bool fixMic;
@@ -44,6 +48,8 @@ internal sealed class LcPair : IDisposable
     volatile bool forwarding, disposed, rebase;
     // La persona tenía Live Captions abierta (a la vista) antes de que se abrieran las ocultas.
     bool userHadLc;
+    // Con un solo idioma: procesos de la Live Captions de la persona, que siguen abiertos y nunca se cierran.
+    readonly HashSet<int> userPids = new();
     public string State { get; private set; } = "stopped";
     public string Detail { get; private set; } = "";
 
@@ -63,14 +69,16 @@ internal sealed class LcPair : IDisposable
     // Empieza a enviar el texto. La primera vez abre las dos Live Captions (en su propio hilo).
     // mode: qué debe oír Live Captions (1 sonido del equipo, 2 micrófono, 3 los dos; 0 = como la tenga la persona).
     // Si ya estaban abiertas oyendo otra cosa, se vuelven a abrir.
-    public void Start(int mode = 0)
+    // lang: «en» o «es» para abrir solo la de ese idioma; otro valor, las dos.
+    public void Start(int mode = 0, string? lang = null)
     {
         lock (gate)
         {
             if (disposed) return;
             closeTimer.Change(Timeout.Infinite, Timeout.Infinite);
             if (mode is >= 1 and <= 3) wantMode = mode;
-            if (thread != null && wantMode != 0 && openedMode != wantMode) ReopenLocked();
+            wantLang = lang is "en" or "es" ? lang : "";
+            if (thread != null && ((wantMode != 0 && openedMode != wantMode) || openedLang != wantLang)) ReopenLocked();
             else if (thread == null) Launch();
             else if (State == "error") ReopenLocked();
             else if (State == "ready") SetState("ready", Detail);
@@ -170,7 +178,9 @@ internal sealed class LcPair : IDisposable
     void GiveBack(Dictionary<string, LcWindow> opened)
     {
         Kill(opened.Values);
-        try { Lc.KillAll(); } catch { /* */ }
+        int[] user;
+        lock (gate) user = userPids.ToArray();
+        try { Lc.KillAll(user); } catch { /* */ }
         RestoreUserSettings();
         ReopenUserLc();
     }
@@ -212,7 +222,7 @@ internal sealed class LcPair : IDisposable
             var micNote = "";
             bool doFix;
             lock (gate) { doFix = fixMic && g == gen; if (doFix) fixMic = false; }
-            if (ok && doFix && opened.TryGetValue("en", out var first))
+            if (ok && doFix && opened.Values.FirstOrDefault() is { } first)
             {
                 // Compilaciones sin AudioCaptureMode: la casilla «Incluir audio del micrófono». Con el menú abierto en
                 // la ventana oculta, se cierran las dos y se vuelven a abrir (así también la española lo oye).
@@ -237,7 +247,7 @@ internal sealed class LcPair : IDisposable
                 if (ok)
                 {
                     windows = opened;
-                    SetState("ready", (opened.Count == 2 ? "inglés y español" : "solo " + string.Join(", ", opened.Keys)) + micNote);
+                    SetState("ready", (opened.Count == 2 ? "inglés y español" : "solo " + (opened.ContainsKey("en") ? "inglés" : "español")) + micNote);
                     rebase = true;
                 }
             }
@@ -270,19 +280,25 @@ internal sealed class LcPair : IDisposable
         origLang ??= Lc.ReadLanguage();
         if (!origModeRead) { origMode = Lc.ReadCaptureMode(); origModeRead = true; }
         int mode;
+        string lang;
         lock (gate)
         {
             if (g != gen || disposed) return false;
             mode = wantMode;
             // Dentro del bloqueo, como Dispose: o no se cierra la Live Captions de la persona, o Dispose ya sabe que
             // tiene que volver a abrirla. Una oculta que quedó de antes no es suya.
-            if (Lc.Windows().Any(w => !Lc.IsHidden(w.Hwnd))) userHadLc = true;
-            Lc.KillAll();
+            var user = Lc.Windows().Where(w => !Lc.IsHidden(w.Hwnd)).Select(w => w.Pid).ToList();
+            lang = openedLang = wantLang;
+            userPids.Clear();
+            if (lang != "") userPids.UnionWith(user);
+            else if (user.Count > 0) userHadLc = true;
+            Lc.KillAll(userPids);
         }
+        if (lang != "") BringBackUserLc();
         // Qué oye: lo lee cada Live Captions al abrirse. Se deja así mientras estén abiertas y se devuelve al cerrarlas.
         if (mode != 0) { try { Lc.WriteCaptureMode(mode); } catch { /* sin acceso */ } }
         openedMode = mode;
-        try { return OpenPair(windows, g); }
+        try { return lang == "" ? OpenPair(windows, g) : OpenOne(windows, lang); }
         finally
         {
             // Cada Live Captions lee el idioma al abrirse: se devuelve el de la persona para su uso normal, también
@@ -294,39 +310,65 @@ internal sealed class LcPair : IDisposable
     bool OpenPair(Dictionary<string, LcWindow> windows, int g)
     {
         // Instancia 1: inglés.
-        Lc.WriteLanguage(Code["en"]);
-        Thread.Sleep(300);
-        if (Lc.Start() == null) { SetState("error", "no se pudo abrir Live Captions"); return false; }
-        var w1 = Lc.WaitWindow(_ => true, 20000);
-        if (w1 == null) { SetState("error", "Live Captions no abrió su ventana"); return false; }
-        Lc.Hide(w1.Hwnd);
-        Lc.WaitReady(w1);
+        var w1 = OpenNext("en", Array.Empty<int>(), out var started);
+        if (w1 == null) { SetState("error", started ? "Live Captions no abrió su ventana" : "no se pudo abrir Live Captions"); return false; }
         windows["en"] = w1;
         if (Stale(g)) return false; // el hilo de Run cierra las que ya se abrieron
-
-        // Se cierran los objetos de instancia única de la primera (el mutex primero) y se abre la segunda en español.
-        var hs = Win.NamedHandles(w1.Pid, out _);
-        var own = hs?.Where(h => h.Type is "Mutant" or "Event" or "Semaphore" or "Section" && IsAppObject(h.Name)).ToList()
-                  ?? new List<Win.Handle>();
-        foreach (var h in own.Where(h => h.Type == "Mutant")) Win.CloseRemote(w1.Pid, h.Value);
-        Lc.WriteLanguage(Code["es"]);
-        Thread.Sleep(300);
-        LcWindow? w2 = null;
-        if (Lc.Start() != null) w2 = Lc.WaitWindow(x => x.Pid != w1.Pid, 12000);
-        if (w2 == null && w1.Alive)
-        {
-            foreach (var h in own.Where(h => h.Type != "Mutant")) Win.CloseRemote(w1.Pid, h.Value);
-            if (w1.Alive && Lc.Start() != null) w2 = Lc.WaitWindow(x => x.Pid != w1.Pid, 12000);
-        }
-        if (!w1.Alive) { windows.Remove("en"); }
-        if (w2 != null)
-        {
-            Lc.Hide(w2.Hwnd);
-            Lc.WaitReady(w2);
-            windows["es"] = w2;
-        }
+        var w2 = OpenNext("es", new[] { w1.Pid }, out _);
+        if (!w1.Alive) windows.Remove("en");
+        if (w2 != null) windows["es"] = w2;
         if (windows.Count == 0) { SetState("error", "no se pudieron abrir las dos Live Captions"); return false; }
         return true;
+    }
+
+    // Un solo idioma: solo la de ese idioma, junto a la que la persona tenga abierta a la vista (en el idioma que sea).
+    bool OpenOne(Dictionary<string, LcWindow> windows, string lang)
+    {
+        int[] user;
+        lock (gate) user = userPids.ToArray();
+        var w = OpenNext(lang, user, out var started);
+        if (w == null) { SetState("error", started ? "Live Captions no abrió su ventana" : "no se pudo abrir Live Captions"); return false; }
+        windows[lang] = w;
+        return true;
+    }
+
+    // Abre y oculta una Live Captions más en ese idioma, con las de `before` ya abiertas. Live Captions solo permite
+    // una: se cierran antes los objetos de instancia única de las abiertas (el mutex primero; si no basta, el resto).
+    static LcWindow? OpenNext(string lang, int[] before, out bool started)
+    {
+        var own = before.ToDictionary(pid => pid, pid =>
+            Win.NamedHandles(pid, out _)?.Where(h => h.Type is "Mutant" or "Event" or "Semaphore" or "Section" && IsAppObject(h.Name)).ToList()
+            ?? new List<Win.Handle>());
+        foreach (var (pid, hs) in own)
+            foreach (var h in hs.Where(h => h.Type == "Mutant")) Win.CloseRemote(pid, h.Value);
+        Lc.WriteLanguage(Code[lang]);
+        Thread.Sleep(300);
+        LcWindow? w = null;
+        started = Lc.Start() != null;
+        if (started) w = Lc.WaitWindow(x => !before.Contains(x.Pid), before.Length == 0 ? 20000 : 12000);
+        if (w == null && before.Length > 0 && before.All(Lc.Running))
+        {
+            foreach (var (pid, hs) in own)
+                foreach (var h in hs.Where(h => h.Type != "Mutant")) Win.CloseRemote(pid, h.Value);
+            if (before.All(Lc.Running) && Lc.Start() != null) w = Lc.WaitWindow(x => !before.Contains(x.Pid), 12000);
+        }
+        if (w == null) return null;
+        Lc.Hide(w.Hwnd);
+        Lc.WaitReady(w);
+        return w;
+    }
+
+    // Al pasar de los dos idiomas a uno: la Live Captions de la persona, que se cerró para abrir las dos, vuelve ya.
+    void BringBackUserLc()
+    {
+        lock (gate) { if (disposed || !userHadLc) return; }
+        RestoreUserSettings();
+        Thread.Sleep(300);
+        if (Lc.Start() == null) return;
+        var w = Lc.WaitWindow(x => !Lc.IsHidden(x.Hwnd), 12000);
+        if (w == null) return;
+        lock (gate) { userHadLc = false; userPids.Add(w.Pid); }
+        Lc.WaitReady(w);
     }
 
     void Poll(int g, Dictionary<string, LcWindow> windows)
@@ -386,7 +428,7 @@ internal sealed class LcPair : IDisposable
         Kill(windows.Values);
         // Si se cierra el programa mientras aún se abrían, las que ya se abrieron no están en windows y el hilo
         // (de fondo) muere con el programa: se cierran todas. Al abrir ya se cerraron las de la persona.
-        if (!finished) { try { Lc.KillAll(); } catch { /* */ } }
+        if (!finished) { int[] user; lock (gate) user = userPids.ToArray(); try { Lc.KillAll(user); } catch { /* */ } }
         RestoreUserSettings();
         ReopenUserLc();
         log?.Dispose();

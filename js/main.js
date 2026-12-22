@@ -1190,7 +1190,7 @@ function lcInfoText() {
   if (!i.liveCaptions) return 'Texto en vivo: Interpreter Pro. Este Windows no tiene Live Captions (necesita Windows 11).';
   if (!settings.lcLive) return 'Texto en vivo: Interpreter Pro. Live Captions está desactivado en Opciones avanzadas.';
   if (!streaming()) return 'Texto en vivo: Interpreter Pro. Live Captions solo se usa con el modelo Kroko.';
-  if (!running) return 'Live Captions: se abrirán dos (inglés y español) al pulsar Empezar.';
+  if (!running) return settings.lang === 'auto' || !i.oneLang ? 'Live Captions: se abrirán dos (inglés y español) al pulsar Empezar.' : `Live Captions: se abrirá la de ${settings.lang === 'en' ? 'inglés' : 'español'} al pulsar Empezar. Si usted tiene abierta la suya, no se cierra.`;
   const st = lcBridge.state;
   if (st === 'starting') return 'Live Captions: abriéndose (unos segundos). Mientras tanto, el texto en vivo lo escribe Interpreter Pro.';
   if (st === 'error') return `Live Captions: no se pudieron abrir${lcBridge.detail ? ` (${lcBridge.detail})` : ''}. Texto en vivo: Interpreter Pro.`;
@@ -1433,7 +1433,7 @@ function lcStart() {
   if (!lcBridge.usable || !settings.lcLive || !streaming()) return;
   // Solo cuentan las palabras dichas desde ahora: el texto que Live Captions ya mostraba es de antes.
   lcHybrid.reset(performance.now());
-  lcBridge.start(lcMode());
+  lcBridge.start(lcMode(), settings.lang);
   lcRunning = true;
 }
 

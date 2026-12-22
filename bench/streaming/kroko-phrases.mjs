@@ -10,6 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import { Segmenter } from '../../js/audio.js';
 import { createKroko, KrokoStream, DualStream } from '../../js/kroko.js';
+import { midDictation } from '../../js/dictation.js';
 import { KROKO_MODELS } from '../../js/kroko-models.js';
 
 const SEGMENTATION = { sensitivity: 6, silenceMs: 400, minSeconds: 1.5, longPauseMs: 900, maxSeconds: 6 };
@@ -29,7 +30,7 @@ for (const wav of wavs) {
   const buf = fs.readFileSync(wav); const pcm = new Int16Array(buf.buffer, buf.byteOffset + 44, (buf.length - 44) >> 1);
   const audio = Float32Array.from(pcm, (x) => x / 32768);
   const seg = new Segmenter(SEGMENTATION); const st = { en: new KrokoStream(models.en), es: new KrokoStream(models.es) };
-  const dual = new DualStream(); const phrases = new Map(); const chunks = []; let offset = 0; let fed = 0;
+  const dual = new DualStream(); const phrases = new Map(); const chunks = []; let offset = 0; let fed = 0; let last = null;
   // TOKENS=1 guarda también las piezas de los dos modelos de cada frase (para probar la elección de idioma sin cálculo).
   const taken = [];
   if (process.env.TOKENS) { const take = dual.take.bind(dual); dual.take = (lang, end) => { const r = take(lang, end); taken.push(r); return r; }; }
@@ -46,7 +47,11 @@ for (const wav of wavs) {
       dual.endPhrase(ev.seg.id, ev.seg.end / 16000);
     }
     for (const lang of ['en', 'es']) { st[lang].accept(chunk); dual.add(lang, await st[lang].decode(), st[lang].until); }
+    // Como la aplicación: mientras se dicta un dato, las pausas cortas no cierran la frase (HOLD=0 lo quita).
+    const now = seg.seg && process.env.HOLD !== '0' ? dual.live() : null;
+    seg.hold = !!now && midDictation(now.text, now.lang, last && fed - last.at < 320000 ? last.text : '');
     for (const p of dual.ready()) {
+      last = p.text ? { text: p.text, at: fed } : last;
       Object.assign(phrases.get(p.id), { kroko: p.text, lang: p.lang, krokoAt: +(fed / 16000 - p.end).toFixed(2) });
       if (process.env.TOKENS) { const [en, es] = taken.splice(0, 2); Object.assign(phrases.get(p.id), { en, es }); }
     }

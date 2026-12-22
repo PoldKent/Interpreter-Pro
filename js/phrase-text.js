@@ -43,13 +43,21 @@ export function collapseRepeats(t) {
   return w.join(' ');
 }
 
+// Cifras dichas con palabras, para comparar: Kroko escribe «three zero five» y Whisper «305». Sin esto, un teléfono bien
+// escrito por las dos versiones parecía no tener nada en común y se descartaba la de Whisper.
+const DIGIT = 'zero one two three four five six seven eight nine'.split(' ');
+const SPOKEN = new Map([...DIGIT.map((x, i) => [x, String(i)]), ['oh', '0'],
+  ...'cero uno dos tres cuatro cinco seis siete ocho nueve'.split(' ').map((x, i) => [x, String(i)]),
+  ...'ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ').map((x, i) => [x, String(10 + i)]),
+  ...'diez once doce trece catorce quince dieciseis diecisiete dieciocho diecinueve veinte veintiuno veintidos veintitres veinticuatro veinticinco veintiseis veintisiete veintiocho veintinueve'.split(' ').map((x, i) => [x, String(10 + i)])]);
+const digitWords = (t) => norm(t).split(' ').map((w) => SPOKEN.get(w) || w).join(' ').replace(/\d/g, (d) => ` ${DIGIT[d]} `).replace(/\s+/g, ' ').trim();
 // Palabras de una frase sin acentos ni signos, para comparar dos versiones.
 export function wordsOf(t) { return norm(t || '').split(' ').filter((w) => w.length > 1); }
 // Parecido entre dos versiones de una frase (coeficiente de Dice sobre las palabras): 1 = mismas palabras.
 // Medido con llamadas reales: dos transcripciones correctas de la misma frase dan una mediana de 0,85; una
 // traducción al inglés de una frase en español da 0 en la mayoría de los casos.
 export function similarity(a, b) {
-  const A = new Set(wordsOf(a)), B = new Set(wordsOf(b));
+  const A = new Set(wordsOf(digitWords(a))), B = new Set(wordsOf(digitWords(b)));
   if (!A.size || !B.size) return null;
   let common = 0;
   for (const w of A) if (B.has(w)) common++;
@@ -62,14 +70,14 @@ export const DISJOINT = 0.1;
 // (frases de 4 palabras o más) no sustituye a Kroko.
 export const SHORTER = 0.9;
 // Palabras de una versión para comparar longitudes: sin repeticiones seguidas («the top the top») y cada cifra como
-// una palabra hablada (Whisper escribe «MT1501» donde Kroko escribe «MT fifteen oh one»).
+// una palabra hablada (Whisper escribe «MT1501» donde Kroko escribe «MT fifteen oh one», y «305-555-0198» donde Kroko escribe diez palabras).
 export function spokenLength(t) {
   let n = 0, prev = '';
   for (const x of norm(t || '').split(' ')) {
     if (!x || x === prev) continue;
     prev = x;
     const digits = (x.match(/[0-9]/g) || []).length;
-    n += digits ? Math.min(4, digits) + (/[a-z]/.test(x) ? 1 : 0) : x.length > 1 ? 1 : 0;
+    n += digits ? digits + (/[a-z]/.test(x) ? 1 : 0) : x.length > 1 ? 1 : 0;
   }
   return n;
 }

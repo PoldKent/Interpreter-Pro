@@ -421,6 +421,10 @@ function downsample(input, ratio) {
   return out;
 }
 
+// Frase que se mantiene abierta mientras se dicta un dato (Segmenter.hold), en cuadros de 30 ms: 1,2 s de silencio para
+// cerrarla y 15 s como máximo.
+const HOLD_SILENCE = 40, HOLD_MAX = 500;
+
 // Corta el audio en frases: empieza al detectar voz y termina tras una pausa o al llegar al máximo de duración.
 // El ruido de fondo se mide como el nivel más bajo de los últimos ~4 s (percentil 15), también mientras hay voz,
 // para que con música, un vídeo o el ruido de un cable virtual se sigan detectando las pausas al hablar.
@@ -435,6 +439,9 @@ export class Segmenter {
     this.nextId = 1;
     this.level = 0;
     this.n = 0;
+    // Mientras se dicta un correo, un teléfono o una dirección, las pausas entre grupos de cifras no cierran la frase:
+    // hacen falta HOLD_SILENCE de silencio y admite hasta HOLD_MAX (lo activa la aplicación, ver js/dictation.js).
+    this.hold = false;
     this.total = 0; // muestras analizadas desde el principio (para situar cada frase en el tiempo)
   }
 
@@ -501,11 +508,12 @@ export class Segmenter {
         if (voiced) { s.silence = 0; s.voiced++; s.peak = Math.max(s.peak, rms); } else s.silence++;
         // Una pausa corta cierra la frase solo si ya dura lo mínimo; una pausa larga la cierra siempre.
         const enough = s.chunks.length - s.silence >= this.minFrames;
-        if (s.silence >= this.longPauseFrames || (enough && s.silence >= this.silenceFrames)) {
+        const hold = this.hold && s.chunks.length < HOLD_MAX;
+        if (hold ? s.silence >= HOLD_SILENCE : s.silence >= this.longPauseFrames || (enough && s.silence >= this.silenceFrames)) {
           s.end = this.total;
           events.push({ type: 'end', seg: s, reason: 'pause' });
           this.seg = null;
-        } else if (s.chunks.length >= this.maxFrames) {
+        } else if (!hold && s.chunks.length >= this.maxFrames) {
           // Frase muy larga: se corta en el momento más bajo de los últimos ~1,5 s para no partir una palabra,
           // y lo que sigue empieza la frase siguiente.
           const from = Math.max(1, s.chunks.length - 50);

@@ -6,6 +6,7 @@ import { CaptionsView, hexToRgba } from './captions-view.js';
 import { Recording, purgeOlderThan } from './sessions.js';
 import { initHistoryUI } from './history-ui.js';
 import { DualStream, partPieces, SPLIT_SHIFT } from './kroko.js';
+import { formatDictation, midDictation } from './dictation.js';
 import { clean, wordsOf, similarity, spokenLength, textOf, DISJOINT, SHORTER } from './phrase-text.js';
 import { audioRoute, loudOtherOutput } from './audio-route.js';
 import { krokoThreads, KROKO_MODELS } from './kroko-models.js';
@@ -139,6 +140,7 @@ if (MOBILE || LOW_MEMORY) {
 }
 
 const transcript = new Transcript();
+transcript.format = formatDictation; // correos, teléfonos y direcciones dictados
 
 // ---------- Traducción con DeepL ----------
 // Cada frase cerrada se traduce (js/translate.js). Los avisos llevan su solución, como todos los de la aplicación.
@@ -670,6 +672,7 @@ class StreamEngine {
   reset() {
     this.settle();
     recentLangs.length = 0;
+    segmenter.hold = false;
     this.dual = new DualStream(); this.base = segmenter.total + segmenter.pending.length; this.fed = 0;
     this.synced = { en: false, es: false }; this.lag = { en: 0, es: 0 };
     this.gate = new SilenceGate({ enabled: settings.idlePause !== false });
@@ -736,8 +739,11 @@ class StreamEngine {
     this.lag[m.lang] = Math.max(0, this.fed / 16000 - m.until);
     if (m.ms) this.rtf = this.rtf == null ? m.ms / 1280 : 0.8 * this.rtf + 0.2 * (m.ms / 1280);
     this.deliver();
-    if (settings.live && segmenter.seg) {
-      const live = this.dual.live();
+    const live = segmenter.seg ? this.dual.live() : null;
+    // Mientras se dicta un dato, una pausa corta no parte la frase.
+    const last = transcript.lines[transcript.lines.length - 1];
+    segmenter.hold = !!live && midDictation(live.text, live.lang, last && Date.now() - last.t < 20000 ? last.text : '');
+    if (settings.live && live) {
       // Con Live Captions escribiendo el texto en vivo, nuestro motor solo indica el idioma de la frase en curso.
       if (lcActive()) {
         if (wordsOf(live.text).length >= 3) lcHybrid.hint = live.lang;
@@ -1727,8 +1733,8 @@ function onSegmenterEvents(samples, stream) {
       // El texto provisional se queda en su sitio (más tenue) hasta que llega la versión final. Su idioma sirve
       // de pista a la corrección de la tarjeta gráfica.
       const live = transcript.live && liveSeg === ev.seg.id ? transcript.live : null;
-      if (live) transcript.addPending(ev.seg.id, live.text, live.lang);
-      asr.submitFinal(ev.seg, Segmenter.audioOf(ev.seg), live || {});
+      if (live) transcript.addPending(ev.seg.id, live.raw, live.lang);
+      asr.submitFinal(ev.seg, Segmenter.audioOf(ev.seg), live ? { text: live.raw, lang: live.lang } : {});
     }
     else if (ev.type === 'end' && lcActive()) continue; // golpe o ruido: sus palabras, si las hay, siguen en vivo
     else if (ev.type === 'end' && liveSeg === ev.seg.id) transcript.setLive('', '');

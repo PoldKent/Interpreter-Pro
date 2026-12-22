@@ -2,6 +2,11 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.21.1] - 2026-12-22
+
+### Información técnica explica los atascos
+- Si el equipo se atrasa y se salta audio, Información técnica indica la hora de los últimos atascos, dónde estaba la ventana de Interpreter Pro (delante, detrás de otra u oculta), la carga de los modelos en cada caso y la carga de todo el procesador en ese momento (Chrome 125 o posterior). Sirve para distinguir si otro programa ocupa el procesador o si Windows frena la página cuando no está delante. No cambia el reconocimiento.
+
 ## [1.21.0] - 2026-12-22
 
 ### El texto ya no se atrasa en los equipos modestos

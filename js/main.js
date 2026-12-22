@@ -6,6 +6,7 @@ import { CaptionsView, splitLangs, hexToRgba } from './captions-view.js';
 import { Recording, purgeOlderThan, lastTextSession } from './sessions.js';
 import { initHistoryUI } from './history-ui.js';
 import { DualStream, partPieces, SPLIT_SHIFT } from './kroko.js';
+import { Slowdown, placeOf, watchCpu } from './slowdown.js';
 import { formatDictation, midDictation } from './dictation.js';
 import { labelFor, accentedEnglish } from './text-lang.js';
 import { clean, wordsOf, similarity, spokenLength, textOf, DISJOINT, SHORTER } from './phrase-text.js';
@@ -651,6 +652,8 @@ class Engine {
 // siguen por lo más reciente (petición del usuario, 22-12-2026: en su portátil de 2 núcleos el retraso se acumuló hasta
 // 173 s). STOP_S: lo que se espera al detener.
 const LATE_S = 2, STOP_S = 3;
+const slowdown = new Slowdown();
+const windowPlace = () => placeOf([document, floating && floating.doc, floatingEs && floatingEs.doc].filter(Boolean));
 class StreamEngine {
   constructor() { this.kind = 'kroko'; this.workers = {}; this.ready = false; this.loading = null; this.loadedKey = ''; this.dual = null; this.synced = {}; this.ends = new Map(); this.lag = { en: 0, es: 0 }; }
   key() { return 'kroko'; }
@@ -705,6 +708,7 @@ class StreamEngine {
     this.settle();
     clearTimeout(this.stopTimer);
     this.gaps = { en: 0, es: 0 };
+    slowdown.reset();
     recentLangs.length = 0;
     segmenter.hold = false;
     this.dual = new DualStream(); this.base = segmenter.total + segmenter.pending.length; this.fed = 0;
@@ -780,7 +784,8 @@ class StreamEngine {
     if (m.reset) { this.synced[m.lang] = true; return; }
     if (!this.synced[m.lang]) return;
     // El modelo iba atrasado y se saltó un tramo: se señala si había voz.
-    if (m.gap) { this.gaps[m.lang] += m.gap.to - m.gap.from; this.dual.skip(m.gap.from, m.gap.to, !!segmenter.seg || this.dual.pending.length > 0); }
+    if (m.ms) slowdown.block(windowPlace(), m.ms, 1.28);
+    if (m.gap) { slowdown.skipped(windowPlace(), m.gap.to - m.gap.from); this.gaps[m.lang] += m.gap.to - m.gap.from; this.dual.skip(m.gap.from, m.gap.to, !!segmenter.seg || this.dual.pending.length > 0); }
     this.dual.add(m.lang, m.toks, m.until);
     // Retraso del modelo respecto al audio recibido (crece si la CPU no da abasto).
     this.lag[m.lang] = Math.max(0, this.fed / 16000 - m.until);
@@ -1755,7 +1760,7 @@ function commitFinal(m) {
   if (m.stream) {
     const lag = Math.max(engines.kroko.lag.en, engines.kroko.lag.es);
     $('speed').textContent = `Frase final ${secs(m.ms || 0)} s después de terminar${m.corrMs ? ` (corrección de la tarjeta gráfica: ${secs(m.corrMs)} s)` : ''}`
-      + `${engines.kroko.jumped >= 1 ? ` (el equipo va más lento que el habla: se saltaron ${Math.round(engines.kroko.jumped)} s de audio en esta sesión para seguir al día; faltan palabras donde aparece «…»)` : lag > 4 ? ' (el equipo va más lento que el habla: el texto llegará con retraso)' : ''}`;
+      + `${engines.kroko.jumped >= 1 ? ` (el equipo va más lento que el habla: se saltaron ${Math.round(engines.kroko.jumped)} s de audio en esta sesión para seguir al día; faltan palabras donde aparece «…»)` : lag > 4 ? ' (el equipo va más lento que el habla: el texto llegará con retraso)' : ''}${slowdown.text() ? ` · ${slowdown.text()}` : ''}`;
   } else $('speed').textContent = `Última frase: ${secs(m.seconds * 1000)} s de audio procesados en ${secs(m.ms)} s${rtf > 1 ? ' (más lento que el habla: el texto llegará con algo de retraso)' : ''}`;
   return made;
 }
@@ -1907,6 +1912,7 @@ async function start() {
     if (streaming()) engines.kroko.reset();
     lcStart();
     running = true;
+    if (streaming() && !slowdown.watching) { slowdown.watching = true; watchCpu(slowdown); }
     diag.sessionStart();
     document.body.dataset.running = 'true';
     syncToggle();

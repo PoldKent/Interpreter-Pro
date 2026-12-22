@@ -6,16 +6,17 @@
 // que suena queda resaltada.
 
 import { copyText } from './clipboard.js';
-import { listSessions, getSession, getAudio, saveSession, deleteSession, storageInfo, fmtDuration, fmtBytes, sessionText, extOf } from './sessions.js';
+import { deleteTextSessions, hourOf, listSessions, getSession, getAudio, saveSession, deleteSession, storageInfo, fmtDuration, fmtBytes, sessionText, extOf } from './sessions.js';
 
 const ALL = 'all';
 const PREROLL = 0.8; // segundos de audio antes del comienzo calculado de la frase, para no cortar la primera palabra
 const fold = (s) => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const hhmm = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
-// transcript: historial continuo. active(): grabación en curso, o la última si aún recibe la frase final tras Detener.
+// transcript: historial continuo. active(): registro en curso, o el último si aún recibe la frase final tras Detener.
+// split(): cierra el registro en curso y sigue en otro.
 // captions: la vista de subtítulos de la ventana principal, que muestra «Todo el texto».
-export function initHistoryUI({ $, transcript, captions, download, isRecording, active = () => null, settings, isVisible, openSettings }) {
+export function initHistoryUI({ $, transcript, captions, download, isRecording, active = () => null, settings, isVisible, openSettings, split = async () => {} }) {
   const box = $('hist-lines'); // texto de una grabación
   const capRoot = captions.root;
   const main = box.closest('.hist-main');
@@ -29,6 +30,9 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
   let loaded = null; // { id, url, stale } audio cargado en el reproductor
   let timeline = []; // [{ offset, row }] de la grabación cargada, para resaltar la frase que suena
   let playingRow = null;
+
+  const isText = (s) => !!s && s.kind === 'text';
+  const phrases = (n) => `${n} ${n === 1 ? 'frase' : 'frases'}`;
 
   // ---------- Lista de la izquierda ----------
   async function refresh() {
@@ -52,8 +56,11 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     b.setAttribute('aria-current', String(selected === id));
     const t = document.createElement('span');
     t.className = 'hi-title';
-    t.textContent = title;
-    if (opts.live) { const dot = document.createElement('span'); dot.className = 'hi-live'; dot.textContent = 'Grabando'; t.append(dot); }
+    const name = document.createElement('span');
+    name.className = 'hi-name';
+    name.textContent = title;
+    t.append(name);
+    if (opts.live) { const dot = document.createElement('span'); dot.className = 'hi-live'; dot.textContent = opts.live; t.append(dot); }
     const s = document.createElement('span');
     s.className = 'hi-sub';
     s.textContent = sub;
@@ -68,18 +75,28 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     list.replaceChildren();
     const n = transcript.lines.length;
     list.append(item(ALL, 'Todo el texto', n ? `${n} ${n === 1 ? 'frase' : 'frases'}` : 'Sin texto todavía'));
+    const r = active();
+    if (isRecording()) {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button'; b.id = 'hist-new'; b.className = 'tool';
+      b.textContent = '＋ Nuevo registro';
+      b.title = 'Cierra el registro actual y sigue escuchando en otro. Útil entre dos llamadas seguidas.';
+      b.addEventListener('click', () => { b.disabled = true; split().finally(() => { b.disabled = false; }); });
+      li.append(b);
+      list.append(li);
+    }
     if (sessions.length) {
       const h = document.createElement('li');
       h.className = 'hist-group';
       h.textContent = 'Registro';
       list.append(h);
     }
-    const r = active();
     for (const s of sessions) {
       const live = isRecording() && r && r.id === s.id;
       const d = new Date(s.start);
       const when = d.toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-      list.append(item(s.id, s.name, `${when} · ${fmtDuration((s.end - s.start) / 1000)}${s.hasAudio ? '' : ' · sin audio'}`, { live }));
+      list.append(item(s.id, s.name, `${when} · ${isText(s) ? phrases(live ? r.lines.size : s.lines.length) : `${fmtDuration((s.end - s.start) / 1000)}${s.hasAudio ? '' : ' · sin audio'}`}`, { live: live && (r.text ? 'En curso' : 'Grabando') }));
     }
   }
 
@@ -113,7 +130,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     if (rec) {
       $('hist-name').value = session.name;
       const d = new Date(session.start);
-      $('hist-meta').textContent = `${d.toLocaleString('es', { dateStyle: 'long', timeStyle: 'short' })} · ${fmtDuration((session.end - session.start) / 1000)}${session.hasAudio ? ` · ${fmtBytes(session.bytes)}` : ' · sin audio'}${session.stereo ? ' · micrófono a la izquierda y sonido del equipo a la derecha' : ''}`;
+      $('hist-meta').textContent = `${d.toLocaleString('es', { dateStyle: 'long', timeStyle: 'short' })} · ${isText(session) ? phrases(linesOf().length) : fmtDuration((session.end - session.start) / 1000)}${isText(session) ? '' : session.hasAudio ? ` · ${fmtBytes(session.bytes)}` : ' · sin audio'}${session.stereo ? ' · micrófono a la izquierda y sonido del equipo a la derecha' : ''}`;
     } else {
       showCount();
     }
@@ -161,7 +178,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     const r = active();
     let near = null;
     for (const s of sessions) {
-      if (!s.hasAudio && !(r && r.id === s.id)) continue;
+      if (!s.hasAudio && !(r && r.id === s.id && r.rec)) continue;
       const end = r && r.id === s.id ? Infinity : s.end;
       if (t >= s.start && t <= end) return s;
       if (!near && t >= s.start - 1000 && t <= end + 2000) near = s;
@@ -187,6 +204,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     const txt = document.createElement('span');
     txt.className = 'h-text';
     txt.textContent = line.text;
+    if (settings.translate && line.tr) { const tr = document.createElement('span'); tr.className = 'h-tr'; tr.textContent = line.tr; txt.append(tr); }
     row.append(meta, txt);
     const key = selected === ALL ? line.id : `r${idx}`;
     rows.set(key, { row, line });
@@ -202,8 +220,8 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
       has = !!sessionAt(line.start || line.t);
       at.textContent = hhmm(line.t);
     } else {
-      has = !!(session && session.hasAudio) || !!(active() && active().id === selected && isRecording());
-      at.textContent = fmtDuration(line.offset);
+      has = !!(session && session.hasAudio) || !!(active() && active().id === selected && active().rec && isRecording());
+      at.textContent = isText(session) ? hourOf(line.t) : fmtDuration(line.offset);
     }
     row.classList.toggle('h-audio', has);
     at.disabled = !has;
@@ -499,7 +517,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
   const fileBase = () => (session ? session.name.replace(/[\\/:*?"<>|]+/g, '-').trim() : 'subtitulos');
   $('hist-dl-txt').addEventListener('click', () => {
     if (selected === ALL) download('subtitulos.txt', transcript.asText(!!(settings && settings.translate)));
-    else if (session) download(`${fileBase()}.txt`, `${session.name}\n\n${sessionText({ lines: linesOf() })}\n`);
+    else if (session) download(`${fileBase()}.txt`, `${session.name}\n\n${sessionText({ lines: linesOf() }, { text: isText(session), withTr: !!settings.translate })}\n`);
   });
   // Copiar todo el texto de lo que se ve («Todo el texto» o la grabación elegida): solo las frases, una por línea,
   // sin etiquetas de idioma ni horas, como «Descargar texto» en «Todo el texto».
@@ -540,7 +558,15 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     }
     del.dataset.confirm = 'false';
     delText.textContent = delLabel();
-    if (selected === ALL) { transcript.clear(); renderList(); showCount(); return; }
+    if (selected === ALL) {
+      // Borra el texto y los registros de solo texto. Los que tienen audio se borran uno a uno.
+      const r = active();
+      if (r && r.text) { if (isRecording()) await r.clear(); else r.discard(); }
+      transcript.clear();
+      await deleteTextSessions();
+      await refresh(); showCount();
+      return;
+    }
     if (!session) return;
     const r = active();
     if (r && r.id === session.id) {

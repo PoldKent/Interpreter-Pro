@@ -91,9 +91,9 @@ El historial, los ajustes y los modelos se guardan en la carpeta «datos», junt
 
 Los subtítulos y el Historial son una sola vista (y un botón «Historial» en la portada): debajo del texto en vivo sigue «Todo el texto», agrupado por día, con búsqueda; el botón «Registro» muestra cada registro por separado. Lo que se guarda se elige en Ajustes → Historial.
 
-- **Solo el texto** (predeterminado): todo el texto se agrega a un único historial continuo, que puede descargarse en formato .txt.
+- **Solo el texto** (predeterminado): cada sesión queda en el Registro con la hora de cada frase. «Registro nuevo», en la portada, decide si cada *Empezar* crea uno o continúa el último; mientras se escucha, «Nuevo registro» separa dos llamadas sin detener.
 - **El texto y el audio** (o «Registrar audio» en la portada): al pulsar *Empezar* se guarda también el audio. Cada registro, por ejemplo cada llamada, se guarda por separado con su texto y una copia del audio original en Opus: unos 11 MB por hora con una fuente y 14 MB por hora con dos (estéreo, con el micrófono a la izquierda y el sistema a la derecha).
-  - En el **Historial** puede escucharla: seleccione una frase y pulse «Escuchar desde aquí», o pulse su hora. La frase que suena queda resaltada. También puede cambiarle el nombre, descargar el texto y, en el menú «⋯», el audio o borrarla.
+  - En el **Historial** puede escucharlo: seleccione una frase y pulse «Escuchar desde aquí», o pulse su hora. La frase que suena queda resaltada. También puede cambiarle el nombre, descargar el texto o el audio, o borrarlo.
   - Puede activar el borrado automático de los registros con más de 7, 30, 90 o 365 días.
 - Todo se guarda solo en este equipo (almacenamiento del navegador). Si borra los datos de navegación, también se borran los registros: exporte los importantes.
 - Antes de registrar el audio de una llamada, informe a los participantes y obtenga su consentimiento cuando la ley lo exija.

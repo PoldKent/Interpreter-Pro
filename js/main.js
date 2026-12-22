@@ -3,7 +3,7 @@ import { shareKind, renderShareGuide, shareErrorText, shareErrorStep } from './s
 import { renderCablePage, levelMeter, CABLE_PAGES } from './cable-guide.js';
 import { Transcript } from './transcript.js';
 import { CaptionsView, splitLangs, hexToRgba } from './captions-view.js';
-import { Recording, purgeOlderThan } from './sessions.js';
+import { Recording, purgeOlderThan, lastTextSession } from './sessions.js';
 import { initHistoryUI } from './history-ui.js';
 import { DualStream, partPieces, SPLIT_SHIFT } from './kroko.js';
 import { formatDictation, midDictation } from './dictation.js';
@@ -45,7 +45,7 @@ const DEFAULTS = {
   theme: 'dark', textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, floatAlpha: 35, showLangTags: true, showTimes: false,
   // Tamaño de la traducción «debajo» y «en dos columnas», en % del texto original (v1.9.0, ajustes de los subtítulos).
   trScale: 78,
-  winWidth: 720, winHeight: 260, historyMode: 'auto', recDays: 0,
+  winWidth: 720, winHeight: 260, historyMode: 'auto', recDays: 0, newRecord: true,
   // Ayuda inicial: ya se eligió qué subtitular, y ya se compartió el sonido del equipo correctamente alguna vez.
   onboarded: false, shareOk: false,
   // Pausar los modelos en los silencios largos para ahorrar procesador (js/silence-gate.js).
@@ -68,8 +68,9 @@ const DEFAULTS = {
 };
 const SKEY = 'ip.settings.v1';
 const SETTINGS_VERSION = 9;
-let recording = null; // grabación en curso (modo Manual)
-let lastRecording = null; // la última, que aún recibe la frase final tras Detener
+let recording = null; // registro en curso (con audio o de solo texto)
+let lastRecording = null; // el último, que aún recibe la frase final tras Detener
+let olderRecording = null; // el anterior al último, si aún puede recibir una frase suya
 // Corte de frases único (decisión del usuario, diciembre de 2026): «Respuesta inmediata».
 // Sensibilidad 6 (1-10), cierre con 400 ms de pausa a partir de 1,5 s, pausa larga de 0,9 s y máximo de 6 s.
 // Se probaron también frases de 4-15 s: algo más precisas (21 % frente a 23 % en llamadas reales), pero el texto
@@ -270,6 +271,7 @@ function showSetting(key) {
     document.body.dataset.source = MOBILE ? 'mic' : v;
     if (floating) floating.doc.body.dataset.source = document.body.dataset.source;
   }
+  if (key === 'newRecord') showStartLabels();
   if (key === 'historyMode') {
     for (const el of document.querySelectorAll('[data-when-history]')) el.hidden = el.dataset.whenHistory !== v;
     showStartLabels();
@@ -401,7 +403,7 @@ function onSettingChanged(key) {
 // ---------- Estado y medidores ----------
 // El estado se muestra en la portada, en la barra del modo acoplado y en la ventana flotante.
 function setStatus(msg, kind = '') {
-  if (recording && kind === 'on') msg = `● Grabando · ${msg}`;
+  if (recording && !recording.text && kind === 'on') msg = `● Grabando · ${msg}`;
   for (const s of document.querySelectorAll('[data-status]')) {
     s.textContent = msg;
     s.dataset.kind = kind;
@@ -1626,6 +1628,19 @@ function partsOf(m) {
 }
 
 const activeRecording = () => recording || (lastRecording && lastRecording.accepting() ? lastRecording : null);
+// Registro al que pertenece una frase: con un registro recién empezado, las que se dijeron antes son del anterior.
+function recordingOf(line) {
+  const r = activeRecording(), o = olderRecording;
+  if (r && o && o.accepting() && !r.lines.has(line.id) && (o.lines.has(line.id) || (line.start || line.t) < r.opened)) return o;
+  return r;
+}
+// Guarda la frase en su registro. Si ese registro ya no está en curso, se guarda al momento.
+function trackLine(line, removed = false) {
+  const r = recordingOf(line);
+  if (!r) return;
+  r.track(line, removed);
+  if (r !== recording) r.save();
+}
 
 // Corrección que llega después de mostrar la frase: se cambia el texto en su sitio (si la frase está
 // seleccionada, la ventana espera a que se suelte la selección).
@@ -1635,16 +1650,14 @@ function correctLines(lines, m) {
   const parts = partsOf(m);
   const shown = lines.filter((l) => transcript.lines.includes(l));
   if (!parts.length || !shown.length) return;
-  const r = activeRecording();
   let line = null;
   parts.forEach((p, i) => {
     if (i < shown.length) { line = shown[i]; transcript.revise(line, p.text, p.lang); return; }
     line = transcript.insertAfter(line, p.text, p.lang);
     line.start = shown[0].start;
-    if (r) r.track(line);
+    trackLine(line);
   });
   for (const extra of shown.slice(parts.length)) transcript.remove(extra);
-  if (r && r !== recording) r.save();
 }
 
 // Muestra la versión final de una frase (sustituye su texto provisional). Devuelve las líneas creadas.
@@ -1666,9 +1679,7 @@ function commitFinal(m) {
   if (line) made.push(line);
   // Una frase que cambió de idioma llega en partes: cada idioma va en su propia línea.
   for (const p of parts.slice(1)) if (line) { line = transcript.insertAfter(line, p.text, p.lang); made.push(line); }
-  const r = activeRecording();
-  for (const l of made) { l.start = begin; if (r) r.track(l); }
-  if (r && r !== recording && made.length) r.save();
+  for (const l of made) { l.start = begin; trackLine(l); }
   const rtf = m.seconds ? m.ms / 1000 / m.seconds : 0;
   diag.phrase({ ms: m.ms, seconds: m.seconds, corrMs: m.corrMs, text: first.text, failed: m.failed }, m.stream ? Math.max(engines.kroko.lag.en, engines.kroko.lag.es) : 0);
   if (m.stream) {
@@ -1822,7 +1833,7 @@ async function start() {
     capture.stop(); // por si quedó abierta una captura anterior
     await capture.start(settings.source, micEffectiveId(), settings.source === 'mic' ? '' : resolveSysDevice(), { denoise: settings.denoise && !MOBILE, denoiseSys: settings.denoiseSys && !MOBILE, display });
     listDevices();
-    if (settings.historyMode === 'manual') startRecording();
+    await startRecording();
     if (streaming()) engines.kroko.reset();
     lcStart();
     running = true;
@@ -1863,7 +1874,8 @@ function stop() {
   // Se libera la captura (micrófono y sistema). Antes no se liberaba y, al pulsar Empezar de nuevo, el audio
   // llegaba duplicado (dos capturas a la vez) y el texto salía sin sentido.
   // Si se vuelve a empezar enseguida, start() espera a `closing`: antes, el cierre podía apagar la captura nueva.
-  if (rec) closing = rec.stop().catch((e) => console.warn('Al cerrar la grabación:', e)).then(() => { capture.stop(); closing = null; historyUI.refresh(); refreshUsage(); });
+  if (rec && rec.text) { capture.stop(); rec.stop().then(() => historyUI.refresh()); }
+  else if (rec) closing = rec.stop().catch((e) => console.warn('Al cerrar la grabación:', e)).then(() => { capture.stop(); closing = null; historyUI.refresh(); refreshUsage(); });
   else capture.stop();
   if (running) diag.sessionEnd();
   running = false;
@@ -1874,12 +1886,23 @@ function stop() {
   updateCoverShow();
   renderMeters({}, false);
   keepAwake(false);
-  setStatus(rec ? 'Registro guardado. Puede escucharlo en la pestaña Historial.' : 'Detenido. El texto queda en la pestaña Historial.');
+  setStatus(rec && !rec.text ? 'Registro guardado. Puede escucharlo en la pestaña Historial.' : 'Detenido. El texto queda en la pestaña Historial.');
 }
 
-// ---------- Modo Manual: grabaciones ----------
-function startRecording() {
+// ---------- Registros ----------
+// Cada sesión de escucha queda en un registro. Con «Registrar audio», siempre en uno nuevo. Con solo texto, en uno
+// nuevo o a continuación del último, según settings.newRecord. fresh: nuevo aunque el ajuste diga continuar.
+async function startRecording(fresh = false) {
+  const before = lastRecording;
   try {
+    if (settings.historyMode !== 'manual') {
+      const last = settings.newRecord || fresh ? null : await lastTextSession();
+      if (last && before && before.id === last.id && !before.discarded) { before.reopen(); recording = before; }
+      else recording = new Recording(null, { text: true, resume: last, onSaved: () => historyUI.refresh() });
+      opened(before);
+      historyUI.refresh();
+      return;
+    }
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     const r = capture.recordStream();
     recording = new Recording(r && r.stream, {
@@ -1887,20 +1910,32 @@ function startRecording() {
       onError: () => showNote('No se está pudiendo guardar el audio del registro (suele deberse a poco espacio libre en el disco o a la navegación privada). Los subtítulos y el texto continúan con normalidad.',
         { help: 'grabaciones', actions: [{ label: 'Ver los registros guardados', run: () => { hideNote(); openHistory(); setNav(true); } }] }),
     });
-    lastRecording = recording;
+    opened(before);
     recording.save().then(() => historyUI.refresh());
   } catch (e) {
     console.warn('No se pudo iniciar la grabación:', e);
     recording = null;
   }
 }
-// Las frases que llegan durante la grabación (o justo después de Detener) quedan asociadas a ella.
+function opened(before) {
+  recording.opened = Date.now();
+  olderRecording = before && before !== recording ? before : null;
+  lastRecording = recording;
+}
+// «Nuevo registro» mientras se escucha: el actual se cierra y lo que se diga desde ahora va a otro, sin cortar.
+async function splitRecording() {
+  const old = recording;
+  if (!running || !old) return;
+  await startRecording(true);
+  await old.stop();
+  await historyUI.refresh();
+  refreshUsage();
+}
+// Las frases que llegan durante la escucha (o justo después de Detener) quedan en su registro.
 transcript.subscribe((ev) => {
-  const r = recording || (lastRecording && lastRecording.accepting() ? lastRecording : null);
-  if (!r || !ev.line) return;
-  if (ev.type === 'remove') r.track(ev.line, true);
-  else if (ev.type === 'add' || ev.type === 'insert' || ev.type === 'update') r.track(ev.line);
-  if (r !== recording) r.save();
+  if (!ev.line) return;
+  if (ev.type === 'remove') trackLine(ev.line, true);
+  else if (['add', 'insert', 'update', 'tr'].includes(ev.type) && (ev.type !== 'tr' || ev.line.tr)) trackLine(ev.line);
 });
 const startButtons = () => document.querySelectorAll('[data-action="start"]');
 function setStartDisabled(on) { for (const b of startButtons()) b.disabled = on; }
@@ -1911,6 +1946,11 @@ function showStartLabels() {
   document.body.dataset.rec = String(rec);
   const t = $('cover-rec');
   if (t) t.setAttribute('aria-pressed', String(rec));
+  // Con audio, cada sesión es siempre un registro nuevo: la opción no se aplica.
+  const n = $('cover-new');
+  n.hidden = rec;
+  n.setAttribute('aria-pressed', String(!!settings.newRecord));
+  n.title = settings.newRecord ? 'Cada vez que pulse Empezar se crea un registro nuevo. Púlselo para continuar el último.' : 'Al pulsar Empezar, el texto continúa en el último registro. Púlselo para crear uno nuevo cada vez.';
   for (const b of document.querySelectorAll('[data-action="start"]')) b.title = rec ? 'Empezar los subtítulos y registrar el audio' : '';
 }
 // Indicación tenue en los subtítulos vacíos: qué hacer, o que ya se está escuchando.
@@ -2827,7 +2867,8 @@ $('cover-show').addEventListener('click', () => {
 });
 $('ws-undock').addEventListener('click', () => undock());
 $('ws-recs').addEventListener('click', () => setNav($('hist').dataset.nav !== 'open'));
-// «Grabar el audio» en la portada: el mismo ajuste que Ajustes › Historial › «El texto y el audio» (modo Manual).
+$('cover-new').addEventListener('click', () => setSetting('newRecord', !settings.newRecord));
+// «Registrar audio» en la portada: el mismo ajuste que Ajustes › Historial › «El texto y el audio» (modo Manual).
 $('cover-rec').addEventListener('click', () => {
   const on = settings.historyMode !== 'manual';
   setSetting('historyMode', on ? 'manual' : 'auto');
@@ -2893,7 +2934,7 @@ for (const d of document.querySelectorAll('dialog')) {
 }
 const historyUI = initHistoryUI({
   $, transcript, captions: dockView, download, settings,
-  isRecording: () => !!recording, active: () => activeRecording(),
+  isRecording: () => !!recording, active: () => activeRecording(), split: splitRecording,
   isVisible: () => isWorkspace(),
   // Enlace a los ajustes de grabación: el panel lateral, en la sección Historial.
   openSettings() {
@@ -3300,7 +3341,7 @@ privacyUI = initPrivacyUI({
     localMT.stop();
     for (const e of Object.values(engines)) e.stop();
     for (const w of [...bgWorkers]) w.terminate();
-    lastRecording = null;
+    lastRecording = null; olderRecording = null;
     if (floating && floating.win) { try { floating.win.close(); } catch (e) { /* */ } }
   },
 });

@@ -2,6 +2,17 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.17.0] - 2026-12-22
+
+### Registros también con solo texto
+- Cada sesión queda en el **Registro**, aunque no se guarde el audio. Los de solo texto muestran la hora de cada frase y, con la traducción activada, también la traducción.
+- **Registro nuevo**, junto a «Registrar audio» en la portada (y en Ajustes › Historial › «Al pulsar Empezar»): activado, cada Empezar crea un registro; apagado, el texto continúa en el último. Con audio, cada sesión es siempre un registro nuevo.
+- **Nuevo registro**, en la lista mientras se escucha: cierra el actual y sigue en otro sin detener. Una frase dicha antes del corte se queda en el registro anterior.
+- Una sesión sin ninguna frase no deja un registro vacío.
+- «Limpiar historial» borra el texto y los registros de solo texto. Los que tienen audio se borran uno a uno.
+- El borrado automático a los 7, 30, 90 o 365 días vale también para los registros de solo texto.
+- Prueba nueva: `bench/subtitulos/registros.mjs`.
+
 ## [1.16.0] - 2026-12-22
 
 ### Una sola página de pruebas

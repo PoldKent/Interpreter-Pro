@@ -7,7 +7,7 @@ import { serve } from '../lc-hybrid/servidor.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const server = await serve(ROOT, '/sin-modelos', '/sin-ort', 8126);
+const server = await serve(ROOT, '/sin-modelos', '/sin-ort', 8128);
 const browser = await chromium.launch({ args: ['--no-proxy-server'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
@@ -15,7 +15,7 @@ page.on('pageerror', (e) => errors.push(String(e)));
 let fails = 0;
 const check = (ok, msg) => { console.log(`${ok ? 'BIEN ' : 'FALLO'} ${msg}`); if (!ok) fails++; };
 await page.addInitScript(() => localStorage.setItem('ip.settings.v1', JSON.stringify({ onboarded: true, introSeen: true, source: 'mic', view: 'docked', settingsVersion: 9, historyMode: 'auto' })));
-await page.goto('http://127.0.0.1:8126/');
+await page.goto('http://127.0.0.1:8128/');
 await page.waitForFunction(() => window.__ip, null, { timeout: 60000 });
 await page.evaluate(() => { const t = window.__ip.transcript; t.add('Buenos días.', 'es'); t.add('Good morning.', 'en'); });
 await page.click('#open-history');

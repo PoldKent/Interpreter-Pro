@@ -185,6 +185,7 @@ export class AudioCapture {
 
   // El sistema puede suspender el audio (el equipo entró en reposo, una llamada en el iPhone): se reanuda solo.
   wake() {
+    if (this.held) return;
     for (const c of [this.ctx, this.nsCtx]) if (c && c.state !== 'running' && c.state !== 'closed') c.resume().catch(() => {});
   }
 
@@ -199,6 +200,14 @@ export class AudioCapture {
       try { this.primed = new AudioContext(); } catch (e2) { this.primed = null; return; }
     }
     this.primed.resume().catch(() => {});
+  }
+
+  // Pausa de la sesión: las fuentes siguen abiertas pero en silencio, y el audio deja de procesarse (sin gasto).
+  hold(on) {
+    this.held = on;
+    for (const s of this.streams) for (const t of s.getTracks()) t.enabled = !on;
+    if (!on) { this.wake(); return; }
+    for (const c of [this.ctx, this.nsCtx]) if (c && c.state === 'running') c.suspend().catch(() => {});
   }
 
   // Nivel actual (0..1) de cada fuente, para mostrar que se está escuchando.
@@ -399,6 +408,7 @@ export class AudioCapture {
   }
 
   stop() {
+    this.held = false;
     this.raw = {};
     this.streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
     this.streams = [];

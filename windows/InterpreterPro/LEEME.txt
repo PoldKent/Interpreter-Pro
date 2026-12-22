@@ -25,7 +25,7 @@ Si Chrome bloquea la descarga del ZIP («este archivo es peligroso»)
 Cómo usarlo
   1. Descomprima el archivo ZIP y abra InterpreterPro.exe, dentro de la carpeta InterpreterPro.
   2. Si Windows muestra «Windows protegió su PC», pulse «Más información» y luego «Ejecutar de todas formas».
-  3. Pulse Empezar como en la página web. En Ajustes › «Sonido del equipo» aparecen las salidas de audio
+  3. Pulse Iniciar como en la página web. En Ajustes › «Sonido del equipo» aparecen las salidas de audio
      con los nombres de Windows. La primera, «Predeterminado - …», escucha la salida predeterminada
      (altavoces o auriculares) aunque cambie; también puede elegir una salida concreta.
   4. Mientras escucha un registro del Historial, el sonido del equipo no se transcribe, para no mezclar
@@ -35,10 +35,10 @@ Live Captions (solo Windows 11)
   - Live Captions debe estar configurado, con el inglés y el español descargados
     (Live Captions › Ajustes › Cambiar idioma). El programa abre dos Live Captions ocultas, una en inglés
     y otra en español, y las cierra al salir. El idioma que tenía configurado en Live Captions se conserva.
-    Si tenía Live Captions abierto, el programa lo cierra al pulsar Empezar y se lo vuelve a abrir al cerrar
-    las ocultas (al salir, o dos minutos después de Detener).
+    Si tenía Live Captions abierto, el programa lo cierra al pulsar Iniciar y se lo vuelve a abrir al cerrar
+    las ocultas (al salir, o dos minutos después de Finalizar).
   - Si en Ajustes › Idioma elige solo Inglés o solo Español, el programa abre únicamente la de ese idioma y no
-    cierra la suya: puede seguir usando su Live Captions en el otro idioma. Ábrala antes de pulsar Empezar.
+    cierra la suya: puede seguir usando su Live Captions en el otro idioma. Ábrala antes de pulsar Iniciar.
   - Live Captions oye los mismos altavoces que Interpreter Pro y, si activa «Incluir audio del micrófono»
     en sus ajustes, también el micrófono predeterminado.
   - Para volver al texto en vivo de Interpreter Pro: Ajustes › Opciones avanzadas › desmarque

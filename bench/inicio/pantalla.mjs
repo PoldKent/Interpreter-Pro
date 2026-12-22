@@ -3,7 +3,7 @@
 //   1. Primera visita: la pantalla aparece, comprueba el equipo, muestra el progreso de Kroko (MB y %), los primeros
 //      pasos abiertos y el programa para Windows (con el navegador de Windows); el botón se activa al terminar.
 //   2. Los primeros pasos: 5 páginas con dibujos (4 fuera de Windows) y el enlace de descarga del programa.
-//   3. Tras continuar, «Empezar» escucha al momento (Kroko ya está cargado).
+//   3. Tras continuar, «Iniciar» escucha al momento (Kroko ya está cargado).
 //   4. Segunda visita: la pantalla se cierra sola, sin esperar al botón.
 //   5. «Instrucciones» y «Programa para Windows» en el pie de la portada; ningún error de JavaScript.
 // Uso: MODELS=<carpeta con los modelos Kroko> ORT=<onnxruntime-web/dist> node bench/inicio/pantalla.mjs
@@ -64,7 +64,7 @@ const URL0 = `http://127.0.0.1:${PORT}/?inicio`;
 await page.goto(URL0);
 const bootOn = () => page.evaluate(() => document.body.dataset.boot === 'true' && getComputedStyle(document.getElementById('boot')).display !== 'none');
 check('primera visita: la pantalla de inicio aparece', await bootOn());
-// Antes de pulsar «Empezar» no se descarga nada.
+// Antes de pulsar «Iniciar» no se descarga nada.
 const hfReqs = [];
 page.on('request', (r) => { if (r.url().includes('/__hf/')) hfReqs.push(r.url()); });
 await page.waitForFunction(() => document.getElementById('boot').dataset.state === 'waiting', null, { timeout: 15000 });
@@ -76,7 +76,7 @@ const w = await page.evaluate(() => ({
   href: document.getElementById('boot-program-dl').href,
 }));
 check('nada se descarga al abrir la página', hfReqs.length === 0 && w.rows === 'equipo:ok,kroko:wait', `${hfReqs.length} peticiones · ${w.rows}`);
-check('botón «Empezar» activo antes de descargar', !w.go && w.label === 'Empezar', w.label);
+check('botón «Descargar y continuar» activo antes de descargar', !w.go && w.label === 'Descargar y continuar', w.label);
 check('primeros pasos abiertos la primera vez', w.intro);
 check('programa para Windows con descarga directa del ZIP', w.program && /releases\/latest\/download\/InterpreterPro-Windows\.zip$/.test(w.href), w.href);
 await page.screenshot({ path: '/tmp/inicio-0-esperando.png' });
@@ -90,7 +90,7 @@ const st = await page.evaluate(() => ({
   pct: document.getElementById('boot-pct').textContent, size: document.querySelector('[data-row="kroko"] .bl-size').textContent,
   go: document.getElementById('boot-go').disabled,
 }));
-check('al pulsar «Empezar» descarga Kroko con progreso', hfReqs.length > 0 && st.rows.join() === 'equipo:ok,kroko:run' && /MB de 2\d\d MB/.test(st.size), `${st.rows} · ${st.size} · ${st.pct}`);
+check('al pulsar el botón descarga Kroko con progreso', hfReqs.length > 0 && st.rows.join() === 'equipo:ok,kroko:run' && /MB de 2\d\d MB/.test(st.size), `${st.rows} · ${st.size} · ${st.pct}`);
 check('botón desactivado mientras descarga', st.go);
 await page.screenshot({ path: '/tmp/inicio-1-descargando.png' });
 await page.waitForFunction(() => document.body.dataset.boot === 'false', null, { timeout: 120000 }).catch(() => {});
@@ -99,7 +99,7 @@ const t0 = Date.now();
 await page.click('#cover .start-btn');
 await page.waitForFunction(() => document.body.dataset.running === 'true', null, { timeout: 20000 });
 const ms = Date.now() - t0;
-check('Empezar escucha al momento (modelo ya cargado)', ms < 3000, `${ms} ms`);
+check('Iniciar escucha al momento (modelo ya cargado)', ms < 3000, `${ms} ms`);
 await page.evaluate(() => window.__ip.stop());
 
 // Segunda visita: se cierra sola.

@@ -36,7 +36,7 @@ await page.addInitScript(() => {
 });
 await page.goto('http://127.0.0.1:8126/');
 await page.waitForTimeout(800);
-await page.click('#open-settings');
+await page.click('#ws-side-toggle');
 await page.waitForTimeout(300);
 const pv = () => page.evaluate(() => {
   const r = document.getElementById('cap-preview'); const st = r.style; const cs = getComputedStyle(r.querySelector('.cap-text'));
@@ -90,7 +90,7 @@ p = await pv();
 check('se conserva al recargar', p.s.fontSize === 40 && p.s.bold && p.s.theme === 'custom' && p.s.bgOpacity === 50 && p.s.trScale === 60 && !p.s.live && p.size === '40px');
 const real = await page.evaluate(() => { const r = document.querySelector('.cap:not(.cap-preview)'); return r && r.style.getPropertyValue('--cap-size'); });
 check('los subtítulos reales usan el mismo tamaño', real === '40px', String(real));
-await page.click('#open-settings'); await page.waitForTimeout(300);
+await page.click('#ws-side-toggle'); await page.waitForTimeout(300);
 await page.evaluate(() => { document.getElementById('cap-more').open = true; });
 await page.click('#cap-reset'); p = await pv();
 check('restablecer el aspecto', p.s.fontSize === 28 && !p.s.bold && p.s.theme === 'dark' && p.s.textColor === '#ffffff' && p.s.bgOpacity === 88 && !p.s.live && p.s.showLangTags && !p.s.showTimes && p.s.trScale === 78 && p.size === '28px' && (await pairHidden()) && p.s.translate === true);

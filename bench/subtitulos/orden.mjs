@@ -62,7 +62,7 @@ await page.waitForTimeout(100);
 check('activarla de nuevo: vuelve la corrección', await page.evaluate(() => window.__ip.settings.engine) === 'hybrid');
 r = await row(page, 'tr-gpu');
 check('corrección de la traducción disponible', !r.disabled && !r.na, JSON.stringify(r));
-await page.click('#open-settings'); await page.waitForTimeout(300);
+await page.click('#ws-side-toggle'); await page.waitForTimeout(300);
 await page.evaluate(() => document.querySelector('[data-setting="translate"]').click());
 await page.waitForTimeout(200);
 await page.locator('#asr-section').screenshot({ path: '/tmp/orden-transcripcion.png' });
@@ -77,7 +77,7 @@ check('sin tarjeta gráfica: interruptor visible, desactivado y con el motivo', 
 check('sin tarjeta gráfica: solo Kroko', await page.evaluate(() => window.__ip.settings.engine) === 'kroko');
 r = await row(page, 'tr-gpu');
 check('sin tarjeta gráfica: corrección de la traducción desactivada', r.disabled && r.na, JSON.stringify(r));
-await page.click('#open-settings'); await page.waitForTimeout(300);
+await page.click('#ws-side-toggle'); await page.waitForTimeout(300);
 await page.locator('#asr-section').screenshot({ path: '/tmp/orden-sin-gpu.png' });
 await page.close();
 

@@ -80,8 +80,8 @@ const launch = () => chromium.launch({
   args: ['--no-proxy-server', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
     `--use-file-for-fake-audio-capture=${path.join(ROOT, REFERENCIA.archivo)}`, '--autoplay-policy=no-user-gesture-required'],
 });
-const note = (page) => page.evaluate(() => { const n = document.querySelector('#workspace [data-note]'); return n && !n.hidden ? { text: n.firstElementChild.textContent, links: [...n.querySelectorAll('a')].map((a) => a.getAttribute('href')), buttons: [...n.querySelectorAll('.note-actions button')].map((b) => b.textContent) } : null; });
-const start = (page) => page.locator('#workspace [data-action="start"], [data-action="start"]').first().click();
+const note = (page) => page.evaluate(() => { const n = document.querySelector('.ws-note'); return n && !n.hidden ? { text: n.firstElementChild.textContent, links: [...n.querySelectorAll('a')].map((a) => a.getAttribute('href')), buttons: [...n.querySelectorAll('.note-actions button')].map((b) => b.textContent) } : null; });
+const start = (page) => page.locator('[data-action="start"]:visible').first().click();
 
 // 1. Live Captions sorda.
 {
@@ -96,7 +96,7 @@ const start = (page) => page.locator('#workspace [data-action="start"], [data-ac
   const n1 = await note(page);
   ok('Live Captions sorda: se corrige sola (lc-fix) y se recuerda', fixed.fix && fixed.saved === '1', n1 && n1.text.slice(0, 120));
   ok('el aviso enlaza a la ayuda', !!(n1 && n1.links.includes('ayuda.html#live-captions')));
-  await page.waitForFunction(() => { const n = document.querySelector('#workspace [data-note]'); return n && !n.hidden && /sigue sin oír/.test(n.textContent); }, null, { timeout: 90000 }).catch(() => {});
+  await page.waitForFunction(() => { const n = document.querySelector('.ws-note'); return n && !n.hidden && /sigue sin oír/.test(n.textContent); }, null, { timeout: 90000 }).catch(() => {});
   const n2 = await note(page);
   ok('si sigue sorda: aviso con «Volver a abrir Live Captions»', !!(n2 && /sigue sin oír/.test(n2.text) && n2.buttons.includes('Volver a abrir Live Captions')), n2 && n2.text.slice(0, 160));
   ok('sin errores de JavaScript (Live Captions sorda)', errors.length === 0, errors.slice(0, 3).join(' | '));
@@ -113,7 +113,7 @@ const start = (page) => page.locator('#workspace [data-action="start"], [data-ac
   const n0 = await note(page);
   ok('«Comprobar la ruta del audio»: salidas, micrófonos, qué oye Live Captions y el aviso', /Auriculares \(Jabra Evolve2 30\): 31 %/.test(info) && /CABLE Output.*predeterminada/.test(info) && /Live Captions oye: el sonido del equipo y el micrófono predeterminado/.test(info) && /AVISO: Suena audio en «Auriculares/.test(info) && /VB-Cable/.test(info)
     && !!(n0 && n0.buttons.some((b) => /Usar «Auriculares/.test(b))), info.replace(/\n/g, ' | ').slice(0, 400));
-  await page.evaluate(() => { const n = document.querySelector('#workspace [data-note]'); if (n) n.hidden = true; });
+  await page.evaluate(() => { const n = document.querySelector('.ws-note'); if (n) n.hidden = true; });
   await start(page);
   await page.waitForFunction(() => window.__sent.some((m) => m.type === 'audio-default'), null, { timeout: 150000 }).catch(() => {});
   await page.waitForTimeout(800);
@@ -144,7 +144,7 @@ const start = (page) => page.locator('#workspace [data-action="start"], [data-ac
   const browser = await launch();
   const { page, errors } = await newPage(browser, { lc: 'sorda' });
   // Ajustes › Versión y actualizaciones (fila plegada) › Buscar actualizaciones.
-  await page.locator('#open-settings').click();
+  await page.locator('#ws-side-toggle').click();
   await page.locator('#update-section > summary').click();
   await page.locator('#upd-check').click();
   await page.waitForFunction(() => /al día/.test(document.getElementById('upd-status').textContent) && /programa para Windows está al día/.test(document.getElementById('upd-status').textContent), null, { timeout: 15000 }).catch(() => {});
@@ -178,10 +178,10 @@ const start = (page) => page.locator('#workspace [data-action="start"], [data-ac
   await a.page.waitForFunction(() => document.body.dataset.running === 'true', null, { timeout: 120000 });
   const b = await open();
   await start(b.page);
-  await b.page.waitForFunction(() => { const n = document.querySelector('#workspace [data-note]'); return n && !n.hidden && /otra pestaña/.test(n.textContent); }, null, { timeout: 120000 }).catch(() => {});
+  await b.page.waitForFunction(() => { const n = document.querySelector('.ws-note'); return n && !n.hidden && /otra pestaña/.test(n.textContent); }, null, { timeout: 120000 }).catch(() => {});
   const n = await note(b.page);
   ok('dos pestañas: aviso con «Detener la otra pestaña»', !!(n && n.buttons.includes('Detener la otra pestaña')), n && n.text.slice(0, 100));
-  if (n) await b.page.locator('#workspace [data-note] .note-actions button').first().click();
+  if (n) await b.page.locator('.ws-note .note-actions button').first().click();
   await a.page.waitForFunction(() => document.body.dataset.running === 'false', null, { timeout: 10000 }).catch(() => {});
   ok('la otra pestaña se detiene', await a.page.evaluate(() => document.body.dataset.running === 'false'));
   ok('sin errores de JavaScript (dos pestañas)', a.errors.length + b.errors.length === 0, [...a.errors, ...b.errors].slice(0, 3).join(' | '));

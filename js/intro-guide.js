@@ -17,7 +17,7 @@ const ic = {
 export function introPages({ mobile = false, win = false, program = false } = {}) {
   const pages = [
     { id: 'fuente', title: mobile ? 'Acerque el equipo' : 'Qué escuchar', render: () => pageSource(mobile) },
-    { id: 'empezar', title: 'Empezar', render: () => pageStart(mobile) },
+    { id: 'empezar', title: 'Iniciar', render: () => pageStart(mobile) },
     { id: 'copiar', title: 'Leer y copiar', render: () => pageCopy(mobile) },
   ];
   if (!mobile) pages.push({ id: 'flotante', title: 'Ventana flotante', render: pageFloat });
@@ -63,7 +63,7 @@ function pageSource(mobile) {
       </div>
     </div>
     ${steps([
-    'La primera vez que pulse <strong>«Empezar»</strong>, Interpreter Pro pregunta qué desea subtitular. Después puede cambiarlo con «Cambiar», junto a la fuente de audio de la portada.',
+    'La primera vez que pulse <strong>«Iniciar»</strong>, Interpreter Pro pregunta qué desea subtitular. Después puede cambiarlo con «Cambiar», junto a la fuente de audio de la portada.',
     'Elija la opción que corresponda a su caso; la habitual para llamadas es <strong>«El sonido del equipo y el micrófono»</strong>.',
   ])}
   </section>`;
@@ -72,19 +72,19 @@ function pageSource(mobile) {
 function pageStart(mobile) {
   const meters = `<div class="am-meters"><span class="am-meter">${ic.mic}Micrófono<i style="--l:.7"></i></span>${mobile ? '' : `<span class="am-meter">${ic.spk}Sonido del equipo<i style="--l:.45"></i></span>`}${mk(2)}</div>`;
   return `<section class="cable-page">
-    <h3>Pulse Empezar</h3>
+    <h3>Pulse Iniciar</h3>
     <p class="muted">Los subtítulos aparecen mientras se habla, palabra por palabra.</p>
-    <div class="mocks">${app(`<div class="am-center"><span class="am-start"><span class="am-play"></span>Empezar${mk(1)}</span>${meters}<span class="am-status">Escuchando…</span></div>`, 'narrow')}
+    <div class="mocks">${app(`<div class="am-center"><span class="am-start"><span class="am-play"></span>Iniciar${mk(1)}</span>${meters}<span class="am-status">Escuchando…</span></div>`, 'narrow')}
       <div class="intro-aside">
         ${mobile ? '' : `<div class="am-share"><span class="am-switch"></span>Compartir también el audio del sistema${mk(3)}</div>
         <p class="intro-tip">Si no tiene VB-Cable ni el programa para Windows, el navegador pide <strong>compartir la pantalla</strong> para oír el sonido del equipo: active esta opción. Solo se usa el sonido; la imagen no sale del equipo.</p>`}
       </div>
     </div>
     ${steps([
-    'Pulse <strong>«Empezar»</strong>.',
+    'Pulse <strong>«Iniciar»</strong>.',
     'Las barras de colores se mueven cuando llega sonido: Interpreter Pro ya está escuchando.',
     ...(mobile ? [] : ['Si aparece la ventana para compartir la pantalla, elija «Toda la pantalla», active <strong>«Compartir también el audio del sistema»</strong> y pulse «Compartir».']),
-    'Para terminar, pulse <strong>«Detener»</strong>. Todo el texto queda guardado en el Historial.',
+    'Con <strong>«Pausar»</strong> deja de escuchar y con «Reanudar» sigue en el mismo registro. Para terminar, pulse <strong>«Finalizar»</strong>: el texto queda guardado en el Registro.',
   ])}
   </section>`;
 }
@@ -118,9 +118,9 @@ function pageFloat() {
         <div class="am-float"><p><span class="am-tag">EN</span>How long have you had the pain?</p><p><span class="am-tag">ES</span>Desde hace tres días.</p>${mk(2)}</div>
       </div>`, 'wide')}</div>
     ${steps([
-    'En la portada, elija <strong>«Ventana flotante»</strong> antes de pulsar Empezar, o pulse «Ventana flotante» en la barra superior de los subtítulos.',
+    'Pulse <strong>«Ventana flotante»</strong> en la barra superior, antes de iniciar o en cualquier momento.',
     'Mueva la ventana y cambie su tamaño arrastrando sus bordes. El tamaño de la letra se ajusta en Ajustes › Subtítulos.',
-    'Para volver a ver los subtítulos en la ventana principal, pulse «Acoplar».',
+    'Para volver a ver los subtítulos en la ventana principal, pulse «Acoplar» o, de nuevo, «Ventana flotante».',
   ])}
   </section>`;
 }

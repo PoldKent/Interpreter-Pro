@@ -23,19 +23,19 @@ const say = (t, lang = 'es') => page.evaluate(([x, l]) => { window.__ip.transcri
 
 await load();
 if (process.env.FOTO) await page.screenshot({ path: `${process.env.FOTO}-portada.png` });
-check(await page.locator('#cover-new').isVisible() && await page.locator('#cover-new').getAttribute('aria-pressed') === 'true', '«Registro nuevo» en la portada, activado');
+check(await page.locator('#save-label').innerText() === 'Solo el texto' && await page.locator('#save-new [data-value="true"]').getAttribute('aria-pressed') === 'true', 'la barra dice qué se guarda, con «Registro nuevo» activado');
 await start(); await stop();
 check((await sessions()).length === 0, 'una sesión sin texto no deja un registro vacío');
 await start(); await say('Uno.'); await say('Dos.'); await stop();
 await start(); await say('Tres.'); await stop();
 let s = await sessions();
-check(s.length === 2 && s[0].lines.join() === 'Tres.' && s[1].lines.join() === 'Uno.,Dos.' && s.every((x) => x.kind === 'text' && !x.audio), 'cada Empezar crea un registro de solo texto');
-await page.evaluate(() => document.getElementById('cover-new').click());
+check(s.length === 2 && s[0].lines.join() === 'Tres.' && s[1].lines.join() === 'Uno.,Dos.' && s.every((x) => x.kind === 'text' && !x.audio), 'cada Iniciar crea un registro de solo texto');
+await page.evaluate(() => document.querySelector('#save-new [data-value="false"]').click());
 await start(); await say('Cuatro.'); await stop();
 s = await sessions();
 check(s.length === 2 && s[0].lines.join() === 'Tres.,Cuatro.', 'con el botón apagado, continúa el último registro');
 await load();
-check(await page.locator('#cover-new').getAttribute('aria-pressed') === 'false', 'el ajuste se conserva al volver a abrir');
+check(await page.locator('#save-new [data-value="true"]').getAttribute('aria-pressed') === 'false', 'el ajuste se conserva al volver a abrir');
 await start(); await say('Cinco.');
 await page.waitForTimeout(300);
 await page.evaluate(() => { window.__ip.showWorkspace(); window.__ip.setNav(true); });

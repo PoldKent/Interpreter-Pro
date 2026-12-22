@@ -112,7 +112,7 @@ async function run(native) {
     await page.evaluate(() => { const s = document.getElementById('sys-device'); s.value = 'native:{0.0.0.00000000}.{b2}'; s.dispatchEvent(new Event('input')); s.dispatchEvent(new Event('change')); });
     ui.chosen = await page.evaluate(() => document.getElementById('source-sum').textContent);
   }
-  await page.locator('#workspace [data-action="start"], [data-action="start"]').first().click();
+  await page.locator('[data-action="start"]:visible').first().click();
   await page.evaluate(() => {
     window.__seen = [];
     setInterval(() => {

@@ -18,7 +18,7 @@ await page.addInitScript(() => localStorage.setItem('ip.settings.v1', JSON.strin
 await page.goto('http://127.0.0.1:8128/');
 await page.waitForFunction(() => window.__ip, null, { timeout: 60000 });
 await page.evaluate(() => { const t = window.__ip.transcript; t.add('Buenos días.', 'es'); t.add('Good morning.', 'en'); });
-await page.click('#open-history');
+await page.click('#ws-recs');
 const del = page.locator('#hist-delete');
 const count = () => page.evaluate(() => window.__ip.transcript.lines.length);
 check(await del.isVisible() && (await del.innerText()).trim() === 'Limpiar historial', '«Limpiar historial» a la vista');

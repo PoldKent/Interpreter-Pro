@@ -6,7 +6,7 @@
 // que suena queda resaltada.
 
 import { copyText } from './clipboard.js';
-import { deleteTextSessions, hourOf, listSessions, getSession, getAudio, saveSession, deleteSession, storageInfo, fmtDuration, fmtBytes, sessionText, extOf } from './sessions.js';
+import { audioPos, deleteTextSessions, hourOf, listSessions, getSession, getAudio, saveSession, deleteSession, storageInfo, fmtDuration, fmtBytes, sessionText, extOf } from './sessions.js';
 
 const ALL = 'all';
 const PREROLL = 0.8; // segundos de audio antes del comienzo calculado de la frase, para no cortar la primera palabra
@@ -96,7 +96,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
       const live = isRecording() && r && r.id === s.id;
       const d = new Date(s.start);
       const when = d.toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-      list.append(item(s.id, s.name, `${when} · ${isText(s) ? phrases(live ? r.lines.size : s.lines.length) : `${fmtDuration((s.end - s.start) / 1000)}${s.hasAudio ? '' : ' · sin audio'}`}`, { live: live && (r.text ? 'En curso' : 'Grabando') }));
+      list.append(item(s.id, s.name, `${when} · ${isText(s) ? phrases(live ? r.lines.size : s.lines.length) : `${fmtDuration(audioPos(s, s.end))}${s.hasAudio ? '' : ' · sin audio'}`}`, { live: live && (r.text ? 'En curso' : 'Grabando') }));
     }
   }
 
@@ -130,7 +130,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     if (rec) {
       $('hist-name').value = session.name;
       const d = new Date(session.start);
-      $('hist-meta').textContent = `${d.toLocaleString('es', { dateStyle: 'long', timeStyle: 'short' })} · ${isText(session) ? phrases(linesOf().length) : fmtDuration((session.end - session.start) / 1000)}${isText(session) ? '' : session.hasAudio ? ` · ${fmtBytes(session.bytes)}` : ' · sin audio'}${session.stereo ? ' · micrófono a la izquierda y sonido del equipo a la derecha' : ''}`;
+      $('hist-meta').textContent = `${d.toLocaleString('es', { dateStyle: 'long', timeStyle: 'short' })} · ${isText(session) ? phrases(linesOf().length) : fmtDuration(audioPos(session, session.end))}${isText(session) ? '' : session.hasAudio ? ` · ${fmtBytes(session.bytes)}` : ' · sin audio'}${session.stereo ? ' · micrófono a la izquierda y sonido del equipo a la derecha' : ''}`;
     } else {
       showCount();
     }
@@ -147,7 +147,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
       // Debajo de los subtítulos, solo lo útil: cómo escuchar lo grabado.
       tip.textContent = anyAudio ? 'Las frases con ▶ tienen audio: pulse ▶, o seleccione la frase, para escucharlas.' : '';
     } else if (settings.historyMode !== 'manual') {
-      tip.append('Para poder escuchar el audio de cada frase, active «Registrar audio» en la portada o en ');
+      tip.append('Para poder escuchar el audio de cada frase, elija «El texto y el audio» en la barra superior o en ');
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'inline-link';
@@ -366,7 +366,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
       const t = line.start || line.t;
       s = sessionAt(t);
       if (!s) return;
-      offset = (t - s.start) / 1000;
+      offset = audioPos(s, t);
     } else {
       s = session;
       offset = line.offset;
@@ -388,7 +388,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
       if (selected === ALL) {
         const t = line.start || line.t;
         const s = sessionAt(t);
-        if (s && s.id === loaded.id) off = (t - s.start) / 1000;
+        if (s && s.id === loaded.id) off = audioPos(s, t);
       } else if (selected === loaded.id) off = line.offset;
       if (off != null) timeline.push({ offset: off, row });
     }

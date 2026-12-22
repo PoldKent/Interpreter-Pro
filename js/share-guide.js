@@ -82,7 +82,7 @@ export function renderShareGuide(root, kind = shareKind()) {
   if (kind === 'tab') {
     notes.push('En este sistema, el navegador solo comparte el sonido de una pestaña. Para el sonido de otras aplicaciones, seleccione en Ajustes una entrada «Monitor» o un cable virtual.');
   }
-  notes.push('Solo se utiliza el sonido: la imagen de la pantalla no se graba ni sale del equipo. Mientras se comparte, el navegador muestra un aviso que puede ocultar; para terminar, pulse Detener.');
+  notes.push('Solo se utiliza el sonido: la imagen de la pantalla no se graba ni sale del equipo. Mientras se comparte, el navegador muestra un aviso que puede ocultar; para terminar, pulse Finalizar.');
   root.innerHTML = `${pickerMock(kind, L)}
     <ol class="guide-steps">${steps.map((s, i) => `<li data-step-n="${i + 1}"><span>${s}</span></li>`).join('')}</ol>
     ${notes.map((n) => `<p class="hint">${n}</p>`).join('')}`;

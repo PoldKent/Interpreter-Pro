@@ -294,8 +294,17 @@ export class CaptionsView {
 
   // El modelo entrega el texto provisional a ráfagas (un bloque cada ~1,3 s). Para que fluya palabra a palabra
   // como Live Captions, guardamos el texto objetivo y lo vamos descubriendo con un pequeño temporizador.
+  // Sin texto en vivo: los subtítulos ya se ven en otra ventana y aquí solo quedan las frases terminadas.
+  setQuiet(on) {
+    if (!!this.quiet === on) return;
+    this.quiet = on;
+    this.renderLive(this.t.live);
+    if (this.follow) this.toBottom();
+  }
+
   renderLive(live) {
     this.pendingLive = undefined;
+    if (this.quiet) live = null;
     if (this.only && live && live.lang && live.lang !== this.only) live = null;
     if (!live || !live.text) {
       this.stopTyper();

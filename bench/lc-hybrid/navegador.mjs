@@ -97,7 +97,7 @@ async function run(withLc) {
   else await page.addInitScript(plainGum);
   await page.goto('http://127.0.0.1:8123/?pruebas');
   await page.waitForFunction(() => window.crossOriginIsolated === true);
-  await page.locator('#workspace [data-action="start"], [data-action="start"]').first().click();
+  await page.locator('[data-action="start"]:visible').first().click();
   // Registro de lo visible cada 50 ms: texto de las líneas y del texto en vivo de la ventana acoplada.
   await page.evaluate(() => {
     window.__seen = [];

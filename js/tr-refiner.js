@@ -10,6 +10,8 @@
 // traducida con la sesión en marcha) en un worker propio (js/mt-llm-worker.js). Si no carga, la aplicación sigue con
 // la traducción rápida y lo vuelve a intentar en la siguiente sesión.
 
+import { polish } from './formal-es.js';
+
 // tjs y main: ver load() en js/mt-llm-worker.js.
 export const REFINE_MODELS = {
   gemma: { name: 'Gemma 4 E2B', size: 'unos 3,1 GB', delay: 'alrededor de 1 s', id: 'onnx-community/gemma-4-E2B-it-ONNX', dtype: 'q4f16', tjs: '4.3.2', main: 'decoder_model_merged' },
@@ -154,7 +156,7 @@ export class TrRefiner {
     try {
       const s = { lang: job.line.lang, text: job.src };
       // Inglés → español: revisa la traducción rápida. Español → inglés: traduce directamente.
-      const out = String(await this.call(s, job.ctx, job.line.lang === 'en' ? job.base : undefined) || '').replace(/\s+/g, ' ').trim();
+      const out = polish(String(await this.call(s, job.ctx, job.line.lang === 'en' ? job.base : undefined) || '').replace(/\s+/g, ' ').trim(), job.src, job.line.lang);
       this.errors = 0;
       this.stats.ms.push(Date.now() - t0); if (this.stats.ms.length > 50) this.stats.ms.shift();
       if (plausible(out, job.src, job.base)) {

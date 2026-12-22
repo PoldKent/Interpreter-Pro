@@ -7,6 +7,7 @@
 
 import { MT_SENTENCES, OLD_COUNT, keeps, usesTu } from './mt-bench-data.js';
 import { LocalMT } from './local-mt.js';
+import { polish } from './formal-es.js';
 import { plausible, REFINE_MODELS } from './tr-refiner.js';
 
 // Con `llm`, modo mixto, igual que la aplicación (js/tr-refiner.js): inglés → español, el modelo corrige el borrador del
@@ -147,7 +148,9 @@ async function chromeEngine() {
 export const baseEngine = (base, onProgress = () => {}) => (base === 'chrome' ? chromeEngine() : firefoxEngine(onProgress));
 
 async function makeEngine(c, tick) {
-  const base = await baseEngine(c.base, tick);
+  const raw = await baseEngine(c.base, tick);
+  // Con los mismos retoques que la aplicación («usted» y cifras, js/formal-es.js).
+  const base = { ...raw, translate: async (s) => polish(await raw.translate(s), s.text, s.lang) };
   if (!c.llm) return base;
   const eng = await llmEngine(c.llm, tick);
   return {
@@ -156,7 +159,7 @@ async function makeEngine(c, tick) {
       const draft = await base.translate(s);
       let fix = '';
       try { fix = String(await eng.translate(s, ctx, s.lang === 'en' ? draft : undefined) || '').trim(); } catch (e) { if (e.message === 'detenido') throw e; }
-      return plausible(fix, s.text, draft) ? fix : draft;
+      return plausible(fix, s.text, draft) ? polish(fix, s.text, s.lang) : draft;
     },
   };
 }

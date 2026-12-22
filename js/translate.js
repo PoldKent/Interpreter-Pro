@@ -1,12 +1,15 @@
 // Traducción automática de cada frase (inglés <-> español). Traducción rápida: Firefox Translations, libre y sin
 // conexión (js/local-mt.js), o el traductor integrado de Chrome (js/chrome-mt.js) donde existe; con tarjeta gráfica,
 // un modelo de lenguaje la corrige 1 o 2 s después (js/tr-refiner.js). DeepL queda disponible en el código (trEngine = 'deepl'), oculto en los ajustes.
+// Los traductores rápidos tutean y a veces pierden una cifra: js/formal-es.js lo corrige con reglas, sin gastar procesador.
 // En cuanto una frase se cierra se envía a DeepL y su traducción aparece junto a ella. Si después la frase se corrige
 // (por ejemplo, con Whisper), se vuelve a traducir solo si el texto cambió. La línea en vivo no se traduce: cambia
 // a cada momento y la traducción parpadearía.
 //
 // DeepL no acepta llamadas directas desde un navegador, así que cada frase pasa por un pequeño puente
 // (supabase/functions/deepl) con la clave de DeepL de la propia persona, que se guarda solo en este equipo.
+
+import { polish } from './formal-es.js';
 
 export const TR_ENDPOINT = 'https://rfgkoqkvkixdqcitxqef.supabase.co/functions/v1/deepl';
 
@@ -154,7 +157,7 @@ export class LiveTranslator {
     const t0 = Date.now();
     if (!useDeepl(s)) {
       let tr;
-      try { tr = norm(await this.local.translate(text, line.lang, target)); } catch (e) {
+      try { tr = polish(norm(await this.local.translate(text, line.lang, target)), text, line.lang); } catch (e) {
         this.finish(line, null);
         // Se detuvo a propósito (por ejemplo, al cambiar de traductor): no es un problema.
         if (e && e.cancelled) { this.schedule(line); return; }

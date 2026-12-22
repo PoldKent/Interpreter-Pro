@@ -1,16 +1,29 @@
-// Corrección de la traducción con la tarjeta gráfica (Qwen3 4B, Apache 2.0), como Whisper corrige el texto en vivo.
-// La traducción rápida (Firefox Translations o el traductor de Chrome) aparece al instante; unos 2 s después, Qwen3
+// Corrección de la traducción con la tarjeta gráfica (Gemma 4 E2B o Qwen3 4B, Apache 2.0), como Whisper corrige el texto en vivo.
+// La traducción rápida (Firefox Translations o el traductor de Chrome) aparece al instante; 1 o 2 s después, el modelo
 // la sustituye por una mejor:
-//   inglés → español: Qwen3 revisa la traducción rápida (corrige errores y pasa el «tú» a «usted»);
-//   español → inglés: Qwen3 traduce la frase directamente, con las dos frases anteriores como contexto.
-// Es el «modo mixto» de la prueba de traductores (prueba.html): chrF 73,5 frente a 69,2 de Firefox y
-// 70,9 de Chrome, igual en Chrome y en el programa para Windows (RX 9070, 2026-12-21).
+//   inglés → español: el modelo revisa la traducción rápida (corrige errores y pasa el «tú» a «usted»);
+//   español → inglés: el modelo traduce la frase directamente, con las dos frases anteriores como contexto.
+// Es el «modo mixto» de la prueba de traductores (prueba.html). Con 64 frases, dentro del programa para
+// Windows (RX 9070, 2026-12-22): Gemma 4 E2B, chrF 78,6 y 1,0 s por frase; Qwen3 4B, 75,0 y 1,8 s; Firefox solo, 72,5.
 //
-// El modelo (unos 2,8 GB) se descarga la primera vez y queda guardado. Se carga cuando hace falta (la primera frase
+// El modelo se descarga la primera vez y queda guardado. Se carga cuando hace falta (la primera frase
 // traducida con la sesión en marcha) en un worker propio (js/mt-llm-worker.js). Si no carga, la aplicación sigue con
 // la traducción rápida y lo vuelve a intentar en la siguiente sesión.
 
-const MODEL = { kind: 'llm', id: 'onnx-community/Qwen3-4B-ONNX', device: 'webgpu', dtype: 'q4f16' };
+// tjs y main: ver load() en js/mt-llm-worker.js.
+export const REFINE_MODELS = {
+  gemma: { name: 'Gemma 4 E2B', size: 'unos 3,1 GB', delay: 'alrededor de 1 s', id: 'onnx-community/gemma-4-E2B-it-ONNX', dtype: 'q4f16', tjs: '4.3.2', main: 'decoder_model_merged' },
+  qwen: { name: 'Qwen3 4B', size: 'unos 2,8 GB', delay: 'unos 2 s', id: 'onnx-community/Qwen3-4B-ONNX', dtype: 'q4f16', main: 'model' },
+};
+// ¿Están ya los pesos del modelo en este equipo? (caché de Transformers.js). Al abrir la página no se descarga nada.
+export async function refineModelSaved(key) {
+  const m = REFINE_MODELS[key];
+  try {
+    const part = `/${m.id}/resolve/main/onnx/${m.main}_${m.dtype}.onnx_data`;
+    return (await (await caches.open('transformers-cache')).keys()).some((r) => r.url.includes(part));
+  } catch (e) { return false; }
+}
+
 const MAX_QUEUE = 4;      // si se acumulan más frases, las más antiguas se quedan con la traducción rápida
 const MAX_AGE_MS = 45000; // una frase dicha hace más de 45 s ya no se corrige
 const CACHE_MAX = 300;
@@ -32,6 +45,7 @@ export class TrRefiner {
   constructor(transcript, onStatus = () => {}) {
     this.t = transcript;
     this.onStatus = onStatus;
+    this.model = REFINE_MODELS.gemma;
     this.state = 'idle';
     this.w = null;
     this.queue = [];
@@ -45,6 +59,15 @@ export class TrRefiner {
   }
 
   get ready() { return this.state === 'ready'; }
+
+  // Cambia de modelo ('gemma' o 'qwen'): libera el anterior; el nuevo se carga con la siguiente frase.
+  setModel(key) {
+    const m = REFINE_MODELS[key] || REFINE_MODELS.gemma;
+    if (m === this.model) return;
+    this.model = m;
+    this.cache.clear();
+    this.stop(true);
+  }
 
   start() {
     if (this.state !== 'idle') return;
@@ -60,13 +83,14 @@ export class TrRefiner {
         this.call({ lang: 'en', text: 'Good morning.' }, '', undefined, WARM_MS).catch(() => {}).finally(() => {
           if (this.w !== w || this.state !== 'loading') return;
           this.state = 'ready';
-          this.onStatus({ state: 'ready', text: 'Corrección con la tarjeta gráfica activa (Qwen3 4B).' });
+          this.onStatus({ state: 'ready', text: `Corrección con la tarjeta gráfica activa (${this.model.name}).` });
           this.pump();
         });
       } else if (m.type === 'error') this.fail(m.message);
       else if (m.type === 'out') { const f = this.wait.get(m.n); this.wait.delete(m.n); if (f) f(m); }
     };
-    this.w.postMessage({ type: 'load', ...MODEL });
+    const { id, dtype, tjs, main } = this.model;
+    this.w.postMessage({ type: 'load', kind: 'llm', device: 'webgpu', id, dtype, tjs, main });
   }
 
   fail(msg) {
@@ -74,7 +98,7 @@ export class TrRefiner {
     console.warn('Corrección de la traducción:', msg);
     this.stop();
     this.state = 'off';
-    this.onStatus({ state: 'error', text: `No se pudo cargar la corrección con la tarjeta gráfica (${msg}). Se usa la traducción rápida; se volverá a intentar en la próxima sesión.` });
+    this.onStatus({ state: 'error', text: `No se pudo cargar la corrección con la tarjeta gráfica (${msg}). Se usa la traducción rápida; se volverá a intentar en la próxima sesión. También puede elegir otro modelo en Ajustes › Traducción.` });
   }
 
   // El proceso falla varias veces seguidas o no responde (por ejemplo, la tarjeta gráfica se reinició): se vuelve a

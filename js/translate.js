@@ -1,6 +1,6 @@
 // Traducción automática de cada frase (inglés <-> español). Traducción rápida: Firefox Translations, libre y sin
 // conexión (js/local-mt.js), o el traductor integrado de Chrome (js/chrome-mt.js) donde existe; con tarjeta gráfica,
-// Qwen3 4B la corrige unos 2 s después (js/tr-refiner.js). DeepL queda disponible en el código (trEngine = 'deepl'), oculto en los ajustes.
+// un modelo de lenguaje la corrige 1 o 2 s después (js/tr-refiner.js). DeepL queda disponible en el código (trEngine = 'deepl'), oculto en los ajustes.
 // En cuanto una frase se cierra se envía a DeepL y su traducción aparece junto a ella. Si después la frase se corrige
 // (por ejemplo, con Whisper), se vuelve a traducir solo si el texto cambió. La línea en vivo no se traduce: cambia
 // a cada momento y la traducción parpadearía.

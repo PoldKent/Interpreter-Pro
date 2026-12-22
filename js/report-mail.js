@@ -1,4 +1,4 @@
-// Enviar por correo los informes de las pruebas (prueba.html y prueba-traduccion.html) a la dirección del proyecto
+// Enviar por correo los informes de las pruebas (prueba.html) a la dirección del proyecto
 // (petición de PolKent, 21-12-2026). El navegador no puede adjuntar archivos a un correo, así que:
 //   1. se descarga el informe completo como archivo, para adjuntarlo;
 //   2. se copia al portapapeles, para pegarlo si el archivo no se adjunta;

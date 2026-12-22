@@ -1,5 +1,5 @@
 // Traductor integrado de Chrome (Translator API, Chrome 138 o posterior en el ordenador). No es libre, pero en la
-// prueba de traductores (prueba-traduccion.html, 48 frases de llamadas reales) fue más preciso que Firefox
+// prueba de traductores (prueba.html, 48 frases de llamadas reales) fue más preciso que Firefox
 // Translations: chrF 70,9 frente a 69,2. Funciona sin conexión una vez descargado. No existe dentro del programa para
 // Windows (WebView2) ni en otros navegadores: ahí se usa Firefox Translations.
 //

@@ -1,5 +1,5 @@
 // Worker de los modelos de lenguaje que corrigen la traducción (js/tr-refiner.js) y de la prueba de traductores
-// (prueba-traduccion.html): carga UN modelo de Transformers.js con UNA combinación
+// (prueba.html): carga UN modelo de Transformers.js con UNA combinación
 // de dispositivo y precisión, y traduce frases. Cada intento usa un worker nuevo: si ONNX Runtime falla (en la
 // primera prueba devolvía solo un número, como «374631128»), el worker se descarta entero y el siguiente intento o
 // el siguiente traductor empiezan limpios, sin memoria de la tarjeta gráfica ocupada por el anterior.
@@ -87,8 +87,10 @@ function prompts(lang, ctx, text, noThink, draft) {
 
 const clean = (t) => (t || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/<\/?think>/g, '').replace(/^\s*(Traducción|Translation|Translate|Spanish|English|Español|Inglés)\s*:\s*/i, '').replace(/^["«“]|["»”]$/g, '').trim().split('\n').filter(Boolean)[0] || '';
 
-async function load({ kind, id, models, device, dtype, noThink }) {
-  T = await import(TJS);
+// tjs y main: versión de Transformers.js y archivo principal, para los modelos que necesitan otra (la versión 4 ya sabe
+// por la configuración del modelo cuántas partes tiene cada archivo).
+async function load({ kind, id, models, device, dtype, noThink, tjs, main = 'model' }) {
+  T = await import(tjs ? `https://cdn.jsdelivr.net/npm/@huggingface/transformers@${tjs}` : TJS);
   T.env.allowLocalModels = false;
   installRobustFetch();
   if (device === 'webgpu') {
@@ -118,8 +120,8 @@ async function load({ kind, id, models, device, dtype, noThink }) {
   }
 
   const list = await listOnnx(id);
-  if (list && !list.some((f) => f.name === `model_${dtype}.onnx`)) throw new Error(`el modelo no tiene versión ${dtype}`);
-  const parts = externalParts(list, `model_${dtype}`);
+  if (list && !list.some((f) => f.name === `${main}_${dtype}.onnx`)) throw new Error(`el modelo no tiene versión ${dtype}`);
+  const parts = tjs ? undefined : externalParts(list, `${main}_${dtype}`);
   const tok = await T.AutoTokenizer.from_pretrained(id, { progress_callback });
   const opts = { dtype, device, progress_callback };
   if (parts !== undefined) opts.use_external_data_format = parts || false;

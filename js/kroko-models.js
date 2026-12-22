@@ -20,8 +20,30 @@ export const KROKO_MODELS = {
 // Hilos de cada modelo. El de español pesa el doble que el de inglés y, en un portátil antiguo (por ejemplo un
 // i5-3317U de 2 núcleos y 4 hilos), por sí solo ocupa casi un núcleo entero y se queda atrás. Con 4 procesadores
 // lógicos o más y aislamiento de origen (SharedArrayBuffer), usa dos hilos; el de inglés, siempre uno.
-export function krokoThreads(lang, g = globalThis) {
+// La prueba de rendimiento (prueba.html) puede guardar otro reparto si en ese equipo resultó más rápido
+// (saveKrokoThreads); solo vale mientras el equipo tenga los mismos procesadores.
+const THREADS_KEY = 'ip.hilos.v1';
+const coresOf = (g) => (g.navigator && g.navigator.hardwareConcurrency) || 1;
+export function autoThreads(lang, g = globalThis) {
   if (lang !== 'es') return 1;
-  const cores = (g.navigator && g.navigator.hardwareConcurrency) || 1;
-  return g.crossOriginIsolated && cores >= 4 ? 2 : 1;
+  return g.crossOriginIsolated && coresOf(g) >= 4 ? 2 : 1;
+}
+export function savedThreads(g = globalThis) {
+  try {
+    const t = JSON.parse(g.localStorage.getItem(THREADS_KEY));
+    const ok = (n) => Number.isInteger(n) && n >= 1 && n <= 4;
+    return t && ok(t.en) && ok(t.es) && t.cores === coresOf(g) ? { en: t.en, es: t.es } : null;
+  } catch (e) { return null; }
+}
+// threads: { en, es }, o null para volver al reparto automático. Devuelve false si el navegador no deja guardarlo.
+export function saveKrokoThreads(threads, g = globalThis) {
+  try {
+    if (threads) g.localStorage.setItem(THREADS_KEY, JSON.stringify({ en: threads.en, es: threads.es, cores: coresOf(g) }));
+    else g.localStorage.removeItem(THREADS_KEY);
+    return true;
+  } catch (e) { return false; }
+}
+export function krokoThreads(lang, g = globalThis) {
+  const saved = g.crossOriginIsolated ? savedThreads(g) : null;
+  return saved ? saved[lang === 'es' ? 'es' : 'en'] : autoThreads(lang, g);
 }

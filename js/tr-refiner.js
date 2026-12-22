@@ -3,7 +3,7 @@
 // la sustituye por una mejor:
 //   inglés → español: Qwen3 revisa la traducción rápida (corrige errores y pasa el «tú» a «usted»);
 //   español → inglés: Qwen3 traduce la frase directamente, con las dos frases anteriores como contexto.
-// Es el «modo mixto» de la prueba de traductores (prueba-traduccion.html): chrF 73,5 frente a 69,2 de Firefox y
+// Es el «modo mixto» de la prueba de traductores (prueba.html): chrF 73,5 frente a 69,2 de Firefox y
 // 70,9 de Chrome, igual en Chrome y en el programa para Windows (RX 9070, 2026-12-21).
 //
 // El modelo (unos 2,8 GB) se descarga la primera vez y queda guardado. Se carga cuando hace falta (la primera frase

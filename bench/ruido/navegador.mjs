@@ -104,7 +104,8 @@ for (const v of variants) {
   const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(BASE + 'prueba.html');
+  await page.goto(BASE + 'prueba.html#precision');
+  await page.evaluate(() => { document.getElementById('op-precision').open = true; });
   await page.waitForFunction(() => !document.getElementById('empezar').disabled, null, { timeout: 60000 });
   if (file) {
     await page.setInputFiles('#archivo-musica', path.join(FONDO, file));
@@ -114,7 +115,7 @@ for (const v of variants) {
   if (rnn) await page.check('#limpiar');
   const t0 = Date.now();
   await page.click('#empezar');
-  await page.waitForFunction(() => !document.getElementById('informe-caja').hidden || /^Error/.test(document.getElementById('estado').textContent), null, { timeout: 600000 });
+  await page.waitForFunction(() => !document.getElementById('informe-caja').hidden, null, { timeout: 600000 });
   const report = await page.inputValue('#informe').catch(() => '');
   const status = await page.textContent('#estado');
   const g = report.match(/Global:\s+([\d,]+) %/);

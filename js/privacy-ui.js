@@ -74,10 +74,10 @@ export function initPrivacyUI(app) {
     try { usage = await appUsage(); } catch (e) { usage = null; }
     const el = $('storage-usage');
     if (!usage) { el.textContent = 'No se pudo calcular el espacio ocupado.'; return; }
-    if (usage.total < 64 * 1024) { el.textContent = 'La aplicación todavía no guardó modelos ni grabaciones en este navegador.'; return; }
+    if (usage.total < 64 * 1024) { el.textContent = 'La aplicación todavía no guardó modelos ni registros en este navegador.'; return; }
     const parts = [];
     if (usage.models) parts.push(`modelos de reconocimiento, ${fmtBytes(usage.models)}`);
-    if (usage.recordingCount) parts.push(`${usage.recordingCount === 1 ? '1 grabación' : `${usage.recordingCount} grabaciones`}, ${fmtBytes(usage.recordings)}`);
+    if (usage.recordingCount) parts.push(`${usage.recordingCount === 1 ? '1 registro' : `${usage.recordingCount} registros`}, ${fmtBytes(usage.recordings)}`);
     if (usage.other) parts.push(`historial y ajustes, ${fmtBytes(usage.other)}`);
     el.textContent = `La aplicación ocupa ${fmtBytes(usage.total)} en este navegador (${parts.join('; ')}).`;
   }
@@ -98,7 +98,7 @@ export function initPrivacyUI(app) {
   }
   function showSizes() {
     $('wipe-models-size').textContent = usage && usage.models ? ` (${fmtBytes(usage.models)})` : '';
-    $('wipe-rec-count').textContent = usage && usage.recordingCount ? ` (${usage.recordingCount === 1 ? '1 grabación' : `${usage.recordingCount} grabaciones`})` : '';
+    $('wipe-rec-count').textContent = usage && usage.recordingCount ? ` (${usage.recordingCount === 1 ? '1 registro' : `${usage.recordingCount} registros`})` : '';
   }
   $('wipe-all').addEventListener('click', () => { openWipe(); refresh().then(() => { if (dlg.open) showSizes(); }); });
   dlg.addEventListener('cancel', (e) => { if (wiping) e.preventDefault(); });
@@ -133,7 +133,7 @@ export function initPrivacyUI(app) {
     const show = () => {
       here.searchParams.delete(WIPED_PARAM);
       try { history.replaceState(history.state, '', here.href); } catch (e) { /* */ }
-      app.showNote('Se borraron de este navegador todos los datos de Interpreter Pro: modelos, historial, grabaciones y ajustes.');
+      app.showNote('Se borraron de este navegador todos los datos de Interpreter Pro: modelos, historial, registros y ajustes.');
     };
     // Si la página va a recargarse para el aislamiento de origen (ver index.html), el aviso se muestra en esa carga;
     // si por algún motivo no se recarga, se muestra igualmente unos segundos después.

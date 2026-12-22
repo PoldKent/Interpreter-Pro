@@ -49,13 +49,16 @@ async function tx(stores, mode, fn) {
 }
 const reqP = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 
+// Hasta la v1.15 el nombre automático empezaba por «Grabación».
+const renamed = (s) => { s.name = String(s.name || '').replace(/^Grabación (?=\d{4}-\d\d-\d\d )/, 'Registro '); return s; };
+
 export async function listSessions() {
   const all = await tx(['sessions'], 'readonly', (t) => reqP(t.objectStore('sessions').getAll()));
-  return (await all).sort((a, b) => b.start - a.start);
+  return (await all).map(renamed).sort((a, b) => b.start - a.start);
 }
 
 export async function getSession(id) {
-  return tx(['sessions'], 'readonly', (t) => reqP(t.objectStore('sessions').get(id))).then((p) => p);
+  return tx(['sessions'], 'readonly', (t) => reqP(t.objectStore('sessions').get(id))).then((p) => p).then((s) => s && renamed(s));
 }
 
 export async function saveSession(s) {
@@ -182,7 +185,7 @@ export class Recording {
 function defaultName(t) {
   const d = new Date(t);
   const p = (n) => String(n).padStart(2, '0');
-  return `Grabación ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return `Registro ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 export function fmtDuration(sec) {

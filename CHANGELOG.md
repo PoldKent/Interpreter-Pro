@@ -2,6 +2,18 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.16.0] - 2026-12-22
+
+### Una sola página de pruebas
+- `prueba.html` reúne las pruebas de precisión y de traducción y una nueva de rendimiento. Se eligen las partes, se pulsa «Empezar» una vez y sale un solo informe para copiar, descargar o enviar. Hay botón «Detener», y el informe conserva lo que ya se midió. En Ajustes › Opciones avanzadas queda un solo botón, «Abrir las pruebas». La dirección antigua de la prueba de traductores lleva a la página nueva.
+- **Rendimiento** (pensada para la Zenbook): mide el mismo audio con varios repartos de hilos entre el modelo de inglés y el de español, y después traduciendo a la vez con Firefox Translations y con el traductor de Chrome si está listo. Si un reparto es claramente mejor (al menos un 10 % menos de carga, más que la variación del propio equipo y sin retrasar el texto), se puede guardar con un botón e Interpreter Pro lo usa desde entonces.
+- **Traducción**: compara lo que usa hoy la aplicación (Firefox, Chrome y cada uno con la corrección de Qwen3 4B) y un candidato nuevo opcional, Gemma 4 E2B, todavía sin probar en ningún equipo. A las 48 frases de antes se suman 16 inventadas con dosis, fechas, correos, teléfonos y direcciones. Además de la precisión, cuenta los datos que se conservan y las frases que tutean. Se retiran los modelos que perdieron en las pruebas anteriores.
+- Prueba nueva: `bench/pruebas/navegador.mjs`.
+
+### Historial
+- El menú de tres puntos desaparece: **Limpiar historial** es un botón a la vista, que pide un segundo clic. Con un registro elegido dice «Borrar registro», y al lado aparece el de descargar su audio.
+- El botón «Grabaciones» de la barra se llama ahora **Registro**, y «Grabar el audio», **Registrar audio**. El resto de la aplicación usa las mismas palabras.
+
 ## [1.15.0] - 2026-12-22
 
 ### Correos, teléfonos y direcciones dictados

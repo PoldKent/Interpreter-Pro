@@ -1322,7 +1322,7 @@ if ($('upd-summary') && $('app-version')) $('upd-summary').textContent = $('app-
   }
 }
 
-// Prueba de precisión y velocidad (Opciones avanzadas): se abre en esta misma ventana (dentro del programa de
+// Pruebas de este equipo (Opciones avanzadas): se abren en esta misma ventana (dentro del programa de
 // Windows 11, así sigue conectada a Live Captions). Si se está escuchando, se detiene antes.
 $('open-test').addEventListener('click', () => { if (running) stop(); location.href = 'prueba.html'; });
 $('cap-reset').addEventListener('click', () => {
@@ -1331,7 +1331,6 @@ $('cap-reset').addEventListener('click', () => {
   saveSettings();
   onSettingChanged('fontSize');
 });
-$('open-tr-test').addEventListener('click', () => { if (running) stop(); location.href = 'prueba-traduccion.html'; });
 // Chrome solo deja descargar su traductor justo después de un clic: sin ningún await antes de prepare().
 $('tr-chrome-prep').addEventListener('click', () => {
   if (!chromeMT) return;
@@ -1875,7 +1874,7 @@ function stop() {
   updateCoverShow();
   renderMeters({}, false);
   keepAwake(false);
-  setStatus(rec ? 'Grabación guardada. Puede escucharla en la pestaña Historial.' : 'Detenido. El texto queda en la pestaña Historial.');
+  setStatus(rec ? 'Registro guardado. Puede escucharlo en la pestaña Historial.' : 'Detenido. El texto queda en la pestaña Historial.');
 }
 
 // ---------- Modo Manual: grabaciones ----------
@@ -1885,8 +1884,8 @@ function startRecording() {
     const r = capture.recordStream();
     recording = new Recording(r && r.stream, {
       ...(r || {}),
-      onError: () => showNote('No se está pudiendo guardar el audio de la grabación (suele deberse a poco espacio libre en el disco o a la navegación privada). Los subtítulos y el texto continúan con normalidad.',
-        { help: 'grabaciones', actions: [{ label: 'Ver las grabaciones guardadas', run: () => { hideNote(); openHistory(); setNav(true); } }] }),
+      onError: () => showNote('No se está pudiendo guardar el audio del registro (suele deberse a poco espacio libre en el disco o a la navegación privada). Los subtítulos y el texto continúan con normalidad.',
+        { help: 'grabaciones', actions: [{ label: 'Ver los registros guardados', run: () => { hideNote(); openHistory(); setNav(true); } }] }),
     });
     lastRecording = recording;
     recording.save().then(() => historyUI.refresh());
@@ -1912,7 +1911,7 @@ function showStartLabels() {
   document.body.dataset.rec = String(rec);
   const t = $('cover-rec');
   if (t) t.setAttribute('aria-pressed', String(rec));
-  for (const b of document.querySelectorAll('[data-action="start"]')) b.title = rec ? 'Empezar los subtítulos y grabar el audio' : '';
+  for (const b of document.querySelectorAll('[data-action="start"]')) b.title = rec ? 'Empezar los subtítulos y registrar el audio' : '';
 }
 // Indicación tenue en los subtítulos vacíos: qué hacer, o que ya se está escuchando.
 function showCaptionsHint() {
@@ -2096,7 +2095,7 @@ function showSysChoice() {
     state = 'cable'; icon = '✓';
     const name = sysName();
     title = name ? `Se escucha «${name}»` : 'Se usan los altavoces de Windows';
-    text = `${id === NATIVE ? 'El programa escucha directamente lo que suena por la salida de audio predeterminada de Windows' : 'El programa escucha directamente lo que suena por esa salida de audio'}, sin compartir la pantalla. Mientras escucha una grabación del Historial, ese sonido no se transcribe.`;
+    text = `${id === NATIVE ? 'El programa escucha directamente lo que suena por la salida de audio predeterminada de Windows' : 'El programa escucha directamente lo que suena por esa salida de audio'}, sin compartir la pantalla. Mientras escucha un registro del Historial, ese sonido no se transcribe.`;
   } else if (dev) {
     state = 'cable'; icon = '✓';
     title = `Se usa ${cableName(dev)}`;
@@ -2832,8 +2831,8 @@ $('ws-recs').addEventListener('click', () => setNav($('hist').dataset.nav !== 'o
 $('cover-rec').addEventListener('click', () => {
   const on = settings.historyMode !== 'manual';
   setSetting('historyMode', on ? 'manual' : 'auto');
-  if (running) showNote(on ? 'La grabación del audio empezará la próxima vez que pulse Empezar.' : 'La grabación en curso continúa hasta que pulse Detener.');
-  else if (on) showNote('Se guardará también el audio de cada sesión en este equipo, enlazado con su texto en el Historial. Antes de grabar una llamada, informe a los participantes y obtenga su consentimiento cuando la ley lo exija.');
+  if (running) showNote(on ? 'El registro del audio empezará la próxima vez que pulse Empezar.' : 'El registro en curso continúa hasta que pulse Detener.');
+  else if (on) showNote('Se guardará también el audio de cada sesión en este equipo, enlazado con su texto en el Historial. Antes de registrar el audio de una llamada, informe a los participantes y obtenga su consentimiento cuando la ley lo exija.');
 });
 $('ws-side-toggle').addEventListener('click', () => setSide(workspace.dataset.side !== 'open', true));
 $('ws-side-close').addEventListener('click', () => setSide(false, true));
@@ -2876,18 +2875,6 @@ document.addEventListener('click', (e) => {
   const on = sec.classList.toggle('show-more');
   b.setAttribute('aria-expanded', String(on));
 });
-// Menús desplegables (Más opciones del texto): se cierran al hacer clic fuera, con Escape o al elegir una acción
-// (salvo «Borrar», que pide confirmación con un segundo clic).
-document.addEventListener('click', (e) => {
-  for (const m of document.querySelectorAll('details.menu[open]')) {
-    const item = e.target.closest('.menu-item');
-    if (!m.contains(e.target) || (item && m.contains(item) && !item.classList.contains('danger'))) m.open = false;
-  }
-});
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') for (const m of document.querySelectorAll('details.menu[open]')) m.open = false;
-});
-
 // Menús de Historial y Ajustes.
 function openDialog(id) {
   if (id === 'settings-dlg') { $(id).append(settingsBody); }

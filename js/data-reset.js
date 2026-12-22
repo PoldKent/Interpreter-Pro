@@ -23,8 +23,8 @@ const OWN_MODELS = [
   /\/onnx-community\/moonshine-(tiny|base)-ONNX\//,
   /\/izaaku16\/moonshine-base-es-ONNX\//,
   /\/onnx-community\/Qwen3-(4B|1\.7B)-ONNX\//,
-  // Modelos de la prueba de traductores (prueba-traduccion.html), también los de versiones anteriores.
-  /\/onnx-community\/(Phi-4-mini-instruct-web-q4f16|granite-4\.0-micro-ONNX-web|opus-mt-(en-es|es-en)|SmolLM3-3B-ONNX)\//,
+  // Modelos de la prueba de traducción (prueba.html), también los de versiones anteriores.
+  /\/onnx-community\/(gemma-4-E2B-it-ONNX|Phi-4-mini-instruct-web-q4f16|granite-4\.0-micro-ONNX-web|opus-mt-(en-es|es-en)|SmolLM3-3B-ONNX)\//,
   /\/HuggingFaceTB\/SmolLM3-3B-ONNX\//,
 ];
 const isOwnModel = (url) => OWN_MODELS.some((re) => re.test(url));
@@ -119,8 +119,8 @@ export async function wipeAppData(onStep = () => {}) {
     problems.push('los modelos descargados');
   }
 
-  onStep('Borrando el historial y las grabaciones…');
-  if (!await deleteDatabase(DB_NAME)) problems.push('las grabaciones (cierre las demás pestañas de la aplicación e inténtelo de nuevo)');
+  onStep('Borrando el historial y los registros…');
+  if (!await deleteDatabase(DB_NAME)) problems.push('los registros (cierre las demás pestañas de la aplicación e inténtelo de nuevo)');
 
   onStep('Borrando los ajustes…');
   try { for (const k of ownKeys(localStorage)) localStorage.removeItem(k); } catch (e) { problems.push('los ajustes'); }

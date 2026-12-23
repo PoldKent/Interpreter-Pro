@@ -83,13 +83,14 @@ export async function runProfile({ models, audio, segments, langs = ['en', 'es']
   const seg = new Segmenter(SEGMENTATION);
   const streams = Object.fromEntries(langs.map((l) => [l, new KrokoStream(models[l])]));
   const dual = new DualStream(langs);
+  if (streams.es) streams.es.remember();
   const lines = [];           // { text, lang }
   const finalLat = [], liveLat = [], seen = new Set();
   const ms = { en: 0, es: 0 };
   // Para el perfil con tarjeta gráfica: audio y pista de idioma de cada frase, igual que main.js entrega a Whisper.
   const segAudio = new Map(), segHint = new Map();
   const corr = [];
-  let fed = 0;
+  let fed = 0, lastHeard = 0;
   const t0 = performance.now();
 
   const step = async (chunk) => {
@@ -123,6 +124,9 @@ export async function runProfile({ models, audio, segments, langs = ['en', 'es']
       if (collectAudio) { segAudio.delete(p.id); segHint.delete(p.id); }
     }
     const live = dual.live();
+    const heard = streams.en ? streams.en.until : 0;
+    const mem = streams.es && heard > lastHeard ? dual.memory(seg.seg ? live : null) : null; lastHeard = heard;
+    if (mem) { if (mem.keep != null) streams.es.keep(mem.keep); if (mem.recall) streams.es.recall(); }
     if (live.text) for (const x of dual.toks[live.lang]) { const k = live.lang + x.t; if (!seen.has(k)) { seen.add(k); liveLat.push(t - x.t); } }
     if (onProgress) onProgress(Math.min(1, fed / audio.length), lines.map((l) => l.text).join(' '));
   };

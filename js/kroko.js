@@ -146,7 +146,15 @@ export class KrokoStream {
     this.m = model; this.fb = new OnlineFbank(); this.feats = []; this.base = 0; // índice del primer cuadro guardado
     this.processed = 0; this.states = initStates(model); this.ctx = [-1, 0]; this.offset = 0;
     this.tail = ''; this.word = null; this.dictUntil = -1; // dictado de correos, teléfonos y direcciones
+    this.past = null; this.clean = null; this.back = false; // ver remember()
   }
+  // Memoria del idioma (v1.25.4). Después de oír un rato inglés, el modelo de español sigue «en inglés» y falla en las
+  // primeras palabras del turno en español («Si usted sigue…» salía como «She's get to…»). keep() guarda cómo estaba el
+  // modelo al terminar una frase en su idioma y recall() se lo devuelve antes del bloque siguiente. No cuesta cálculo.
+  // DualStream.memory decide cuándo.
+  remember(clean = null) { this.past = []; this.clean = clean; }
+  keep(at) { const p = this.past && this.past.filter((x) => x.until <= at).pop(); if (p) this.clean = p.states; }
+  recall() { this.back = !!this.clean; }
   accept(samples) { this.fb.accept(samples); for (const f of this.fb.frames()) this.feats.push(f); }
   // Segundos de audio cuyo texto ya es definitivo.
   get until() { return this.processed * 0.01; }
@@ -195,6 +203,7 @@ export class KrokoStream {
     const { ort, T, shift } = this.m;
     const toks = [];
     for (let n = 0; n < maxChunks && this.ready(); n++) {
+      if (this.back) { this.states = { ...this.clean }; this.back = false; }
       const x = new Float32Array(T * N_MELS);
       const from = this.processed - this.base;
       for (let i = 0; i < T; i++) x.set(this.feats[from + i], i * N_MELS);
@@ -203,6 +212,7 @@ export class KrokoStream {
       const r = await this.m.encoder.run(feeds);
       const enc = r[this.m.outputs[0]];
       for (let i = 1; i < this.m.outputs.length; i++) this.states[this.m.inputs[i]] = r[this.m.outputs[i]];
+      if (this.past) { this.past.push({ until: this.until, states: { ...this.states } }); if (this.past.length > 8) this.past.shift(); }
       // Se descartan los cuadros que ya no se usarán.
       const drop = this.processed - this.base;
       if (drop > 0) { this.feats.splice(0, drop); this.base = this.processed; }
@@ -325,8 +335,11 @@ const meanLp = (toks) => toks.reduce((s, x) => s + x.lp, 0) / toks.length;
 
 const share = (words, set) => words.filter((w) => set.has(w)).length / Math.max(1, words.length);
 // > 0 inglés, < 0 español: palabras frecuentes de cada idioma en el texto de su modelo y seguridad media de cada uno.
+// SURE: peso de la seguridad. Con 2 (antes 1), en ocho audios reales y de prueba, el error total baja de 16,3 a 16,0 % y no
+// sube en ninguno; con 1,5 da lo mismo (v1.25.4).
+const SURE = 2;
 function modelScore(en, es) {
-  return (share(wordsIn(textOf(en)), EN_WORDS) - share(wordsIn(textOf(es)), ES_WORDS)) * 2 + (meanLp(en) - meanLp(es));
+  return (share(wordsIn(textOf(en)), EN_WORDS) - share(wordsIn(textOf(es)), ES_WORDS)) * 2 + (meanLp(en) - meanLp(es)) * SURE;
 }
 // Inglés con acento hispano (v1.18.0): el modelo de español lo entiende y lo escribe en inglés («Thank you for calling
 // Ricoma»), a menudo con más seguridad que el modelo de inglés, y la frase salía en inglés pero marcada como español.
@@ -593,6 +606,8 @@ export function partPieces(parts, start, samples, shift = SPLIT_SHIFT) {
 export const READY_MARGIN = 0.15;
 
 const GAP = '…';
+const RECALL_EVERY = 3;
+const wordsNum = (t) => t.split(/\s+/).filter(Boolean).length;
 const BLOCK_S = 1.41; // audio que necesita cada bloque
 const RELIEF_S = 1.8, SLOW_MS = 640; // con 0,5 bastaba un bloque lento, sin audio acumulado, y se perdían los comienzos en el otro idioma
 export class DualStream {
@@ -604,6 +619,7 @@ export class DualStream {
     this.closed = -Infinity; // final de la última frase definitiva
     this.gaps = []; // tramos que algún modelo no escuchó (ver skip)
     this.turn = SPLIT_TURN; // margen del corte por cambio de idioma (0: sin él)
+    this.spoken = { en: 0, es: 0 }; this.keepAt = null; this.turns = 0; // ver memory()
     this.log = null; // si es una lista, la prueba de precisión guarda aquí las piezas de cada frase definitiva
   }
   pick(en, es) { return this.langs.length === 1 ? this.langs[0] : chooseLang(en, es, this.prev); }
@@ -638,6 +654,9 @@ export class DualStream {
       if (this.log) this.log.push({ end: p.end, en, es });
       const { text, lang, parts } = this.split(en, es);
       if (text) this.prev = lang;
+      const last = parts[parts.length - 1], n = last ? wordsNum(last.text) : 0;
+      if (n >= 4) this.spoken[last.lang]++;
+      if (n >= 3 && last.lang === 'es') this.keepAt = p.end + 0.3;
       // lang: idioma del primer tramo (el de la línea que sustituye al texto en vivo); parts: una línea por idioma.
       out.push({ id: p.id, text, lang: parts.length ? parts[0].lang : lang, parts, end: p.end, info: p.info });
     }
@@ -679,6 +698,20 @@ export class DualStream {
     const next = this.pending.find((p) => p.end > this.until[lang]);
     return { lang, to: next ? next.end : now };
   }
+  // Memoria del modelo de español (ver KrokoStream.remember). Se llama con cada bloque del modelo de inglés, después de
+  // ready(). Devuelve { keep } (segundo en que terminó una frase en español: guardar), { recall: true } (se habla inglés:
+  // devolvérsela) o null. Solo en conversaciones con los dos idiomas (3 frases en español o más): en las llamadas en
+  // inglés con acento, el modelo de español ayuda más si sigue «en inglés». Cada RECALL_EVERY bloques: en todos empeora
+  // el inglés. Medido con SURE = 2: consulta médica 17,1 → 15,9 % (español 19,5 → 15,4), prueba exigente 9,6 → 9,4 %.
+  memory(live) {
+    if (this.langs.length < 2) return null;
+    const keep = this.keepAt; this.keepAt = null;
+    const l = live && live.parts && live.parts[live.parts.length - 1];
+    const recall = !!l && l.lang === 'en' && wordsNum(l.text) >= 3 && ++this.turns % RECALL_EVERY === 0 && this.spoken.es >= 3;
+    return keep != null || recall ? { keep, recall } : null;
+  }
+  // Secuencia nueva tras un silencio largo: se conserva lo aprendido de la conversación.
+  follow(old) { this.prev = old.prev; this.spoken = old.spoken; return this; }
   // El modelo `lang` no escuchó de `from` a `to`. Si se estaba hablando en el otro idioma, no se pierde nada: vale lo que
   // escribió el otro modelo (devuelve false). Si no, ese tramo no cuenta en ninguno de los dos y, con mark, queda señalado
   // con «…» en su frase.

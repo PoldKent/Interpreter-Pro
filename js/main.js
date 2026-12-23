@@ -749,9 +749,8 @@ class StreamEngine {
       // Secuencia nueva desde el primer bloque guardado: los modelos empiezan desde cero y su tiempo vuelve a contar
       // desde ahí. No queda ninguna frase pendiente (solo se pausa sin ellas); se conserva el idioma de la última.
       // Las piezas que aún lleguen de la secuencia anterior se ignoran hasta que cada modelo confirma el reinicio.
-      const prev = this.dual.prev;
       this.base += this.fed + r.skipped; this.fed = 0;
-      this.dual = new DualStream(); this.dual.prev = prev;
+      this.dual = new DualStream().follow(this.dual);
       this.synced = { en: false, es: false }; this.lag = { en: 0, es: 0 };
       for (const w of Object.values(this.workers)) w.postMessage({ type: 'reset' });
     } else this.base += r.skipped;
@@ -798,7 +797,10 @@ class StreamEngine {
     this.lag[m.lang] = Math.max(0, this.fed / 16000 - m.until);
     if (m.ms) this.rtf = this.rtf == null ? m.ms / 1280 : 0.8 * this.rtf + 0.2 * (m.ms / 1280);
     this.deliver();
-    let live = segmenter.seg ? this.dual.live() : null, liveId = segmenter.seg && segmenter.seg.id;
+    let live = segmenter.seg ? this.dual.live() : null;
+    const mem = m.lang === 'en' && m.ms && this.workers.es ? this.dual.memory(live) : null;
+    if (mem) this.workers.es.postMessage({ type: 'memory', ...mem });
+    let liveId = segmenter.seg && segmenter.seg.id;
     // Mientras se dicta un dato, una pausa corta no parte la frase.
     const last = transcript.lines[transcript.lines.length - 1];
     segmenter.hold = !!live && midDictation(live.text, live.lang, last && Date.now() - last.t < 20000 ? last.text : '');
@@ -1793,7 +1795,7 @@ function commitFinal(m) {
   if (m.stream) {
     const lag = Math.max(engines.kroko.lag.en, engines.kroko.lag.es);
     $('speed').textContent = `Frase final ${secs(m.ms || 0)} s después de terminar${m.corrMs ? ` (corrección de la tarjeta gráfica: ${secs(m.corrMs)} s)` : ''}`
-      + `${engines.kroko.jumped >= 1 ? ` (el equipo va más lento que el habla: se saltaron ${Math.round(engines.kroko.jumped)} s de audio en esta sesión para seguir al día; faltan palabras donde aparece «…»)` : lag > 4 ? ' (el equipo va más lento que el habla: el texto llegará con retraso)' : ''}${slowdown.text() ? ` · ${slowdown.text()}` : ''}${running ? ` · ${listeningText()}${capture.echo ? ' (el micrófono también oye los altavoces: se baja mientras suena el equipo)' : ''}` : ''}`;
+      + `${engines.kroko.jumped >= 1 ? ` (el equipo va más lento que el habla: se saltaron ${Math.round(engines.kroko.jumped)} s de audio en esta sesión para seguir al día; faltan palabras donde aparece «…»)` : lag > 4 ? ' (el equipo va más lento que el habla: el texto llegará con retraso)' : ''}${slowdown.text() ? ` · ${slowdown.text()}` : ''}${running ? ` · ${listeningText()}${signalText()}` : ''}`;
   } else $('speed').textContent = `Última frase: ${secs(m.seconds * 1000)} s de audio procesados en ${secs(m.ms)} s${rtf > 1 ? ' (más lento que el habla: el texto llegará con algo de retraso)' : ''}`;
   return made;
 }
@@ -2132,6 +2134,12 @@ function syncToggle() {
   // Mientras espera ese clic, o con la captura detenida, la barra queda siempre visible aunque la ventana sea discreta.
   floating.doc.body.classList.toggle('needs-share', waiting);
   for (const f of floats()) f.doc.body.classList.toggle('idle', !running || paused);
+}
+
+// Señales que explican un texto peor: eco de los altavoces y sonido del equipo muy bajo (ver js/level.js).
+function signalText() {
+  const { echo, sys } = capture.signal || {}, dB = (x) => Math.round(20 * Math.log10(x));
+  return `${sys ? ` · Señal del equipo ${dB(sys.level)} dB${sys.gain > 1.5 ? `, subida ${dB(sys.gain)} dB` : ''}` : ''}${echo ? ' · El micrófono también oye los altavoces: se baja mientras suena el equipo' : ''}`;
 }
 
 function listeningText() {

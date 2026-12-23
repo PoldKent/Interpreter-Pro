@@ -10,6 +10,7 @@ const PRUEBAS = {
 };
 import { correctedWer } from './bench-core.js';
 import { runLive } from './bench-live.js';
+import { stallText, verdict } from './bench-stalls.js';
 import { SPLIT_SILENCE, SPLIT_TURN } from './kroko.js';
 import { denoiseSamples } from './audio.js';
 import { makeChooser } from './bench-choose.js';
@@ -417,11 +418,7 @@ function summaryBlock() {
 
 function precisionReport() {
   const r = state.result;
-  const x = r.rtf.max;
-  const cpuNote = x < 0.5 ? 'va sobrado'
-    : x < 0.8 ? 'va justo: con otros programas abiertos el texto puede retrasarse'
-    : x < 1 ? 'al límite: el texto se retrasa a ratos'
-    : 'el equipo NO da abasto: el texto se va retrasando';
+  const cpuNote = `este equipo ${verdict(r.rtf.max, r.maxLag)}`;
   const texto = (r.lines || []).map((l) => `  [${(l.lang || '?').toUpperCase()}] ${l.text}`).join('\n');
   const own = state.audioName !== 'referencia';
   const prec = r.wer ? `PRECISIÓN · SIN tarjeta gráfica (Kroko en la CPU — tasa de error de palabra, menos es mejor)
@@ -441,7 +438,7 @@ TEXTO DE LIVE CAPTIONS
   const report =
 `Prueba: ${own ? `audio propio (${state.audioName}, ${num(r.seconds)} s)${r.wer ? `, puntuado con el texto correcto pegado (${state.segments.length} tramos: ${state.segments.filter((x) => x.lang === 'en').length} en inglés, ${state.segments.filter((x) => x.lang === 'es').length} en español)` : ', sin texto correcto'}` : PRUEBAS[state.prueba].nombre}
 Motor web medido: Kroko inglés + español (texto en vivo), en la CPU
-Música de fondo: ${state.mix && state.mix.music ? state.mix.music : 'no'} · Reducción de ruido (RNNoise) antes de transcribir: ${state.mix && state.mix.clean ? 'sí' : 'no'}${own && state.mix && state.mix.music ? '\n  AVISO: la música se mezcló también con su propio audio. Si la canción tiene letra, los dos motores la\n  transcriben y esas palabras cuentan como errores (palabras de más). Para medir su audio tal como es, elija\n  «sin música» y repita la prueba.' : ''}\nVersión de la prueba: 10 (audio leído sin remuestrear; corte de idioma por silencio de un modelo: ${SPLIT_SILENCE ? String(SPLIT_SILENCE).replace('.', ',') + ' s' : 'no'}; por cambio de idioma: ${SPLIT_TURN ? 'margen ' + String(SPLIT_TURN).replace('.', ',') : 'no'}; Live Captions a la vez dentro del programa)
+Música de fondo: ${state.mix && state.mix.music ? state.mix.music : 'no'} · Reducción de ruido (RNNoise) antes de transcribir: ${state.mix && state.mix.clean ? 'sí' : 'no'}${own && state.mix && state.mix.music ? '\n  AVISO: la música se mezcló también con su propio audio. Si la canción tiene letra, los dos motores la\n  transcriben y esas palabras cuentan como errores (palabras de más). Para medir su audio tal como es, elija\n  «sin música» y repita la prueba.' : ''}\nVersión de la prueba: 11 (audio leído sin remuestrear; corte de idioma por silencio de un modelo: ${SPLIT_SILENCE ? String(SPLIT_SILENCE).replace('.', ',') + ' s' : 'no'}; por cambio de idioma: ${SPLIT_TURN ? 'margen ' + String(SPLIT_TURN).replace('.', ',') : 'no'}; Live Captions a la vez dentro del programa)
 
 ${summaryBlock()}
 ${prec}
@@ -452,7 +449,8 @@ VELOCIDAD DEL TEXTO EN VIVO (Kroko en la CPU, igual que la aplicación: dos mode
   Carga de la CPU (factor de tiempo real de cada modelo; por debajo de 1 sigue el habla): inglés ${num(r.rtf.en)}, español ${num(r.rtf.es)}  (${cpuNote})
   Hilos: inglés ${(r.threads || {}).en || 1}, español ${(r.threads || {}).es || 1}
   Pausa en silencios largos: ${r.idlePause && r.idlePause.on ? `activada (${r.idlePause.pauses} pausas, ${pct(r.idlePause.saved)} del audio sin procesar)` : 'desactivada'}
-${r.maxLag > 4 ? `  AVISO: en algún momento el motor llegó a ir ${secs(r.maxLag)} por detrás del audio.\n` : ''}${r.incomplete ? '  AVISO: el motor no llegó a terminar el audio; falta texto del final y la precisión sale peor de lo real.\n' : ''}${r.wer ? correctionBlock() : ''}${turnBlock()}${lcBlock()}${routeBlock()}
+${stallText(r.stalls)}
+${r.maxLag > 4 ? `  AVISO: en algún momento el motor llegó a ir ${secs(r.maxLag)} por detrás del audio. La prueba no se salta nada, para medir\n  la precisión con todo el audio. La aplicación sin tarjeta gráfica sí: descarta lo atrasado y sigue por lo más reciente.\n` : ''}${r.incomplete ? '  AVISO: el motor no llegó a terminar el audio; falta texto del final y la precisión sale peor de lo real.\n' : ''}${r.wer ? correctionBlock() : ''}${turnBlock()}${lcBlock()}${routeBlock()}
 TEXTO RECONOCIDO POR INTERPRETER PRO (frases definitivas, con el idioma asignado)
 ${texto}
 ${lcText}`;

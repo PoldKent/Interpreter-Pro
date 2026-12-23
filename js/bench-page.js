@@ -2,8 +2,9 @@
 //   precisión y velocidad: js/bench-run.js · rendimiento: js/bench-perf.js · traducción: js/mt-bench.js
 // prueba.html#traduccion (o #precision, #rendimiento, separados por comas) abre la página con solo esas partes marcadas.
 
-import { machineInfo, initPrecision, runPrecision, lockChoices, loadReferenceAudio, setStatus } from './bench-run.js';
-import { runPerf, threadsText, verdict } from './bench-perf.js';
+import { machineInfo, initPrecision, runPrecision, lockChoices, loadReferenceAudio, setStatus, state } from './bench-run.js';
+import { runPerf, threadsText } from './bench-perf.js';
+import { verdict } from './bench-stalls.js';
 import { CANDIDATES, runCandidate, closeEngines, chromeState, prepareChrome } from './mt-bench.js';
 import { MT_SENTENCES } from './mt-bench-data.js';
 import { savedThreads, saveKrokoThreads, autoThreads } from './kroko-models.js';
@@ -17,13 +18,14 @@ const secs = (x) => (x == null ? '—' : n1(x, 2) + ' s');
 const errorText = (e) => String((e && e.message) || e);
 
 const PARTS = [
-  { id: 'precision', name: 'Precisión y velocidad', run: runPrecision },
+  { id: 'precision', name: 'Precisión y velocidad', run: async (signal) => { const text = await runPrecision(signal); long = state.result; return text; } },
   { id: 'rendimiento', name: 'Rendimiento', run: runPerfPart },
   { id: 'traduccion', name: 'Traducción', run: runMtPart },
 ];
 const boxes = [...document.querySelectorAll('#partes input')];
 const chosen = () => PARTS.filter((p) => boxes.find((b) => b.value === p.id).checked);
 
+let long = null; // medición de precisión de esta misma prueba, si se hizo
 let machine = null, lock = null, shared = false, running = null, audioReady = false;
 
 function refresh() {
@@ -48,6 +50,7 @@ function releaseLock() { if (lock) { lock.release(); lock = null; } }
 
 async function run() {
   const parts = chosen();
+  long = null;
   running = new AbortController();
   const { signal } = running;
   refresh();
@@ -60,6 +63,9 @@ async function run() {
   // La pantalla no se apaga mientras se mide (se suspendería la prueba).
   let wake = null;
   try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* sin permiso o sin la función */ }
+  // Con batería, muchos portátiles bajan la velocidad del procesador.
+  power = '';
+  try { power = (await navigator.getBattery()).charging ? 'enchufado' : 'con batería'; } catch (e) { /* no disponible */ }
   let hidden = document.hidden;
   const onHide = () => { if (document.hidden) hidden = true; };
   document.addEventListener('visibilitychange', onHide);
@@ -90,13 +96,14 @@ async function run() {
     : failed.length ? `Terminado, pero no se pudo medir: ${failed.join(', ')}. El informe explica el motivo.` : 'Terminado. El informe está al final de la página.');
 }
 
+let power = '';
 function header(hidden) {
   const m = machine;
   const saved = savedThreads();
   return `===== Interpreter Pro · pruebas de este equipo =====
 Fecha: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC
 Dónde: ${window.chrome && window.chrome.webview ? 'programa para Windows' : 'navegador'}
-Equipo: ${m.so}, ${m.navegador}, ${m.nucleos} procesadores lógicos, memoria ${m.memoria}
+Equipo: ${m.so}, ${m.navegador}, ${m.nucleos} procesadores lógicos, memoria ${m.memoria}${power ? `, ${power}` : ''}
 Tarjeta gráfica útil (WebGPU): ${m.webgpu}${m.adaptador ? ' — ' + m.adaptador : ''}
 Varios hilos por modelo: ${self.crossOriginIsolated ? 'sí' : 'no disponible'} · Ajuste de hilos guardado: ${saved ? threadsText(saved) : 'automático'}
 ${shared ? 'AVISO: durante la medición había otra pestaña de Interpreter Pro trabajando. El retraso y la carga no son fiables.\n' : ''}${hidden ? 'AVISO: la pestaña estuvo oculta durante la medición. El retraso y la carga pueden salir peor de lo real.\n' : ''}
@@ -140,7 +147,9 @@ ${perf.rows.map(line).join('\n')}`;
 function perfVerdict() {
   const p = perf;
   if (p.load == null) return 'El motor no llegó al final del audio con los ajustes actuales: el equipo no da abasto. Cierre otros programas y repita.';
-  const now = `Con los ajustes actuales, este equipo ${verdict(p.load)} (carga ${n1(p.load, 2)}).`;
+  // Cuenta la más exigente de las dos: estas mediciones duran 44 s y no recogen lo que pasa en una llamada larga.
+  const load = Math.max(p.load, long ? long.rtf.max : 0), lag = Math.max(long ? long.maxLag : 0, ...p.rows.filter((r) => r.current).map((r) => r.maxLag));
+  const now = `Con los ajustes actuales, este equipo ${verdict(load, lag)} (carga ${n1(p.load, 2)}${long ? `; en la prueba de ${n1(long.seconds, 0)} s, ${n1(long.rtf.max, 2)} y hasta ${n1(long.maxLag, 1)} s de atraso` : ''}).`;
   if (p.best) return `${now} Con hilos ${threadsText(p.best.threads)} la carga baja a ${n1(p.best.rtf.max, 2)} (${n1(p.gain * 100, 0)} % menos).`;
   return `${now} ${p.options ? 'Ningún otro reparto de hilos lo mejora de forma clara: déjelo como está.' : 'Aquí no se pueden comparar otros repartos de hilos.'}`;
 }

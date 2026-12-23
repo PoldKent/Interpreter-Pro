@@ -43,9 +43,6 @@ export function decide(rows) {
   return { load, p90, drift, best: good && gain >= Math.max(MIN_GAIN, 1.5 * drift) ? good : null, gain };
 }
 
-export const verdict = (load) => (load < 0.5 ? 'va sobrado' : load < 0.8 ? 'va justo: con otros programas abiertos el texto puede retrasarse'
-  : load < 1 ? 'al límite: el texto se retrasa a ratos' : 'no da abasto: el texto se va retrasando');
-
 // audio: referencia estándar completa (16 kHz). onStep(texto, fracción total); onRow(fila) al terminar cada medición.
 export async function runPerf({ audio, onStep, onRow = () => {}, signal }) {
   const clip = audio.slice(0, Math.round(CLIP_S * SR));

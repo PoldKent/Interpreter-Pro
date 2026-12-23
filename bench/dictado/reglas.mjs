@@ -2,7 +2,8 @@
 // Uso: node reglas.mjs
 import { formatDictation as f, midDictation } from '../../js/dictation.js';
 import { Transcript } from './transcripcion.mjs';
-import { similarity } from '../../js/phrase-text.js';
+import { similarity, clean, spokenLength } from '../../js/phrase-text.js';
+import { pickBest } from '../../js/score.js';
 
 const cases = [
   // [idioma, oído, escrito, lo dicho antes]
@@ -42,11 +43,25 @@ check('teléfono completo', midDictation('my phone number is three oh five five 
 check('pregunta', midDictation('what was the email that you used for that account', 'en'), false);
 check('conversación normal', midDictation('and I bought a machine from you guys', 'en'), false);
 check('Whisper y Kroko, mismo teléfono', similarity('three oh five five five five oh one nine eight', '305-555-0198') > 0.9, true);
+// Limpieza de la frase antes del formato: las cifras repetidas de un dato no son un bucle del modelo.
+for (const [lang, heard, want] of [
+  ['en', 'My number is three zero five five five five zero one nine eight.', 'My number is 305-555-0198.'],
+  ['es', 'mi teléfono es tres cero cinco cinco cinco cinco cero uno nueve ocho', 'mi teléfono es 305-555-0198'],
+  ['en', 'It is one one one one Main Street', 'It is 1111 Main Street'],
+  ['en', 'the zip code is three three oh oh oh', 'the zip code is 33000'],
+  ['es', 'cinco cinco cinco cinco cinco', '55555'],
+  ['en', '305-555-0198.', '305-555-0198.'], ['en', '911', '911'],
+  ['en', 'no no no no', 'no no'], ['es', 'No, no, no.', 'No, no, no.'], ['es', '¡Sí, sí, sí, sí!', '¡Sí, sí, sí, sí!'], ['en', 'no no no no no no', 'no no'], ['en', 'no '.repeat(30), ''], ['en', 'E-e-e-e-e-e', ''], ['en', 'oh oh oh I see', 'oh oh I see'],
+  ['en', 'the 5 the 5 the 5 the 5 the 5', ''], ['en', '1 '.repeat(40), ''], ['en', '... , .', ''], ['en', '[Music]', ''],
+]) check(`limpieza: ${heard.slice(0, 80)}`, f(clean(heard), lang), want);
+check('longitud hablada con cifras repetidas', spokenLength('three zero five five five five zero one nine eight'), spokenLength('305-555-0198'));
+check('una respuesta de solo cifras compite con la del otro idioma', pickBest([{ lang: 'en', text: '305-555', score: -0.1 }, { lang: 'es', text: 'Trio faife', score: -2 }]).lang, 'en');
+check('sin letras ni cifras nunca gana', pickBest([{ lang: 'en', text: '...', score: -0.1 }, { lang: 'es', text: 'Sí', score: -2 }]).lang, 'es');
 const t = new Transcript(); t.format = f;
 t.setLive('Kilo Delta Sierra four zero', 'en');
 check('texto en vivo', `${t.live.text}|${t.live.raw}`, 'KDS40|Kilo Delta Sierra four zero');
 const line = t.addPending(1, t.live.raw, 'en'); let events = 0; t.subscribe(() => events++);
 t.revise(line, 'Kilo Delta Sierra, four zero', 'en');
 check('sin cambios, sin aviso', events, 0);
-console.log(bad ? `${bad} fallos` : `${cases.length} frases y 7 comprobaciones, todo correcto`);
+console.log(bad ? `${bad} fallos` : `${cases.length} frases, la limpieza y las demás comprobaciones, todo correcto`);
 process.exit(bad ? 1 : 0);

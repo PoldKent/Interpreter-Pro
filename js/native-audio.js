@@ -171,11 +171,3 @@ export class NativeAudio {
     this.node = null;
   }
 }
-
-// Convierte PCM de 16 bits a base64, como lo envía el programa (para las pruebas con audio simulado).
-export function pcmToBase64(int16) {
-  const b = new Uint8Array(int16.buffer, int16.byteOffset, int16.byteLength);
-  let s = '';
-  for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
-  return btoa(s);
-}

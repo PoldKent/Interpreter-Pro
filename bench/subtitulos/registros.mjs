@@ -57,6 +57,27 @@ await page.locator('.hist-item').first().click();
 await page.click('#hist-delete'); await page.click('#hist-delete'); await page.waitForTimeout(500);
 s = await sessions();
 check(s.length === 1 && s[0].audio && await page.evaluate(() => window.__ip.transcript.lines.length) === 0, '«Limpiar historial» borra el texto y los registros de solo texto, y conserva los que tienen audio');
+// Frases de una llamada anterior que cambian durante la siguiente (al activar la traducción se traducen las últimas).
+await page.evaluate(() => { window.__ip.settings.historyMode = 'auto'; document.querySelector('#save-new [data-value="true"]').click(); });
+await start(); await say('Llamada de ayer.'); await page.evaluate(() => { window.__old = window.__ip.recording; }); await stop();
+await page.evaluate(() => { window.__old.stopped = 1; }); // hace más de 60 s
+await start(); await say('Llamada de hoy.');
+await page.evaluate(() => { const t = window.__ip.transcript, l = t.lines.find((x) => x.text === 'Llamada de ayer.'); l.tr = 'Yesterday\'s call.'; t.emit({ type: 'tr', line: l }); });
+await stop();
+s = await sessions();
+check(s[0].lines.join() === 'Llamada de hoy.' && s[1].lines.join() === 'Llamada de ayer.', 'una frase de otra llamada no entra en el registro en curso');
+// Borrar el registro anterior mientras aún espera la versión definitiva de su última frase.
+await start(); await say('Antes.');
+await page.evaluate(() => { window.__old = window.__ip.recording; window.__ip.transcript.addPending(9001, 'Tardi', 'es'); });
+await stop(); await start(); await say('Después.');
+await page.evaluate(async () => { const h = window.__ip.historyUI; await h.show(); await h.select(window.__old.id); });
+await page.evaluate(() => { const b = document.querySelector('#hist-delete'); b.click(); b.click(); });
+await page.waitForTimeout(400);
+check(!(await sessions()).some((x) => x.lines.includes('Antes.')), 'se borra el registro anterior durante la escucha');
+await page.evaluate(() => window.__ip.commitFinal({ segment: 9001, text: 'Tardía.', lang: 'es', ms: 0, seconds: 1 }));
+await page.waitForTimeout(300); await stop();
+s = await sessions();
+check(!s.some((x) => x.lines.includes('Antes.')) && s[0].lines.join() === 'Después.', 'y no reaparece con su frase tardía');
 check(!errors.length, `sin errores de JavaScript ${errors.join(' | ')}`);
 await browser.close(); server.close();
 process.exit(fails ? 1 : 0);

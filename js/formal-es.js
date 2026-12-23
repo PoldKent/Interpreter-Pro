@@ -291,5 +291,3 @@ export function polish(out, src, lang) {
   const kept = keepData(out, src);
   return lang === 'en' ? formal(kept, src) : kept;
 }
-
-export const _test = { tuForm, command, AMBIGUOUS };

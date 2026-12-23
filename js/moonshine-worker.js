@@ -143,7 +143,7 @@ async function transcribe({ kind, segment, audio, lang, light }) {
     if (kind === 'final' && !r.parts && r.score < LOW_CONFIDENCE && r.score > -Infinity) {
       try {
         const text = await refine(asr[r.lang], audio, both.enc[r.lang]);
-        if (/[A-Za-zÀ-ÿ]/.test(text)) r = { ...r, text };
+        if (/[0-9A-Za-zÀ-ÿ]/.test(text)) r = { ...r, text };
       } catch (e) { /* si la segunda pasada falla, se conserva el texto de la primera */ }
     }
     segLang.set(segment, r.lang);

@@ -2,6 +2,14 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.26.0] - 2026-12-23
+
+### Al finalizar se ve solo la sesión que acaba de terminar
+- **«Finalizar» abre el registro de esa sesión**, no el texto de todas las llamadas. «Copiar texto», la descarga y «Borrar registro» afectan solo a ella.
+- **«‹ Todo el texto»**, encima del nombre del registro, vuelve al texto completo.
+- Al pulsar «Iniciar» se vuelve a los subtítulos en vivo, aunque se estuviera viendo un registro.
+- Si está elegido «Continuar el último», el registro incluye también lo que ya tenía.
+
 ## [1.25.7] - 2026-12-23
 
 ### «Finalizar» muestra el texto directamente

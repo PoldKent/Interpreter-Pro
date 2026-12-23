@@ -1797,7 +1797,7 @@ function commitFinal(m) {
   if (m.stream) {
     const lag = Math.max(engines.kroko.lag.en, engines.kroko.lag.es);
     $('speed').textContent = `Frase final ${secs(m.ms || 0)} s después de terminar${m.corrMs ? ` (corrección de la tarjeta gráfica: ${secs(m.corrMs)} s)` : ''}`
-      + `${engines.kroko.jumped >= 1 ? ` (el equipo va más lento que el habla: se saltaron ${Math.round(engines.kroko.jumped)} s de audio en esta sesión para seguir al día; faltan palabras donde aparece «…»)` : lag > 4 ? ' (el equipo va más lento que el habla: el texto llegará con retraso)' : ''}${slowdown.text() ? ` · ${slowdown.text()}` : ''}`;
+      + `${engines.kroko.jumped >= 1 ? ` (el equipo va más lento que el habla: se saltaron ${Math.round(engines.kroko.jumped)} s de audio en esta sesión para seguir al día; faltan palabras donde aparece «…»)` : lag > 4 ? ' (el equipo va más lento que el habla: el texto llegará con retraso)' : ''}${slowdown.text() ? ` · ${slowdown.text()}` : ''}${running ? ` · ${listeningText()}${capture.echo ? ' (el micrófono también oye los altavoces: se baja mientras suena el equipo)' : ''}` : ''}`;
   } else $('speed').textContent = `Última frase: ${secs(m.seconds * 1000)} s de audio procesados en ${secs(m.ms)} s${rtf > 1 ? ' (más lento que el habla: el texto llegará con algo de retraso)' : ''}`;
   return made;
 }

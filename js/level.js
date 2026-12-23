@@ -6,6 +6,11 @@
 // error pasa de 14,6 % a 27,1 %. Aquí se mide el volumen de voz de cada fuente y se sube la más baja; nunca se baja
 // ninguna, y con una sola fuente no se toca nada.
 //
+// Eco: si el micrófono también oye los altavoces, los modelos reciben la misma voz dos veces, la segunda con la
+// acústica de la sala, y el error sube mucho (consulta médica: de 18 % a 29 %). Se reconoce porque el volumen del
+// micrófono sigue al del equipo con un retraso fijo. Mientras habla el equipo, el micrófono se baja, salvo que suene
+// claramente más de lo que explica el eco: entonces está hablando la persona. Con auriculares no hay eco y no actúa.
+//
 // La clase se copia tal cual en el AudioWorklet (js/audio.js usa Leveler.toString()): no puede usar nada de fuera.
 export class Leveler {
   constructor(sources, rate) {
@@ -15,6 +20,10 @@ export class Leveler {
     this.minTarget = 0.05;  // volumen de voz al que se sube una fuente mientras la otra aún no ha hablado
     this.maxTarget = 0.12;  // y el máximo al que se sube, aunque la otra esté aún más alta
     this.step = 1 / (rate * 0.05); // el volumen cambia de forma gradual (~50 ms), sin chasquidos
+    // Eco del equipo (fuente 1) en el micrófono (fuente 0): ver echo().
+    this.logs = [[], []]; this.t = 0; this.ref = 0; this.echoOn = false; this.coupling = 0; this.hits = 0; this.misses = 0;
+    this.duck = 1; this.duckNow = 1; this.over = 0;
+    this.open = 1 / (rate * 0.01); this.close = 1 / (rate * 0.03);
     this.src = Array.from({ length: sources }, () => ({ sum: 0, hist: [], floor: 0.001, level: 0, heard: 0, gain: 1, now: 1 }));
   }
 
@@ -27,6 +36,7 @@ export class Leveler {
         s.sum += x * x;
         s.now += (s.gain - s.now) * this.step;
         let y = x * s.now;
+        if (k === 0) { this.duckNow += (this.duck - this.duckNow) * (this.duck > this.duckNow ? this.open : this.close); y *= this.duckNow; }
         // Un golpe de voz con el volumen subido se redondea en lugar de recortarse.
         if (s.now > 1.01 && (y > 0.7 || y < -0.7)) y = Math.sign(y) * (0.7 + 0.3 * Math.tanh((Math.abs(y) - 0.7) / 0.3));
         v += y;
@@ -46,8 +56,9 @@ export class Leveler {
       s.voice = s.rms > Math.max(0.0015, s.floor * 3);
     }
     if (S.length < 2) return;
+    this.echo(S[0], S[1]);
     S.forEach((s, k) => {
-      if (!s.voice) return;
+      if (!s.voice || (k === 0 && this.duck < 1)) return;
       // Si a la vez suena más la otra fuente, lo que entra por esta puede ser su eco: no se mide.
       if (S.some((o, j) => j !== k && o.rms >= s.rms)) return;
       s.heard++;
@@ -65,5 +76,43 @@ export class Leveler {
       if (s.floor * g > 0.004) g = Math.max(1, 0.004 / s.floor);
       s.gain = g;
     });
+  }
+
+  // Decide si el micrófono trae el eco del equipo y si en este momento se baja.
+  echo(mic, sys) {
+    const N = 133, [a, b] = this.logs; // últimos ~4 s, en escala logarítmica
+    a.push(Math.log(Math.max(mic.rms, 3e-4))); b.push(Math.log(Math.max(sys.rms, 3e-4)));
+    if (a.length > N) { a.shift(); b.shift(); }
+    if (++this.t % 10 === 0 && a.length === N) this.follow(a, b);
+    // Volumen del equipo que aún puede estar sonando en la sala (cae 60 dB en unos 0,9 s).
+    this.ref = Math.max(sys.rms, this.ref * 0.8);
+    const echo = this.echoOn && this.ref > 0.004 && mic.rms < 1.8 * this.coupling * this.ref;
+    // Una sílaba suelta por encima no abre el micrófono; dos medidas seguidas (60 ms), sí.
+    this.over = echo ? 0 : this.over + 1;
+    this.duck = echo || (this.echoOn && this.ref > 0.004 && this.over < 2) ? 0.05 : 1;
+  }
+
+  // Busca el retraso con el que el volumen del micrófono se parece más al del equipo.
+  follow(a, b) {
+    const N = a.length, thr = Math.log(0.006);
+    if (b.filter((x) => x > thr).length < N * 0.3) return; // el equipo casi no ha hablado: no se puede saber
+    let best = -1, lag = 0;
+    for (let d = -4; d <= 14; d++) {
+      let n = 0, sa = 0, sb = 0, aa = 0, bb = 0, ab = 0;
+      for (let i = Math.max(0, -d); i < N - Math.max(0, d); i++) { const x = a[i + d], y = b[i]; n++; sa += x; sb += y; aa += x * x; bb += y * y; ab += x * y; }
+      const c = (n * ab - sa * sb) / Math.sqrt(Math.max(1e-9, (n * aa - sa * sa) * (n * bb - sb * sb)));
+      if (c > best) { best = c; lag = d; }
+    }
+    if (best > 0.7) {
+      this.hits++; this.misses = 0;
+      const r = [];
+      for (let i = Math.max(0, -lag); i < N - Math.max(0, lag); i++) if (b[i] > thr) r.push(a[i + lag] - b[i]);
+      const m = Math.exp(r.sort((x, y) => x - y)[Math.floor(r.length * 0.4)]);
+      this.coupling = this.echoOn ? this.coupling + (m - this.coupling) * 0.3 : m;
+      if (this.hits >= 5) this.echoOn = true;
+    } else {
+      this.hits = 0;
+      if (best < 0.4 && ++this.misses > 26) this.echoOn = false; // ~8 s sin parecerse: ya no hay eco (auriculares)
+    }
   }
 }

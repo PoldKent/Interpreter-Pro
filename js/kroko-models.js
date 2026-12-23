@@ -17,16 +17,17 @@ export const KROKO_MODELS = {
   },
 };
 
-// Hilos de cada modelo. El de español pesa el doble que el de inglés y, en un portátil antiguo (por ejemplo un
-// i5-3317U de 2 núcleos y 4 hilos), por sí solo ocupa casi un núcleo entero y se queda atrás. Con 4 procesadores
-// lógicos o más y aislamiento de origen (SharedArrayBuffer), usa dos hilos; el de inglés, siempre uno.
+// Hilos de cada modelo. Con dos hilos, el modelo de español tarda un 15 % menos pero gasta un 55 % más de procesador
+// (medido con ONNX Runtime Web 1.22), y con otro programa ocupando el equipo tarda más que con uno. En un portátil de
+// 2 núcleos y 4 hilos no compensa: uno por modelo. Con 8 procesadores lógicos o más sobra sitio, y el de español usa dos
+// si hay aislamiento de origen (SharedArrayBuffer).
 // La prueba de rendimiento (prueba.html) puede guardar otro reparto si en ese equipo resultó más rápido
 // (saveKrokoThreads); solo vale mientras el equipo tenga los mismos procesadores.
 const THREADS_KEY = 'ip.hilos.v1';
 const coresOf = (g) => (g.navigator && g.navigator.hardwareConcurrency) || 1;
 export function autoThreads(lang, g = globalThis) {
   if (lang !== 'es') return 1;
-  return g.crossOriginIsolated && coresOf(g) >= 4 ? 2 : 1;
+  return g.crossOriginIsolated && coresOf(g) >= 8 ? 2 : 1;
 }
 export function savedThreads(g = globalThis) {
   try {

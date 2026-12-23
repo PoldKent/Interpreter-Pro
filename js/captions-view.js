@@ -334,6 +334,7 @@ export class CaptionsView {
   ensureTyper() {
     if (this.liveRaf != null) return;
     const clock = () => (this.win.performance || Date).now();
+    const wait = (n) => (n >= 10 ? 55 : n >= 5 ? 90 : 150); // ms por palabra, según cuántas esperan
     this.liveLast = Math.max(this.liveLast, clock() - 150); // el tiempo sin palabras por mostrar no cuenta
     const step = () => {
       this.liveRaf = null;
@@ -342,7 +343,7 @@ export class CaptionsView {
       const backlog = this.liveWords.length - this.liveShown;
       if (backlog <= 0) return;
       const now = clock();
-      const interval = backlog >= 10 ? 55 : backlog >= 5 ? 90 : 150;
+      const interval = wait(backlog);
       if (now - this.liveLast >= interval) {
         // Si la pantalla va lenta (pocos fotogramas por segundo), salen juntas las palabras que ya tocaban.
         const due = Math.floor((now - this.liveLast) / interval);
@@ -351,12 +352,17 @@ export class CaptionsView {
         this.writeLive();
         if (this.follow && !this.hasSelection()) this.toBottom();
       }
-      if (this.liveShown < this.liveWords.length) this.liveRaf = this.win.requestAnimationFrame(step);
+      if (this.liveShown < this.liveWords.length) next();
     };
-    this.liveRaf = this.win.requestAnimationFrame(step);
+    // Un aviso por palabra, no uno por fotograma: comprobarlo 60 veces por segundo obligaba a redibujar para nada.
+    const next = () => {
+      const left = this.liveWords.length - this.liveShown;
+      this.liveRaf = this.win.setTimeout(step, Math.max(0, wait(left) - (clock() - this.liveLast)));
+    };
+    next();
   }
 
-  stopTyper() { if (this.liveRaf != null) { this.win.cancelAnimationFrame(this.liveRaf); this.liveRaf = null; } }
+  stopTyper() { if (this.liveRaf != null) { this.win.clearTimeout(this.liveRaf); this.liveRaf = null; } }
 
   updateRow(l) {
     const row = this.rows.get(l.id);

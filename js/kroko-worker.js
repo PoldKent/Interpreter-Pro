@@ -46,7 +46,11 @@ async function load(msg) {
   self.postMessage({ type: 'ready', device: 'wasm', model: `kroko-${lang}`, threads });
 }
 
-function reset() { stream = new KrokoStream(model); fed = 0; skipTo = 0; }
+function reset() {
+  const clean = stream && stream.clean;
+  stream = new KrokoStream(model); fed = 0; skipTo = 0;
+  if (lang === 'es') stream.remember(clean); // ver DualStream.memory
+}
 
 // Procesa los bloques completos de uno en uno y entrega el texto de cada uno al momento: si el equipo va retrasado, el
 // texto sigue saliendo de forma continua en lugar de llegar todo junto al final. Entre bloque y bloque se atienden los
@@ -85,6 +89,7 @@ self.onmessage = async (e) => {
     if (msg.type === 'load') await load(msg);
     else if (msg.type === 'reset') { reset(); self.postMessage({ type: 'tokens', lang, toks: [], until: 0, received: 0, ms: 0, reset: true }); }
     else if (msg.type === 'late') late = msg.seconds;
+    else if (msg.type === 'memory') { if (msg.keep != null) stream.keep(msg.keep); if (msg.recall) stream.recall(); }
     else if (msg.type === 'skip') { skipTo = msg.to; pump(); }
     else if (msg.type === 'audio') { stream.accept(msg.samples); fed += msg.samples.length; pump(); }
   } catch (err) {

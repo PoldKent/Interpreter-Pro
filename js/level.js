@@ -4,7 +4,12 @@
 // ejemplo, el micrófono a través de un cable virtual, sin el control de volumen del navegador), esa voz pierde
 // palabras, sobre todo al empezar cada turno: en una llamada real, con la voz de la persona 10 dB por debajo, su
 // error pasa de 14,6 % a 27,1 %. Aquí se mide el volumen de voz de cada fuente y se sube la más baja; nunca se baja
-// ninguna, y con una sola fuente no se toca nada.
+// ninguna, y con el micrófono solo no se toca nada.
+//
+// Señal baja del equipo (v1.25.4): «Mezcla estéreo» de algunas tarjetas graba con el volumen de Windows ya aplicado. Con
+// el volumen al mínimo la señal llega muy baja y el modelo de español falla mucho antes que el de inglés: la consulta
+// médica 30 dB más baja daba 46,5 % de error en español (18,5 % en inglés). El sonido del equipo se sube solo, también
+// cuando es la única fuente.
 //
 // Eco: si el micrófono también oye los altavoces, los modelos reciben la misma voz dos veces, la segunda con la
 // acústica de la sala, y el error sube mucho (consulta médica: de 18 % a 29 %). Se reconoce porque el volumen del
@@ -13,10 +18,16 @@
 //
 // La clase se copia tal cual en el AudioWorklet (js/audio.js usa Leveler.toString()): no puede usar nada de fuera.
 export class Leveler {
-  constructor(sources, rate) {
+  // sys: número de la fuente que es el sonido del equipo (-1: ninguna).
+  constructor(sources, rate, sys = sources > 1 ? 1 : -1) {
+    this.sys = sys;
     this.frame = Math.round(rate * 0.03); // se mide cada 30 ms
     this.n = 0;
     this.maxGain = 5;       // +14 dB como máximo
+    // El sonido del equipo puede llegar 100 veces más bajo y oírse bien (volumen de Windows al mínimo): hasta +46 dB. El
+    // micrófono no: subiría voces lejanas.
+    this.sysGain = 200;
+    this.sysTarget = 0.09;
     this.minTarget = 0.05;  // volumen de voz al que se sube una fuente mientras la otra aún no ha hablado
     this.maxTarget = 0.12;  // y el máximo al que se sube, aunque la otra esté aún más alta
     this.step = 1 / (rate * 0.05); // el volumen cambia de forma gradual (~50 ms), sin chasquidos
@@ -49,18 +60,18 @@ export class Leveler {
 
   measure() {
     const S = this.src;
-    for (const s of S) {
+    for (const [k, s] of S.entries()) {
       s.rms = Math.sqrt(s.sum / this.frame); s.sum = 0;
       s.hist.push(s.rms); if (s.hist.length > 133) s.hist.shift(); // ruido de fondo: percentil 15 de los últimos ~4 s
-      if (s.hist.length % 10 === 0 || s.hist.length === 133) s.floor = Math.max(1e-5, s.hist.slice().sort((a, b) => a - b)[Math.floor(s.hist.length * 0.15)]);
-      s.voice = s.rms > Math.max(0.0015, s.floor * 3);
+      if (s.hist.length % 10 === 0 || s.hist.length === 133) s.floor = Math.max(1e-6, s.hist.slice().sort((a, b) => a - b)[Math.floor(s.hist.length * 0.15)]);
+      s.voice = s.rms > Math.max(k === this.sys ? 0.0002 : 0.0015, s.floor * 3);
     }
-    if (S.length < 2) return;
-    this.echo(S[0], S[1]);
+    if (S.length < 2 && this.sys < 0) return;
+    if (S.length > 1) this.echo(S[0], S[1]);
     S.forEach((s, k) => {
       if (!s.voice || (k === 0 && this.duck < 1)) return;
       // Si a la vez suena más la otra fuente, lo que entra por esta puede ser su eco: no se mide.
-      if (S.some((o, j) => j !== k && o.rms >= s.rms)) return;
+      if (S.some((o, j) => j !== k && o.voice && o.rms >= s.rms)) return;
       s.heard++;
       // Volumen de voz (en energía): aprende deprisa al principio y después despacio (~7 s de voz).
       const a = Math.max(0.004, 1 / s.heard);
@@ -69,9 +80,9 @@ export class Leveler {
     S.forEach((s, k) => {
       if (s.heard < 5) return; // al menos 150 ms de voz
       let other = 0;
-      S.forEach((o, j) => { if (j !== k && o.heard >= 5) other = Math.max(other, o.level); });
-      const target = Math.min(this.maxTarget, Math.max(this.minTarget, other));
-      let g = Math.min(this.maxGain, Math.max(1, target / s.level));
+      S.forEach((o, j) => { if (j !== k && o.heard >= 5) other = Math.max(other, o.level * o.gain); });
+      const target = k === this.sys ? this.sysTarget : Math.min(this.maxTarget, Math.max(this.minTarget, other));
+      let g = Math.min(k === this.sys ? this.sysGain : this.maxGain, Math.max(1, target / s.level));
       // El ruido de fondo no se sube por encima de lo que el detector de frases toma por silencio.
       if (s.floor * g > 0.004) g = Math.max(1, 0.004 / s.floor);
       s.gain = g;

@@ -236,6 +236,8 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
     maxLag[m.lang] = Math.max(maxLag[m.lang], fed / SR - m.until); // fed: muestras enviadas (tiempo de los modelos)
     if (m.until > lastUntil[m.lang]) { lastUntil[m.lang] = m.until; lastAdvance = wall(); }
     deliver();
+    const mem = m.lang === 'en' && m.ms ? dual.memory(seg.seg ? dual.live() : null) : null;
+    if (mem) workers.es.postMessage({ type: 'memory', ...mem });
     if (seg.seg) updateLive();
     checkDone();
   };
@@ -248,9 +250,8 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
   const resumed = (r) => {
     if (!r) return;
     if (r.reset) {
-      const prev = dual.prev;
       base += fed + r.skipped; fed = 0;
-      dual = new DualStream(['en', 'es']); dual.prev = prev;
+      dual = new DualStream(['en', 'es']).follow(dual);
       synced.en = synced.es = false;
       lastUntil.en = lastUntil.es = 0; // el tiempo de los modelos vuelve a empezar
       for (const w of Object.values(workers)) w.postMessage({ type: 'reset' });

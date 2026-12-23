@@ -78,6 +78,24 @@ check(r.gains[0] <= 5, 'un micrófono casi mudo no se sube más de 14 dB');
   check(!r.on && r.own === 0, 'con auriculares y los dos hablando a la vez, tampoco');
 }
 
+// 1c. Sonido del equipo muy bajo (volumen de Windows al mínimo): se sube solo, con micrófono en silencio o sin él.
+for (const n of [1, 2]) {
+  const lev = new Leveler(n, 16000, n - 1), out = new Float32Array(480); let e = 0, c = 0;
+  for (let i = 0; i < 20 * 16000; i += 480) {
+    const v = new Float32Array(480);
+    for (let k = 0; k < 480; k++) { const t = (i + k) / 16000; v[k] = t % 0.5 < 0.4 ? 0.0028 * Math.sin(2 * Math.PI * 300 * t) : 0; }
+    lev.mix(n === 1 ? [v] : [new Float32Array(480), v], 480, out);
+    if (i > 5 * 16000 && lev.src[n - 1].voice) { e += out.reduce((a, x) => a + x * x, 0) / 480; c++; }
+  }
+  const rms = Math.sqrt(e / c);
+  check(rms > 0.06 && rms < 0.13, `sonido del equipo 36 dB más bajo, ${n} fuente(s): queda a ${rms.toFixed(3)}`);
+}
+{
+  const lev = new Leveler(1, 16000), v = new Float32Array(480).fill(0.002), out = new Float32Array(480);
+  for (let i = 0; i < 300; i++) lev.mix([v], 480, out);
+  check(out[0] === v[0], 'con el micrófono solo no se toca nada');
+}
+
 // 2. La captura real (AudioCapture con su AudioWorklet).
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 const server = http.createServer((q, res) => {

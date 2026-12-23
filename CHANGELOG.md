@@ -2,6 +2,15 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.25.4] - 2026-12-23
+
+### Mejor español en conversaciones con los dos idiomas
+- **El sonido del equipo muy bajo se sube solo**, también cuando es la única fuente. «Mezcla estéreo» de algunas tarjetas graba con el volumen de Windows ya aplicado y, con la señal baja, el español falla mucho antes que el inglés. Con la consulta médica 30 dB más baja el error baja de 30,4 a 19,1 %; con 40 dB, de 52,4 a 21,3 %. Simulado; el micrófono solo no se toca.
+- **El modelo de español recuerda cómo terminó la última frase en español.** Después de oír inglés fallaba en las primeras palabras del turno siguiente. No añade cálculo y solo actúa si ya hubo tres frases en español.
+- **La elección de idioma da más peso a la seguridad de cada modelo.**
+- Consulta médica con audio limpio: de 18,1 a 16,0 % de error (español 20,6 → 14,3; inglés 16,2 → 17,4). Otras siete grabaciones: tres mejoran, tres no cambian y una, la prueba exigente, sube de 10,9 a 11,8 %.
+- Información técnica muestra el volumen de la señal del equipo y cuánto se sube.
+
 ## [1.25.3] - 2026-12-23
 
 ### El celular no puede cargar Gemma en la página de pruebas

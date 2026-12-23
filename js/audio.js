@@ -91,8 +91,9 @@ export async function denoiseSamples(samples) {
 const WORKLET_SRC = `
 const Leveler = ${Leveler.toString()};
 class Tap extends AudioWorkletProcessor {
-  constructor() {
+  constructor(o) {
     super();
+    this.sys = o.processorOptions.sys; this.wait = 0;
     this.buf = new Float32Array(1600); this.n = 0;
     this.lev = null; this.mono = [];
   }
@@ -101,7 +102,7 @@ class Tap extends AudioWorkletProcessor {
     if (!live) return true;
     const len = live[0].length;
     if (!this.lev || this.out.length !== len) {
-      if (!this.lev) this.lev = new Leveler(inputs.length, sampleRate);
+      if (!this.lev) this.lev = new Leveler(inputs.length, sampleRate, this.sys);
       this.out = new Float32Array(len);
       this.mono = inputs.map(() => new Float32Array(len));
     }
@@ -117,7 +118,11 @@ class Tap extends AudioWorkletProcessor {
       return m;
     });
     const a = this.lev.mix(chans, len, this.out);
-    if (this.lev.echoOn && !this.told) { this.told = true; this.port.postMessage('echo'); }
+    if ((this.wait += len) > sampleRate * 3) { // para Información técnica
+      this.wait = 0;
+      const s = this.lev.src[this.sys];
+      this.port.postMessage({ echo: this.lev.echoOn, sys: s && s.heard >= 5 ? { level: s.level, gain: s.gain } : null });
+    }
     for (let i = 0; i < len; i++) {
       this.buf[this.n++] = a[i];
       if (this.n === this.buf.length) { this.port.postMessage(this.buf.slice(0)); this.n = 0; }
@@ -368,9 +373,11 @@ export class AudioCapture {
     const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
     await this.ctx.audioWorklet.addModule(url);
     URL.revokeObjectURL(url);
-    const tap = new AudioWorkletNode(this.ctx, 'tap', { numberOfInputs: streams.length, numberOfOutputs: 0 });
-    this.echo = false; // el micrófono también oye los altavoces (js/level.js lo compensa)
-    tap.port.onmessage = (e) => (e.data === 'echo' ? this.echo = true : this.onSamples(ratio === 1 ? e.data : downsample(e.data, ratio)));
+    const tap = new AudioWorkletNode(this.ctx, 'tap', { numberOfInputs: streams.length, numberOfOutputs: 0, processorOptions: { sys: streams.findIndex((x) => x.kind === 'system') } });
+    this.signal = {}; // echo: el micrófono también oye los altavoces; sys: volumen de voz del equipo y cuánto se sube (js/level.js)
+    tap.port.onmessage = (e) => {
+      if (e.data instanceof Float32Array) this.onSamples(ratio === 1 ? e.data : downsample(e.data, ratio)); else this.signal = e.data;
+    };
     this.meters = {};
     this.raw = {};
     for (const [k, { kind, stream: s, feed }] of streams.entries()) {

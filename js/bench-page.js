@@ -55,8 +55,18 @@ function clearAnswer(id) { const c = cardOf(id); delete c.dataset.nivel; c.class
 
 // ---------- Ejecución ----------
 
+// Versión publicada ahora mismo.
+const published = () => fetch('index.html', { cache: 'no-store', signal: AbortSignal.timeout(4000) }).then((r) => r.text()).then((t) => (t.match(/id="app-version">v([\d.]+)/) || ['', ''])[1]);
+
 async function begin() {
   $('empezar').disabled = true; $('ocupado').hidden = true;
+  // Una página que quedó abierta desde antes mediría con la versión anterior, y con sus fallos.
+  const latest = await published().catch(() => '');
+  if (version && latest && latest !== version) {
+    try { sessionStorage.setItem('ip.pruebas.nueva', latest); } catch (e) { /* sin almacenamiento */ }
+    location.reload();
+    return;
+  }
   // Otra pestaña de Interpreter Pro trabajando falsearía la medida (js/engine-lock.js).
   lock = await takeEngineLock(lock);
   shared = false;
@@ -74,6 +84,7 @@ async function run() {
   const { signal } = running;
   refresh();
   const inputs = [...boxes, ...document.querySelectorAll('#cands input, #modos input')];
+  const usable = inputs.filter((b) => !b.disabled); // los traductores que no caben en este equipo siguen bloqueados
   for (const b of inputs) b.disabled = true;
   lockChoices(true);
   for (const p of PARTS) clearAnswer(p.id);
@@ -125,7 +136,7 @@ async function run() {
   showAdvice(); showChanges(diff);
   $('informe-caja').hidden = false;
   $('progreso').hidden = true; $('detener').hidden = true; $('empezar').hidden = false;
-  for (const b of inputs) b.disabled = false;
+  for (const b of usable) b.disabled = false;
   lockChoices(false); refresh();
   setStatus(stopped ? 'Detenido. El resumen tiene lo que dio tiempo a medir.' : failed.length ? `Terminado. No se pudo medir: ${failed.join(', ')}.` : 'Terminado.');
 }
@@ -402,13 +413,13 @@ function showUnfinished() {
   refresh();
   setStatus('Detectando el equipo…');
   machine = await machineInfo();
-  fetch('index.html').then((r) => r.text()).then((t) => { version = (t.match(/id="app-version">v([\d.]+)/) || ['', ''])[1]; }).catch(() => {});
-  $('equipo').textContent = `${machine.so} · ${machine.navegador} · ${machine.nucleos} procesadores · ${machine.webgpu === 'sí' ? `tarjeta gráfica ${machine.adaptador}` : 'sin tarjeta gráfica útil'}`;
+  version = await published().catch(() => '');
+  $('equipo').textContent = `${version ? `Versión ${version} · ` : ''}${machine.so} · ${machine.navegador} · ${machine.nucleos} procesadores · ${machine.webgpu === 'sí' ? `tarjeta gráfica ${machine.adaptador}` : 'sin tarjeta gráfica útil'}`;
   for (const c of CANDIDATES) {
     const l = document.createElement('label');
     l.className = 'cand';
     const usable = !(c.llm && machine.webgpu !== 'sí') && !(c.base === 'chrome' && !('Translator' in self));
-    l.innerHTML = `<input type="checkbox" value="${c.id}" ${c.def && usable ? 'checked' : ''}><span>${esc(c.name)}<br><small>${esc(c.note)}</small></span>`;
+    l.innerHTML = `<input type="checkbox" value="${c.id}" ${c.def && usable ? 'checked' : ''} ${usable ? '' : 'disabled'}><span>${esc(c.name)}<br><small>${usable ? esc(c.note) : `No disponible en ${machine.movil ? 'un celular' : 'este equipo'}`}</small></span>`;
     $('cands').append(l);
   }
   $('chrome-box').hidden = !('Translator' in self);
@@ -420,5 +431,10 @@ function showUnfinished() {
   $('descarga').textContent = `La primera vez descarga unos ${machine.webgpu === 'sí' ? '5 GB' : '275 MB'}.`;
   $('movil').hidden = !machine.movil;
   await initPrecision(machine, (ok) => { audioReady = ok; refresh(); });
+  try {
+    const fresh = sessionStorage.getItem('ip.pruebas.nueva');
+    sessionStorage.removeItem('ip.pruebas.nueva');
+    if (fresh) setStatus(`Página actualizada a la versión ${fresh}. Pulse «Empezar».`);
+  } catch (e) { /* sin almacenamiento */ }
   showUnfinished();
 }());

@@ -1,7 +1,7 @@
 // Parte «Subtítulos» de la página de pruebas (prueba.html, dirigida por js/bench-page.js): mide el motor
 // web de Interpreter Pro sobre un audio de referencia y arma su parte del informe para comparar con Live Captions en el mismo equipo. El audio predeterminado es el mismo
 // que reproduce el programa de Windows para Live Captions, de modo que las dos medidas sean comparables.
-import { MOBILE, LOW_MEMORY } from './device.js';
+import { MOBILE, BIG_MODELS } from './device.js';
 import { REFERENCIA, REFERENCIA_EXIGENTE } from './bench-ref.js';
 
 // Pruebas disponibles: la estándar (90 s, voces limpias) y la exigente (3 min, acentos, turnos sin pausa, ruido, teléfono).
@@ -41,7 +41,7 @@ export async function machineInfo() {
   };
   try {
     // Como capableGpu() en main.js. En un celular, Whisper (1,6 GB) agota la memoria y el navegador cierra la página.
-    if (navigator.gpu && !MOBILE && !LOW_MEMORY) {
+    if (navigator.gpu && BIG_MODELS) {
       const adapter = await navigator.gpu.requestAdapter();
       const info = (adapter && (adapter.info || (adapter.requestAdapterInfo && await adapter.requestAdapterInfo()))) || {};
       if (adapter && !(adapter.isFallbackAdapter || info.isFallbackAdapter)) {

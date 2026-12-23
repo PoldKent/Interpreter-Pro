@@ -40,6 +40,19 @@ check(/sin tarjeta gráfica útil/.test(await phone.textContent('#equipo')) && a
 check(/275 MB/.test(await phone.textContent('#descarga')) && await phone.locator('#movil').isVisible(), 'la descarga anunciada es la pequeña y avisa de qué modelo mide');
 if (process.env.FOTO) await phone.screenshot({ path: `${process.env.FOTO}-celular.png` });
 
+check(await phone.locator('#cands input[value*="+"]:not([disabled])').count() === 0 && await phone.locator('#cands input[value="firefox"]').isEnabled(), 'los traductores grandes no se pueden elegir');
+const forced = await phone.evaluate(async () => { const m = await import('./js/mt-bench.js'); return m.runCandidate({ ...m.CANDIDATES.find((c) => c.id === 'firefox+gemma4'), base: 'firefox' }, { onProgress() {}, signal: null }).then(() => 'cargó', (e) => e.message); });
+check(/no cabe en la memoria/.test(forced), `y aunque se pidan, no se cargan (${forced})`);
+// «Sitio de escritorio»: el navegador del celular dice ser Linux.
+const { defaultBrowserType, ...pixel } = devices['Pixel 7'];
+const desk = await open({ ...pixel, userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36', isMobile: true, hasTouch: true }, 8);
+check(/sin tarjeta gráfica útil/.test(await desk.textContent('#equipo')) && await desk.locator('#movil').isVisible() && await llm(desk) === 0, 'con «Sitio de escritorio» también se reconoce el celular');
+// Una versión nueva publicada con la página ya abierta.
+await desk.route('**/index.html', async (r) => { const x = await r.fetch(); r.fulfill({ response: x, body: (await x.text()).replace(/(id="app-version">v)[\d.]+/, (m, a) => `${a}99.0.0`) }); });
+await desk.click('#empezar');
+await desk.waitForFunction(() => /actualizada a la versión 99/.test(document.getElementById('estado').textContent), null, { timeout: 15000 }).catch(() => {});
+check(/actualizada a la versión 99/.test(await desk.textContent('#estado')) && /^Versión 99/.test(await desk.textContent('#equipo')), 'una página abierta desde antes se actualiza al empezar');
+
 // El navegador cierra la página mientras prepara los modelos.
 const asked = [];
 phone.on('request', (r) => asked.push(r.url()));

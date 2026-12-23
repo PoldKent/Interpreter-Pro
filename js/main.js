@@ -653,7 +653,7 @@ class Engine {
 // Si el equipo no da abasto y se juntan más de LATE_S segundos de audio por procesar, los modelos se saltan lo atrasado y
 // siguen por lo más reciente (petición del usuario, 22-12-2026: en su portátil de 2 núcleos el retraso se acumuló hasta
 // 173 s). STOP_S: lo que se espera al detener.
-const LATE_S = 2, STOP_S = 3;
+const LATE_S = 1.3, STOP_S = 3;
 const slowdown = new Slowdown();
 const windowPlace = () => placeOf([document, floating && floating.doc, floatingEs && floatingEs.doc].filter(Boolean));
 class StreamEngine {
@@ -786,8 +786,13 @@ class StreamEngine {
     if (!this.synced[m.lang]) return;
     // El modelo iba atrasado y se saltó un tramo: se señala si había voz.
     if (m.ms) slowdown.block(windowPlace(), m.ms, 1.28);
-    if (m.gap) { slowdown.skipped(windowPlace(), m.gap.to - m.gap.from); this.gaps[m.lang] += m.gap.to - m.gap.from; this.dual.skip(m.gap.from, m.gap.to, !!segmenter.seg || this.dual.pending.length > 0); }
+    if (m.gap && this.dual.skip(m.gap.from, m.gap.to, !!segmenter.seg || this.dual.pending.length > 0, m.lang)) {
+      slowdown.skipped(windowPlace(), m.gap.to - m.gap.from); this.gaps[m.lang] += m.gap.to - m.gap.from;
+    }
     this.dual.add(m.lang, m.toks, m.until);
+    // Falta procesador: el modelo del idioma que no se está hablando le deja sitio al otro.
+    const ease = this.late ? this.dual.relief(this.fed / 16000, m.ms) : null;
+    if (ease) this.workers[ease.lang].postMessage({ type: 'skip', to: ease.to });
     // Retraso del modelo respecto al audio recibido (crece si la CPU no da abasto).
     this.lag[m.lang] = Math.max(0, this.fed / 16000 - m.until);
     if (m.ms) this.rtf = this.rtf == null ? m.ms / 1280 : 0.8 * this.rtf + 0.2 * (m.ms / 1280);

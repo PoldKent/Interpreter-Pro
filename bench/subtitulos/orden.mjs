@@ -47,7 +47,7 @@ const row = (page, id) => page.evaluate((id) => {
 // Con tarjeta gráfica simulada.
 let page = await open(true);
 check('orden de las secciones', await page.evaluate(() => [...document.querySelectorAll('#settings-body > .set-sec h3')].map((h) => h.textContent).join(',')) === 'Audio,Transcripción,Traducción,Subtítulos,Historial');
-check('idioma, texto en vivo y corrección en Transcripción', await page.evaluate(() => ['[data-choice="lang"]', '[data-setting="live"]', '[data-setting="asrRefine"]'].every((s) => document.querySelector(s).closest('#asr-section'))));
+check('idioma, texto en vivo y corrección en Transcripción', await page.evaluate(() => ['.set-sec [data-choice="lang"]', '[data-setting="live"]', '[data-setting="asrRefine"]'].every((s) => document.querySelector(s).closest('#asr-section'))));
 check('tamaño de la traducción en Traducción', await page.evaluate(() => !!document.querySelector('[data-setting="trScale"]').closest('#tr-section')));
 check('opciones de aspecto poco usadas, plegadas', await page.evaluate(() => { const d = document.getElementById('cap-more'); return !d.open && ['fontFamily', 'bold'].every((k) => d.querySelector(`[data-choice="${k}"]`)) && d.querySelector('[data-setting="showTimes"]'); }));
 let r = await row(page, 'asr-gpu');

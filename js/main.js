@@ -417,6 +417,7 @@ function onSettingChanged(key) {
   if (key === 'view') showHome();
   if (key === 'langView' && floating) floating.wantSecond = true;
   if (key === 'langView' || key === 'lang') applyLangView();
+  if (key === 'lang') applyLang();
   if (key === 'historyMode') { syncToggle(); if (!running) setStatus(''); historyUI.refresh(); }
   if (key === 'recDays') purgeOlderThan(Number(settings.recDays)).then((n) => n && historyUI.refresh());
   if (key === 'source' && running) setStatus('La nueva fuente de audio se aplicará en la próxima sesión.');
@@ -616,7 +617,7 @@ class Engine {
     // Si ya hay frases esperando (el motor va más lento que el habla, como en un teléfono), esta se transcribe
     // en modo ligero para que la cola no crezca y el texto siga llegando en tiempo real.
     const light = this.backlog() > LIGHT_BACKLOG || (this.rtf != null && this.rtf > 0.6);
-    this.queue.push({ kind: 'final', segment: seg.id, audio, hint, light });
+    this.queue.push({ kind: 'final', segment: seg.id, audio, hint, light, lang: settings.lang });
     this.pump();
   }
   // Frase con dos idiomas: Whisper transcribe cada tramo con su idioma (ver splitPieces). Va delante de las frases
@@ -642,7 +643,7 @@ class Engine {
     this.busyFinal = job.kind === 'final' ? job.audio.length / 16000 : 0;
     // Una frase que ya esperaba en la cola pasa a modo ligero si la cola sigue llena.
     const light = job.light || (job.kind === 'final' && this.backlog() - this.busyFinal > LIGHT_BACKLOG);
-    this.worker.postMessage({ type: 'transcribe', kind: job.kind, segment: job.segment, audio: job.audio, lang: settings.lang, hint: job.hint, pieces: job.pieces, light }, [job.audio.buffer]);
+    this.worker.postMessage({ type: 'transcribe', kind: job.kind, segment: job.segment, audio: job.audio, lang: job.lang || settings.lang, hint: job.hint, pieces: job.pieces, light }, [job.audio.buffer]);
   }
 }
 
@@ -775,7 +776,8 @@ class StreamEngine {
   endPhrase(seg) {
     if (!this.dual) return;
     const end = Math.max(0, (seg.end - this.base) / 16000);
-    this.ends.set(seg.id, { at: performance.now(), seconds: seg.length / 16000 });
+    // lang: el idioma elegido al cerrarse la frase; si se cambia después, esta frase no se pierde.
+    this.ends.set(seg.id, { at: performance.now(), seconds: seg.length / 16000, lang: settings.lang });
     this.dual.endPhrase(seg.id, end);
     this.deliver();
   }
@@ -808,7 +810,8 @@ class StreamEngine {
       let late = null; // la más antigua que aún no tiene línea
       for (const p of this.dual.waiting()) {
         const line = transcript.findPending(p.id);
-        if (settings.lang !== 'auto' && p.lang !== settings.lang) continue;
+        const only = (this.ends.get(p.id) || settings).lang;
+        if (only !== 'auto' && p.lang !== only) continue;
         if (line) { if (p.text) transcript.revise(line, clean(p.text), p.lang); continue; }
         if (late && !late.text) break; // en orden: no se adelanta a una frase anterior todavía sin palabras
         if (late && p.text) transcript.addPending(late.id, clean(late.text), late.lang);
@@ -820,7 +823,7 @@ class StreamEngine {
     if (settings.live && live) {
       // Con Live Captions escribiendo el texto en vivo, nuestro motor solo indica el idioma de la frase en curso.
       if (lcActive()) {
-        if (wordsOf(live.text).length >= 3) lcHybrid.hint = live.lang;
+        if (wordsOf(live.text).length >= 3) { lcHybrid.hint = live.lang; lcOther = settings.lang !== 'auto' && live.lang !== settings.lang; }
         // Cambio de idioma dentro de la frase en curso: cada tramo con la instancia de Live Captions de su idioma.
         const ps = settings.lang === 'auto' && live.parts && live.parts.length > 1 && live.parts.every((x, i) => !i || typeof x.at === 'number') ? live.parts : null;
         lcHybrid.hintParts = ps && ps.map((x, i) => ({ lang: x.lang, at: i ? this.pageTime(x.at - SPLIT_SHIFT) : null }));
@@ -837,12 +840,12 @@ class StreamEngine {
   // margin: segundos que los modelos deben haber escuchado después de la frase.
   deliver(margin) {
     for (const p of this.dual.ready(margin)) {
-      const info = this.ends.get(p.id) || { at: performance.now(), seconds: 0 };
+      const info = this.ends.get(p.id) || { at: performance.now(), seconds: 0, lang: settings.lang };
       this.ends.delete(p.id);
-      // Una frase que cambia de idioma llega en partes (una línea por idioma); con el idioma fijado en Ajustes
+      // Una frase que cambia de idioma llega en partes (una línea por idioma); con un solo idioma elegido
       // solo se conservan las partes de ese idioma.
       noteLangs(p.parts);
-      const parts = settings.lang === 'auto' ? p.parts : p.parts.filter((x) => x.lang === settings.lang);
+      const parts = info.lang === 'auto' ? p.parts : p.parts.filter((x) => x.lang === info.lang);
       const text = parts.map((x) => x.text).join(' ');
       onResult({ type: 'result', kind: 'final', segment: p.id, text, lang: parts.length ? parts[0].lang : p.lang, parts, ms: performance.now() - info.at, seconds: info.seconds, stream: true }, 'kroko');
     }
@@ -1310,6 +1313,7 @@ function lcRender() {
   if (settings.lang !== 'auto') lcHybrid.hint = settings.lang;
   // Frases cerradas que esperan su versión final: su línea provisional se completa con las palabras que llegan tarde.
   for (const id of lcHybrid.ids()) {
+    if (lcSkip.has(id)) continue;
     const p = lcHybrid.pending(id);
     const t = clean(p.text);
     const line = transcript.findPending(id);
@@ -1318,7 +1322,28 @@ function lcRender() {
   }
   const live = lcHybrid.live();
   if (segmenter.seg) liveSeg = segmenter.seg.id;
-  transcript.setLive(clean(live.text), live.lang, true);
+  if (lcOther) transcript.setLive('', '');
+  else transcript.setLive(clean(live.text), live.lang, true);
+}
+// Con un solo idioma elegido, nuestro motor oye que la frase en curso va en el otro: Live Captions escribiría palabras
+// sin sentido, así que no se muestran. lcSkip: frases ya cerradas en ese caso, a la espera de su versión final.
+let lcOther = false;
+const lcSkip = new Set();
+let lcLang = 'auto'; // idiomas con los que se abrieron las Live Captions de esta sesión
+function lcClose(id, at) {
+  if (lcOther) lcSkip.add(id);
+  lcOther = false;
+  lcHybrid.close(id, at);
+}
+// Cambio de idioma (barra superior o Ajustes) con la sesión en marcha: vale desde la frase en curso. Las frases ya
+// cerradas conservan el idioma con el que se dijeron.
+function applyLang() {
+  lcOther = false; lcHybrid.hint = null; lcHybrid.hintParts = null;
+  if (!running || paused) return;
+  const live = transcript.live;
+  if (live && settings.lang !== 'auto' && live.lang !== settings.lang) transcript.setLive('', '');
+  // Si falta la Live Captions del idioma elegido, se vuelven a abrir; mientras tanto escribe Interpreter Pro.
+  if (lcRunning && lcLang !== 'auto' && lcLang !== settings.lang) lcStart();
 }
 
 lcBridge.onText = (lang, text, now, baseline) => {
@@ -1525,6 +1550,8 @@ function lcStart() {
   if (!lcBridge.usable || !settings.lcLive || !streaming()) return;
   // Solo cuentan las palabras dichas desde ahora: el texto que Live Captions ya mostraba es de antes.
   lcHybrid.reset(performance.now());
+  lcOther = false; lcSkip.clear();
+  lcLang = lcBridge.info && lcBridge.info.oneLang ? settings.lang : 'auto';
   lcBridge.start(lcMode(), settings.lang);
   lcRunning = true;
 }
@@ -1821,7 +1848,7 @@ function onSegmenterEvents(samples, stream) {
     // Con Live Captions: la frase se cierra en el momento en que terminó su audio (siempre, para que cada palabra de
     // Live Captions quede en su frase aunque ahora no se muestre); su texto provisional es el de Live Captions y se
     // completa con las palabras que lleguen tarde hasta que llega la versión final.
-    if (ev.type === 'end' && ev.seg.voiced >= MIN_VOICED && lcRunning) lcHybrid.close(ev.seg.id, now - (head - ev.seg.end) / 16);
+    if (ev.type === 'end' && ev.seg.voiced >= MIN_VOICED && lcRunning) lcClose(ev.seg.id, now - (head - ev.seg.end) / 16);
     if (ev.type === 'end' && ev.seg.voiced >= MIN_VOICED && lcActive()) {
       lcRender();
       const p = lcHybrid.pending(ev.seg.id);
@@ -1950,7 +1977,7 @@ async function start() {
 function closePhrase() {
   const seg = segmenter.flush();
   // Mismo umbral que durante el dictado: un golpe o el clic de Finalizar no se transcriben.
-  if (seg && seg.voiced >= MIN_VOICED && lcRunning) { lcHybrid.close(seg.id, performance.now()); lcRender(); }
+  if (seg && seg.voiced >= MIN_VOICED && lcRunning) { lcClose(seg.id, performance.now()); lcRender(); }
   if (seg && seg.voiced >= MIN_VOICED) asr.submitFinal(seg, Segmenter.audioOf(seg));
   lcStop();
   if (streaming()) engines.kroko.flush();

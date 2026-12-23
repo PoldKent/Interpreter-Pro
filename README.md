@@ -22,7 +22,7 @@ El botón «Copiar texto» copia todo el texto de una vez, sin etiquetas ni hora
 
 | | |
 | --- | --- |
-| 🌎 **Inglés y español a la vez** | Un modelo de inglés y otro de español escuchan a la vez; cada frase aparece en el idioma en que se dijo, sin elegirlo. |
+| 🌎 **Inglés y español a la vez** | Un modelo de inglés y otro de español escuchan a la vez; cada frase aparece en el idioma en que se dijo, sin elegirlo. El selector de la barra superior permite dejar solo uno, también durante la sesión. |
 | ⚡ **Texto mientras se habla, con o sin tarjeta gráfica** | Las palabras aparecen aproximadamente un segundo después de decirlas, también en un portátil de 2012 con 4 GB (Intel Core i5/i7 de 3.ª generación). Con una tarjeta gráfica rápida, Whisper large-v3-turbo corrige cada frase sin detener el texto en vivo. |
 | 🪟 **En esta ventana o flotante** | Los subtítulos se muestran junto a los ajustes o en una ventana flotante siempre visible; se cambia con un clic, también mientras se escucha. El inglés y el español pueden ir juntos, en dos columnas o en dos ventanas flotantes. |
 | 📋 **Texto fácil de copiar** | «Copiar texto» lo copia todo de una vez; una parte se selecciona y se copia con Ctrl+C. El texto nuevo no interrumpe una selección activa. |

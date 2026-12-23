@@ -89,9 +89,60 @@ await p.click('#cover-show'); await p.waitForTimeout(400);
 check(f.isClosed() && /texto en vivo/.test(await p.locator('#ws-captions').innerText()), '«Mostrar los subtítulos aquí» trae también el texto en vivo');
 await p.context().close();
 
+// Selector de idioma de la barra, con frases simuladas del motor.
+p = await open({ view: 'docked', historyMode: 'auto', engine: 'kroko', asrRefine: false });
+const pressed = (page) => page.evaluate(() => [...document.querySelectorAll('[data-choice="lang"]')].map((b) => b.querySelector('[aria-pressed="true"]').dataset.value).join());
+const phrase = (page, id, before) => page.evaluate(([id, before]) => {
+  const { engines, settings } = window.__ip, k = engines.kroko, out = [{ text: 'Buenos días.', lang: 'es' }, { text: 'Good morning.', lang: 'en' }];
+  k.ends.set(id, { at: performance.now(), seconds: 2, lang: before || settings.lang });
+  k.dual = { ready: () => [{ id, text: 'Buenos días. Good morning.', lang: 'es', parts: out }], pending: [] };
+  const n = window.__ip.transcript.lines.length;
+  k.deliver(); k.dual = null;
+  return window.__ip.transcript.lines.slice(n).map((l) => l.text).join('|');
+}, [id, before]);
+check(await pressed(p) === 'auto,auto' && await p.locator('#bar-lang').isVisible(), 'el selector de idioma está en la barra desde la portada, con «Ambos»');
+await start(p);
+check(await phrase(p, 9001) === 'Buenos días.|Good morning.', '«Ambos» escribe los dos idiomas');
+await p.evaluate(() => window.__ip.transcript.setLive('Good afternoon everyone', 'en'));
+await p.click('#bar-lang [data-value="es"]');
+check(await pressed(p) === 'es,es' && await p.evaluate(() => !window.__ip.transcript.live && document.body.dataset.running === 'true'), '«Español» en marcha: se aplica al momento, también en Ajustes, y quita el texto en vivo en inglés');
+check(await phrase(p, 9002) === 'Buenos días.', '«Español» solo escribe el español');
+check(await phrase(p, 9003, 'auto') === 'Buenos días.|Good morning.', 'una frase cerrada antes del cambio no se pierde');
+await p.click('#bar-lang [data-value="en"]');
+check(await phrase(p, 9004) === 'Good morning.', '«Inglés» solo escribe el inglés');
+await p.click('#bar-lang [data-value="auto"]');
+check(await phrase(p, 9005) === 'Buenos días.|Good morning.', 'volver a «Ambos» funciona sin reiniciar');
+await p.context().close();
+
+// Selector de idioma con el programa para Windows (Live Captions simuladas).
+{
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 760 } });
+  p = await ctx.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', (e) => errors.push(String(e)));
+  await p.addInitScript(() => {
+    localStorage.setItem('ip.settings.v1', JSON.stringify({ onboarded: true, introSeen: true, source: 'mic', settingsVersion: 9, view: 'docked', engine: 'kroko', asrRefine: false, lang: 'es' }));
+    const fns = []; window.__lc = []; window.__send = (data) => fns.forEach((f) => f({ data }));
+    window.chrome = window.chrome || {};
+    window.chrome.webview = { addEventListener: (t, f) => { if (t === 'message') fns.push(f); }, postMessage: (m) => {
+      if (m.type === 'lc-hello') setTimeout(() => window.__send({ type: 'lc-hello', version: '0.10.0', liveCaptions: true, oneLang: true }), 10);
+      if (m.type === 'lc-start') { window.__lc.push(m.lang); setTimeout(() => window.__send({ type: 'lc-status', state: 'ready', detail: '' }), 10); }
+    } };
+  });
+  await p.goto('http://127.0.0.1:8147/'); await p.waitForFunction(() => window.__ip);
+  await p.evaluate(() => { window.__ip.asr.load = async () => {}; });
+  await p.waitForTimeout(300); await start(p); await p.waitForTimeout(100);
+  const lcLive = (lang, text) => p.evaluate(async ([lang, text]) => { window.__send({ type: 'lc', lang, text }); await new Promise((r) => setTimeout(r, 900)); window.__send({ type: 'lc', lang, text: text + ' más' }); await new Promise((r) => setTimeout(r, 200)); return (window.__ip.transcript.live || {}).text || ''; }, [lang, text]);
+  const one = await lcLive('es', 'hola buenas tardes');
+  await p.click('#bar-lang [data-value="auto"]'); await p.waitForTimeout(100);
+  await p.click('#bar-lang [data-value="en"]'); await p.waitForTimeout(100);
+  const opened = await p.evaluate(() => window.__lc.join());
+  const two = await lcLive('en', 'good afternoon');
+  check(/buenas tardes/.test(one) && opened === 'es,auto' && /good afternoon/i.test(two), 'con Live Captions: se abre la del idioma que falta y no se repite si ya estaban las dos', JSON.stringify([one, opened, two]));
+  await ctx.close();
+}
+
 // La barra cabe en los tamaños habituales, con las dos fuentes de audio.
-for (const width of [1920, 1366, 1200, 1024, 800, 390]) {
-  p = await open({ view: 'docked', historyMode: 'auto' }, { width, height: 700 });
+for (const width of [1920, 1601, 1401, 1366, 1280, 1251, 1200, 1181, 1024, 861, 800, 761, 641, 390]) {
+  p = await open({ view: 'docked', historyMode: 'manual' }, { width, height: 700 });
   await start(p); await p.evaluate(() => { document.body.dataset.source = 'both'; }); await p.waitForTimeout(150);
   const bad = await p.evaluate(() => { const r = [...document.querySelectorAll('.ws-bar button, .ws-bar summary, .ws-bar .meter')].filter((x) => x.offsetParent).map((x) => x.getBoundingClientRect()); return [...document.querySelectorAll('.ws-bar .meter')].some((x) => x.offsetParent && x.scrollWidth > x.clientWidth + 1) || r.some((x) => x.right > innerWidth + 1) || r.some((x, i) => r.some((y, j) => j > i && x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1)); });
   check(!bad, `la barra cabe a ${width} px`);

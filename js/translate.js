@@ -117,7 +117,8 @@ export class LiveTranslator {
     // El traductor local trabaja de una frase en una (y tarda unas decenas de milisegundos).
     const max = useDeepl(this.get()) ? MAX_PARALLEL : 1;
     while (this.running < max && this.queue.length) {
-      const line = this.queue.shift();
+      // Si se juntan varias, primero la más reciente: es la que se está leyendo.
+      const line = useDeepl(this.get()) ? this.queue.shift() : this.queue.splice(this.queue.reduce((k, l, i, q) => (l.t >= q[k].t ? i : k), 0), 1)[0];
       this.running++;
       this.translate(line).finally(() => { this.running--; this.pump(); });
     }

@@ -2,6 +2,26 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.23.0] - 2026-12-23
+
+### Menos palabras perdidas y acumuladas cuando falta procesador
+- **El efecto palabra a palabra ya no se queda atrás.** Mostraba como mucho 3 palabras por fotograma, así que con la pantalla lenta se acumulaban. Con 2 fotogramas por segundo, de 30 palabras se veían 12 a los 2,3 s; ahora, las 30.
+- **El idioma que se está hablando tiene prioridad.** Si el procesador no alcanza, el modelo del otro idioma deja pasar lo atrasado, como mucho hasta el final de la frase; en la siguiente vuelven a escuchar los dos. Antes, si uno de los dos se atrasaba, se descartaba ese tramo en ambos. Si alguien cambia de idioma a mitad de una frase justo durante un atasco, pueden faltar las primeras palabras. Sin atascos, los dos escuchan siempre.
+- El audio atrasado se descarta a partir de 1,3 s (antes, 2 s).
+- Si se juntan varias frases por traducir, se traduce primero la más reciente.
+- Simulación con los modelos reales, 100 s de una consulta interpretada (315 palabras) y otros programas ocupando el procesador 15 de cada 45 s:
+
+| Núcleos libres en el atasco | | Palabras que faltan | Texto en vivo, percentil 90 | Frase final, percentil 90 |
+|---|---|---|---|---|
+| 0,8 de 2 | Antes | 8 | 2,92 s | 3,49 s |
+| | Ahora | 1 | 2,52 s | 2,38 s |
+| 0,4 de 2 | Antes | 61 | 3,72 s | 5,27 s |
+| | Ahora | 46 | 2,38 s | 4,93 s |
+
+- En la aplicación completa, con cada bloque frenado a propósito a 1,7 s en español y 1,2 s en inglés durante unos 55 s: 5 s de audio saltado (antes, 12 s) y la última frase a los 3,2 s (antes, 4,8 s).
+- En otro tramo de la misma consulta, con 0,8 núcleos libres, las palabras que faltan no mejoraron (7 antes, 8 ahora) y cambiaron 11 (antes, ninguna), a cambio de menos retraso (2,84 s a 2,08 s en vivo). No se ha medido en el portátil real.
+- Pruebas: `bench/streaming/apuros.mjs` (nueva) y `bench/subtitulos/muchas.mjs`.
+
 ## [1.22.0] - 2026-12-22
 
 ### Iniciar, Pausar y Finalizar

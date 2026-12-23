@@ -1,4 +1,4 @@
-// Historial largo y equipo atrasado (v1.20.0). Sin modelos.
+// Historial largo y equipo atrasado. Sin modelos.
 //   1. Reglas (Node): saltar audio atrasado conserva lo escrito, señala el hueco y no mezcla idiomas.
 //   2. index.html con 3 000 frases: solo se dibujan las últimas; las demás salen al subir, al buscar y con Ctrl+A.
 // Uso: node bench/subtitulos/muchas.mjs
@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { serve } from '../lc-hybrid/servidor.mjs';
 import { DualStream, KrokoStream } from '../../js/kroko.js';
+import { LiveTranslator } from '../../js/translate.js';
 import { Slowdown } from '../../js/slowdown.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -15,6 +16,31 @@ let fails = 0;
 const check = (ok, msg) => { console.log(`${ok ? 'BIEN ' : 'FALLO'} ${msg}`); if (!ok) fails++; };
 
 const toks = (text, t0) => text.split(' ').map((w, i) => ({ tok: ` ${w}`, t: t0 + i * 0.3, lp: -0.1 }));
+{
+  // El idioma que se habla tiene prioridad cuando falta procesador.
+  const d = new DualStream();
+  d.add('en', toks('the patient is here and', 0), 2);
+  d.add('es', [], 1.28);
+  check(d.relief(5, 200) === null && d.relief(2.9, 900) === null, 'si el equipo da abasto, los dos modelos escuchan siempre');
+  d.endPhrase(1, 4);
+  const r = d.relief(5, 900);
+  check(r && r.lang === 'es' && r.to === 4, `hablando en inglés, cede el modelo de español y solo hasta el final de la frase: ${JSON.stringify(r)}`);
+  check(d.skip(1.28, 3.84, true, 'es') === false, 'eso no cuenta como audio perdido');
+  d.add('es', [], 5); d.add('en', toks('we have to go', 2.2), 5);
+  const [p] = d.ready();
+  check(p.text === 'the patient is here and we have to go' && p.lang === 'en', `la frase queda completa: «${p.text}»`);
+  check(d.relief(9, 900) === null, 'en la frase siguiente vuelven a escuchar los dos hasta saber el idioma');
+}
+{
+  // Si se juntan varias frases por traducir, primero la más reciente.
+  const done = [], lines = [1, 2, 3, 4].map((n) => ({ id: n, t: n, lang: 'en', text: `phrase ${n}` }));
+  const t = { lines, subscribe: () => () => {}, emit() {}, save() {} };
+  const local = { translate: async (text) => { done.push(text.slice(-1)); await new Promise((r) => setTimeout(r, 20)); return text; } };
+  const tr = new LiveTranslator(t, () => ({ translate: true, trEngine: 'local' }), {}, {}, local);
+  for (const l of lines) tr.enqueue(l);
+  await new Promise((r) => setTimeout(r, 300));
+  check(done.join('') === '1432', `con traducciones en espera, la más reciente va primero y no se pierde ninguna: ${done.join(' ')}`);
+}
 {
   const d = new DualStream();
   d.add('en', toks('the patient is here and', 0), 2);
@@ -96,6 +122,16 @@ await page.evaluate(() => { const i = document.querySelector('input[type="search
 await page.waitForTimeout(600);
 s = await state();
 check(s.n === 150 && s.last === 3010, 'al borrar la búsqueda se vuelve a las últimas');
+{
+  // Pantalla lenta (2 fotogramas por segundo): el efecto palabra a palabra no se queda atrás.
+  await page.evaluate(() => {
+    window.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 500);
+    window.__ip.transcript.setLive(Array.from({ length: 30 }, (_, i) => `palabra${i}`).join(' '), 'es');
+  });
+  await page.waitForTimeout(2300);
+  const n = await page.evaluate(() => (document.querySelector('#ws-captions .cap-live').textContent.match(/palabra/g) || []).length);
+  check(n === 30, `con la pantalla lenta, las palabras no se acumulan (${n} de 30 a los 2,3 s)`);
+}
 check(!errors.length, `sin errores de JavaScript ${errors.join(' | ')}`);
 await browser.close(); server.close();
 process.exit(fails ? 1 : 0);

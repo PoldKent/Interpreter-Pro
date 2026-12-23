@@ -333,16 +333,20 @@ export class CaptionsView {
 
   ensureTyper() {
     if (this.liveRaf != null) return;
+    const clock = () => (this.win.performance || Date).now();
+    this.liveLast = Math.max(this.liveLast, clock() - 150); // el tiempo sin palabras por mostrar no cuenta
     const step = () => {
       this.liveRaf = null;
       // No tocar la línea en vivo mientras esté seleccionada (rompería la selección): sigue en onSelection.
       if (this.selectionIn(this.liveEl)) return;
       const backlog = this.liveWords.length - this.liveShown;
       if (backlog <= 0) return;
-      const now = (this.win.performance || Date).now();
+      const now = clock();
       const interval = backlog >= 10 ? 55 : backlog >= 5 ? 90 : 150;
       if (now - this.liveLast >= interval) {
-        this.liveShown = Math.min(this.liveWords.length, this.liveShown + (backlog > 20 ? 3 : backlog > 12 ? 2 : 1));
+        // Si la pantalla va lenta (pocos fotogramas por segundo), salen juntas las palabras que ya tocaban.
+        const due = Math.floor((now - this.liveLast) / interval);
+        this.liveShown = Math.min(this.liveWords.length, this.liveShown + due * (backlog > 20 ? 3 : backlog > 12 ? 2 : 1));
         this.liveLast = now;
         this.writeLive();
         if (this.follow && !this.hasSelection()) this.toBottom();

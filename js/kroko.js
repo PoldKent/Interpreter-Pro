@@ -155,8 +155,13 @@ export class KrokoStream {
   get behind() { return (this.base + this.feats.length - this.processed - this.m.T) * 0.01; }
   // Descarta los bloques atrasados y sigue desde el más reciente, con una secuencia nueva (los mismos bordes de bloque
   // y el mismo reloj). Devuelve el tramo que no se escuchó: { from, to } en segundos.
-  skipLate() {
-    const n = Math.floor((this.behind * 100) / this.m.shift);
+  skipLate() { return this.drop(Math.floor((this.behind * 100) / this.m.shift)); }
+  // Igual, pero solo los bloques recibidos que terminan antes del segundo `to`.
+  skipTo(to) {
+    if (!this.ready()) return null;
+    return this.drop(Math.min(Math.floor((to * 100 - this.processed) / this.m.shift + 1e-6), Math.floor((this.behind * 100) / this.m.shift) + 1));
+  }
+  drop(n) {
     if (n < 1) return null;
     const from = this.until;
     this.processed += n * this.m.shift;
@@ -588,12 +593,15 @@ export function partPieces(parts, start, samples, shift = SPLIT_SHIFT) {
 export const READY_MARGIN = 0.15;
 
 const GAP = '…';
+const BLOCK_S = 1.41; // audio que necesita cada bloque
+const RELIEF_S = 0.5, SLOW_MS = 640;
 export class DualStream {
   // langs: idiomas que se escuchan; con el idioma fijado en Ajustes solo funciona su modelo.
   constructor(langs = ['en', 'es']) {
     this.langs = langs; this.toks = { en: [], es: [] }; this.until = { en: Infinity, es: Infinity };
     for (const l of langs) this.until[l] = 0;
     this.pending = []; this.prev = null; this.lastEnd = 0;
+    this.closed = -Infinity; // final de la última frase definitiva
     this.gaps = []; // tramos que algún modelo no escuchó (ver skip)
     this.turn = SPLIT_TURN; // margen del corte por cambio de idioma (0: sin él)
     this.log = null; // si es una lista, la prueba de precisión guarda aquí las piezas de cada frase definitiva
@@ -625,6 +633,7 @@ export class DualStream {
     const out = [];
     while (this.pending.length && Math.min(this.until.en, this.until.es) >= this.pending[0].end + margin) {
       const p = this.pending.shift();
+      this.closed = p.end;
       const en = this.take('en', p.end), es = this.take('es', p.end);
       if (this.log) this.log.push({ end: p.end, en, es });
       const { text, lang, parts } = this.split(en, es);
@@ -648,14 +657,40 @@ export class DualStream {
   get heard() { return Math.min(this.until.en, this.until.es); }
   // Se quita lo que solo escuchó el modelo que va por delante: sin la versión del otro no se puede elegir el idioma.
   trim() { const h = this.heard; for (const l of this.langs) this.toks[l] = this.toks[l].filter((x) => x.t <= h); }
-  // Un modelo se atrasó y no escuchó de `from` a `to`: ese tramo no cuenta en ninguno de los dos (con la versión de uno
-  // solo no se puede elegir el idioma) y, con mark, queda señalado con «…» en su frase.
-  skip(from, to, mark) {
+  // Idioma que se habla en el punto al que llegaron los modelos: el de la frase en curso si ya tiene 3 palabras; si no, null.
+  speaking() {
+    const h = this.heard;
+    let from = this.closed;
+    for (const p of this.pending) if (p.end <= h) from = p.end;
+    const of = (l) => this.toks[l].filter((x) => x.t > from && x.tok !== GAP);
+    const en = of('en'), es = of('es');
+    if (Math.max(...[en, es].map((a) => textOf(a).split(/\s+/).filter(Boolean).length)) < 3) return null;
+    const { parts } = this.split(en, es);
+    return parts.length ? parts[parts.length - 1].lang : null;
+  }
+  // Falta procesador (el último bloque tardó `ms`, más de media duración, y el audio espera más de RELIEF_S): el modelo del idioma que no se está hablando
+  // deja pasar lo atrasado, y el otro se queda con el procesador. Devuelve { lang, to } o null. Como mucho hasta el
+  // final de la frase: en la siguiente puede hablar otra persona y vuelven a escuchar los dos.
+  relief(now, ms) {
+    if (this.langs.length < 2 || ms < SLOW_MS || !(now - this.heard - BLOCK_S > RELIEF_S)) return null;
+    const l = this.speaking();
+    if (!l) return null;
+    const lang = l === 'en' ? 'es' : 'en';
+    const next = this.pending.find((p) => p.end > this.until[lang]);
+    return { lang, to: next ? next.end : now };
+  }
+  // El modelo `lang` no escuchó de `from` a `to`. Si se estaba hablando en el otro idioma, no se pierde nada: vale lo que
+  // escribió el otro modelo (devuelve false). Si no, ese tramo no cuenta en ninguno de los dos y, con mark, queda señalado
+  // con «…» en su frase.
+  skip(from, to, mark, lang = null) {
+    const l = lang && this.langs.length === 2 ? this.speaking() : null;
+    if (l && l !== lang) return false;
     this.gaps.push({ from, to });
     for (const l of this.langs) {
       this.toks[l] = this.toks[l].filter((x) => x.t <= from || x.t >= to);
       if (mark) this.put(l, { tok: GAP, t: from, lp: -1 });
     }
+    return true;
   }
   put(lang, x) {
     const a = this.toks[lang]; let n = a.length;

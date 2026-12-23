@@ -16,6 +16,7 @@ let lang = 'en';
 let busy = false;
 let late = 0; // segundos de audio atrasado a partir de los que se salta a lo más reciente (0: nunca)
 let fed = 0; // muestras recibidas desde el último reinicio
+let skipTo = 0; // segundo hasta el que se deja pasar el audio: el procesador hace falta para el otro idioma
 
 async function load(msg) {
   lang = msg.lang === 'es' ? 'es' : 'en';
@@ -45,7 +46,7 @@ async function load(msg) {
   self.postMessage({ type: 'ready', device: 'wasm', model: `kroko-${lang}`, threads });
 }
 
-function reset() { stream = new KrokoStream(model); fed = 0; }
+function reset() { stream = new KrokoStream(model); fed = 0; skipTo = 0; }
 
 // Procesa los bloques completos de uno en uno y entrega el texto de cada uno al momento: si el equipo va retrasado, el
 // texto sigue saliendo de forma continua en lugar de llegar todo junto al final. Entre bloque y bloque se atienden los
@@ -59,7 +60,12 @@ async function pump() {
       // Solo cuenta como atraso el audio que sigue esperando después de recoger todos los mensajes.
       if (late) { let n; do { n = fed; await new Promise((r) => setTimeout(r, 0)); } while (n !== fed); }
       if (s !== stream) continue;
-      const gap = late && s.behind > late ? s.skipLate() : null;
+      let gap = skipTo > s.until ? s.skipTo(skipTo) : null;
+      if (late && s.behind > late) { const g = s.skipLate(); if (g) gap = { from: gap ? gap.from : g.from, to: g.to }; }
+      if (!s.ready()) { // no queda nada que escuchar por ahora
+        self.postMessage({ type: 'tokens', lang, toks: [], until: s.until, gap, received: fed / 16000, ms: 0 });
+        continue;
+      }
       const t0 = performance.now();
       const toks = await s.decode(1);
       if (s !== stream) continue; // se reinició mientras tanto
@@ -79,6 +85,7 @@ self.onmessage = async (e) => {
     if (msg.type === 'load') await load(msg);
     else if (msg.type === 'reset') { reset(); self.postMessage({ type: 'tokens', lang, toks: [], until: 0, received: 0, ms: 0, reset: true }); }
     else if (msg.type === 'late') late = msg.seconds;
+    else if (msg.type === 'skip') { skipTo = msg.to; pump(); }
     else if (msg.type === 'audio') { stream.accept(msg.samples); fed += msg.samples.length; pump(); }
   } catch (err) {
     self.postMessage({ type: 'error', message: String((err && err.message) || err), ...downloadInfo(err) });

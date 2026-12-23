@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { serve } from '../lc-hybrid/servidor.mjs';
 import { decide, threadOptions } from '../../js/bench-perf.js';
+import { analyze, stallText, verdict } from '../../js/bench-stalls.js';
 import { krokoThreads, saveKrokoThreads } from '../../js/kroko-models.js';
 import { MT_SENTENCES, keeps, usesTu } from '../../js/mt-bench-data.js';
 
@@ -35,6 +36,14 @@ const check = (ok, msg) => { console.log(`${ok ? 'BIEN ' : 'FALLO'} ${msg}`); if
   g.navigator.hardwareConcurrency = 8;
   check(krokoThreads('es', g) === 2, 'el ajuste no vale si cambian los procesadores');
   check(MT_SENTENCES.every((s) => (s.keep || []).every((k) => keeps(s.ref, k)) && !(s.lang === 'en' && usesTu(s.ref))), 'las referencias conservan sus datos y tratan de usted');
+  check(verdict(0.47) === 'va sobrado' && /^da abasto casi siempre/.test(verdict(0.47, 7.06)) && /^va justo/.test(verdict(0.57, 2)) && /^al límite/.test(verdict(0.9, 7)), 'un equipo que se atrasa 7 s en una prueba no «va sobrado»');
+  {
+    const blocks = [];
+    for (let i = 1; i <= 300; i++) for (const lang of ['en', 'es']) { const bad = i >= 200 && i < 204; blocks.push({ t: i * 1.28, lang, ms: bad ? 1500 : 500, lag: bad ? 7 : 2 }); }
+    const a = analyze(blocks, [{ t: 257, cpu: 'critical', hidden: false, froze: 30 }]), text = stallText(a);
+    check(a.stalls.length === 1 && /minuto 4:1\d, \d s: hasta 7,0 s de atraso; .* 3,0 veces lo normal .*procesador del equipo al límite/.test(text), `el informe dice cuándo y cómo se atrasó: ${text.split('\n').pop().trim()}`);
+    check(/Sin atrasos/.test(stallText(analyze(blocks.slice(0, 100)))), 'sin atrasos lo dice');
+  }
   check(!keeps('Llámenos al 305-555-0199', '305-555-0198') && !keeps('Tome 24 al día', '2'), 'un dato cambiado cuenta como perdido');
 }
 

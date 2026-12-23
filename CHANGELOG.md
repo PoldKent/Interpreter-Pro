@@ -2,6 +2,14 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.24.1] - 2026-12-23
+
+### Pruebas de este equipo: menos carga propia y un veredicto que cuenta la prueba larga
+- La página de pruebas actualizaba el progreso 50 veces por segundo y cada vez redibujaba la pantalla, justo mientras medía. Ahora lo hace 2 veces por segundo. En el servidor de pruebas, sin tarjeta gráfica, el consumo total de la página baja del 38 % al 28 % de un núcleo. En un portátil antiguo, parte de la carga y del retraso que daba el informe era de la propia página. Las cifras no se pueden comparar con las de informes anteriores.
+- El informe indica en qué momento se atrasó el motor más de 2 s, durante cuánto tiempo, cuánto más lentos iban los modelos y si el procesador estaba al límite, la página parada o la pestaña oculta. También compara la carga del primer minuto con la del último y dice si el equipo está enchufado.
+- El veredicto usa una sola escala en todo el informe y tiene en cuenta la prueba larga y el mayor atraso. Antes, el mismo informe podía decir «va justo» y «va sobrado».
+- No cambia el reconocimiento ni la aplicación.
+
 ## [1.24.0] - 2026-12-23
 
 ### Selector de idioma en la barra superior

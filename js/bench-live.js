@@ -5,6 +5,8 @@
 // mide con el reloj: desde que se pronuncia cada palabra hasta que el motor la entrega a la pantalla, incluido el
 // tiempo de cálculo de ESTE equipo. Se estima además cuándo la ve el usuario con el efecto palabra a palabra de la
 // ventana de subtítulos (js/captions-view.js), que reparte cada bloque de texto en el tiempo.
+import { analyze } from './bench-stalls.js';
+import { watchCpu } from './slowdown.js';
 import { Segmenter } from './audio.js';
 import { DualStream } from './kroko.js';
 import { SEGMENTATION, wer, spellNumbers, turnVariants } from './bench-core.js';
@@ -76,6 +78,7 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
   if (signal) signal.throwIfAborted();
   const workers = {}, threads = { en: 1, es: 1 };
   const ms = { en: 0, es: 0 }, maxLag = { en: 0, es: 0 };
+  const blocks = [], notes = [], pressure = { cpu: '' }; // para explicar los atrasos (js/bench-stalls.js)
   let onTokens = null;
   const fail = (m) => new Error(m.message + (m.download && m.download.message ? ' — ' + m.download.message : ''));
 
@@ -176,6 +179,7 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
     }
     dual.add(m.lang, m.toks, m.until);
     ms[m.lang] += m.ms || 0;
+    if (m.ms) blocks.push({ t: wall(), lang: m.lang, ms: m.ms, lag: fed / SR - m.until });
     maxLag[m.lang] = Math.max(maxLag[m.lang], fed / SR - m.until); // fed: muestras enviadas (tiempo de los modelos)
     if (m.until > lastUntil[m.lang]) { lastUntil[m.lang] = m.until; lastAdvance = wall(); }
     deliver();
@@ -233,8 +237,12 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
     start = now() + (lead + (ctx.baseLatency || 0) + (ctx.outputLatency || 0)) * 1000;
   }
   if (onStart) onStart(start);
+  const unwatch = watchCpu(pressure);
+  let lastTick = now(), lastNote = 0, lastShown = 0, lastFull = false, froze = 0;
   const tick = ticker(20);
   tick.onmessage = () => {
+    froze = Math.max(froze, now() - lastTick); lastTick = now();
+    if (now() - lastNote >= 1000) { lastNote = now(); notes.push({ t: wall(), cpu: pressure.cpu, hidden: document.hidden, froze }); froze = 0; }
     const due = Math.min(total, Math.floor((now() - start) / 1000 * SR / BLOCK) * BLOCK);
     while (pos + BLOCK <= due) {
       const input = feed || audio;
@@ -250,14 +258,18 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
       }
     }
     typer.tick(now());
-    if (onProgress) onProgress(Math.min(1, pos / audio.length), lines.map((l) => l.text).join(' '));
+    // Dos veces por segundo: redibujar la página en cada paso (50 por segundo) le quitaba procesador a lo que se mide.
+    if (onProgress && (now() - lastShown >= 500 || (finished && !lastFull))) {
+      lastShown = now(); lastFull = finished;
+      onProgress(Math.min(1, pos / audio.length), lines.map((l) => l.text).join(' '));
+    }
     // En un equipo saturado los modelos terminan después del audio: se espera mientras sigan avanzando.
     // Si ninguno avanza durante 30 s (o pasan 3 veces la duración del audio), se termina con lo que haya.
     checkDone();
     if (finished && (wall() - Math.max(total / SR, lastAdvance) > 30 || wall() > 3 * total / SR + 60)) { incomplete = true; resolveDone(); }
   };
 
-  try { await done; } finally { tick.terminate(); for (const w of Object.values(workers)) w.terminate(); if (ctx) ctx.close(); }
+  try { await done; } finally { unwatch(); tick.terminate(); for (const w of Object.values(workers)) w.terminate(); if (ctx) ctx.close(); }
 
   const seconds = audio.length / SR;
   // Las cifras se puntúan escritas con letras en el idioma de su línea (ver spellNumbers).
@@ -283,6 +295,7 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
     screenLat: { p50: pctl(screenLat, 0.5), p90: pctl(screenLat, 0.9), n: screenLat.length },
     finalLat: { p50: pctl(finalLat, 0.5), p90: pctl(finalLat, 0.9) },
     maxLag: +Math.max(maxLag.en, maxLag.es).toFixed(2),
+    stalls: analyze(blocks, notes),
     threads,
     // Pausa en silencios largos: si estaba activa, veces que se pausó y fracción del audio que no se envió.
     idlePause: { on: idlePause, pauses: gate.stats.pauses, saved: gate.stats.seen ? +(gate.stats.skipped / gate.stats.seen).toFixed(3) : 0 },

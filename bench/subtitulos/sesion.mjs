@@ -61,11 +61,17 @@ const dur = await p.evaluate(async () => { // duración real del audio guardado
 check(s.length === 1 && s[0].lines.map((l) => l.text).join() === 'Antes.,Después.' && s[0].bytes > 0, 'la pausa no parte el registro');
 check(Math.abs(dur.audio - dur.pos) < 0.7 && s[0].secs - dur.audio > 2.5 && s[0].lines[1].offset <= dur.audio + 0.15, // MediaRecorder recorta unas centésimas al pausar y al cerrar
   'el audio no incluye la pausa y cada frase conserva su posición en él', JSON.stringify([dur, s]));
-check(await title(p) === 'Sesión finalizada' && await seen(p) === 'Iniciar' && await p.locator('#cover-show').innerText() === 'Ver el texto', '«Finalizar» vuelve a la portada, con el texto a un clic');
-await p.click('#cover-show');
-check(await p.locator('#ws-captions').innerText().then((t) => /Después\./.test(t)), '«Ver el texto» lo muestra');
+const status = (page) => page.locator('.ws-status').innerText();
+check(!(await p.locator('#cover').isVisible()) && await seen(p) === 'Iniciar' && /Después\./.test(await p.locator('#ws-captions').innerText()) && await p.locator('#hist-copy').isVisible(), '«Finalizar» muestra el texto directamente, con «Copiar texto» e «Iniciar»', await seen(p));
+check(await status(p) === 'Sesión finalizada. El texto y el audio quedan en el Registro.', 'la barra avisa de que la sesión finalizó', await status(p));
+if (process.env.FOTO) await p.screenshot({ path: `${process.env.FOTO}-finalizada.png` });
+await p.click('#ws-home');
+check(await title(p) === 'Listo para escuchar' && !(await p.locator('#cover-show').isVisible()), 'la portada queda lista para otra sesión');
 await p.evaluate(() => document.querySelector('#save-menu [data-value="auto"]').click());
 await start(p); await p.click('[data-action="pause"]'); await p.click('[data-action="finish"]'); await p.waitForTimeout(300);
+check(await status(p) === 'Sesión finalizada. No se detectó ninguna frase.', 'una sesión sin texto lo dice', await status(p));
+await say(p, 'Tardía.');
+check(await status(p) === 'Sesión finalizada. El texto queda en el Registro.', 'si la última frase llega después, el aviso se corrige', await status(p));
 await start(p); await p.waitForTimeout(500); const b1 = await samples(p); await p.waitForTimeout(500);
 check(await samples(p) > b1 && await seen(p) === 'Pausar,Finalizar', 'finalizar en pausa y volver a iniciar funciona');
 await p.context().close();
@@ -86,6 +92,11 @@ await f.hover('.float-wrap'); // en la ventana discreta la barra aparece al pasa
 await f.click('#float-pause');
 check(await title(p) === 'En pausa' && await f.locator('#float-pause').innerText() === 'Reanudar', 'se puede pausar desde la ventana flotante');
 await f.click('#float-pause');
+await f.hover('.float-wrap'); await f.click('#float-toggle'); await p.waitForTimeout(300);
+check(!f.isClosed() && /Una frase/.test(await p.locator('#ws-captions').innerText()), 'al finalizar desde la ventana flotante, el texto aparece en la página');
+await f.click('#float-toggle'); await p.waitForFunction(() => document.body.dataset.running === 'true');
+check(await title(p) === 'Escuchando' && !(await p.locator('#ws-captions').isVisible()), 'al iniciar otra desde la flotante, los subtítulos están solo en ella');
+await p.evaluate(() => window.__ip.transcript.setLive('texto en vivo', 'es'));
 await p.click('#cover-show'); await p.waitForTimeout(400);
 check(f.isClosed() && /texto en vivo/.test(await p.locator('#ws-captions').innerText()), '«Mostrar los subtítulos aquí» trae también el texto en vivo');
 await p.context().close();

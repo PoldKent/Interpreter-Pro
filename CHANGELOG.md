@@ -2,6 +2,13 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.25.7] - 2026-12-23
+
+### «Finalizar» muestra el texto directamente
+- **Al finalizar se abre el texto**, sin pasar por la pantalla «Sesión finalizada» ni pulsar «Ver el texto». Desde ahí se puede copiar, descargar o iniciar otra sesión. El aviso «Sesión finalizada» queda en la barra superior.
+- También al finalizar desde la ventana flotante: el texto aparece en la ventana principal. Si se inicia otra sesión desde la flotante, los subtítulos siguen solo en ella.
+- Si no se detectó ninguna frase, el aviso lo dice.
+
 ## [1.25.6] - 2026-12-23
 
 ### Depuración general: ya no se pierden cifras ni respuestas cortas

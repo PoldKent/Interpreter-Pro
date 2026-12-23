@@ -1760,6 +1760,7 @@ function trackLine(line, removed = false) {
   if (!r) return;
   r.track(line, removed);
   if (r !== recording) r.save();
+  if (r === endedEmpty && r.lines.size && !running && !starting) showEnded(r);
 }
 
 // Corrección que llega después de mostrar la frase: se cambia el texto en su sitio (si la frase está
@@ -1912,7 +1913,6 @@ const micRestart = onceEvery(RESTART_EVERY);
 async function start() {
   setStartDisabled(true);
   starting = true;
-  ended = false;
   showHome();
   if (closing) await closing;
   // La corrección de la traducción que no se pudo cargar se vuelve a intentar en cada sesión.
@@ -2020,15 +2020,18 @@ function resume() {
   showSession();
   setStatus(listeningText(), 'on');
 }
-// «Finalizar»: cierra el registro y vuelve a la portada, que lleva al texto con un clic.
+// «Finalizar»: cierra el registro y muestra el texto en esta ventana, también si los subtítulos estaban en la flotante.
 function finish() {
   if (!running) return;
   stop();
-  ended = true;
-  setStatus('');
-  showCover();
+  showWorkspace();
 }
-let ended = false; // la portada dice que la última sesión finalizó (hasta que empiece otra)
+let endedEmpty = null; // registro que finalizó sin ninguna frase: la última puede llegar unos segundos después
+function showEnded(rec) {
+  endedEmpty = rec && !rec.lines.size ? rec : null;
+  setStatus(rec && !rec.text ? `Sesión finalizada. ${endedEmpty ? 'No se detectó ninguna frase; el audio queda' : 'El texto y el audio quedan'} en el Registro.`
+    : endedEmpty ? 'Sesión finalizada. No se detectó ninguna frase.' : 'Sesión finalizada. El texto queda en el Registro.');
+}
 // Todo lo que cambia con el estado de la sesión: mandos, portada, ventana flotante y subtítulos vacíos.
 function showSession() {
   document.body.dataset.paused = String(paused);
@@ -2059,7 +2062,7 @@ function stop() {
   showSession();
   renderMeters({}, false);
   keepAwake(false);
-  setStatus(rec && !rec.text ? 'Sesión finalizada. El texto y el audio quedan en el Registro.' : 'Sesión finalizada. El texto queda en el Registro.');
+  showEnded(rec);
 }
 
 // ---------- Registros ----------
@@ -2470,21 +2473,20 @@ function setNav(open) {
 }
 const openHistory = () => showWorkspace(true);
 
-// La portada dice en qué estado está la aplicación: lista, escuchando, en pausa o con la sesión finalizada.
+// La portada dice en qué estado está la aplicación: lista, escuchando o en pausa.
 function showHome() {
   const live = running || starting;
-  const state = paused ? 'paused' : live ? 'live' : ended ? 'ended' : 'ready';
+  const state = paused ? 'paused' : live ? 'live' : 'ready';
   const willFloat = !MOBILE && settings.view === 'floating';
   $('cover').dataset.state = state;
-  $('home-title').textContent = { paused: 'En pausa', live: running ? 'Escuchando' : 'Preparando…', ended: 'Sesión finalizada', ready: 'Listo para escuchar' }[state];
+  $('home-title').textContent = { paused: 'En pausa', live: running ? 'Escuchando' : 'Preparando…', ready: 'Listo para escuchar' }[state];
   const saved = recording && !recording.text ? 'El texto y el audio se guardan en el Registro.' : 'El texto se guarda en el Registro.';
   $('home-text').textContent = state === 'paused' ? 'No se escucha ni se guarda nada. Pulse «Reanudar» para seguir en el mismo registro.'
     : state === 'live' ? `${floating ? 'Los subtítulos están en la ventana flotante.' : 'Los subtítulos siguen en marcha.'} ${running ? saved : ''}`
-    : state === 'ended' ? 'Lo que se dijo queda en el Registro.'
     : willFloat ? 'Los subtítulos aparecerán en la ventana flotante.' : 'Los subtítulos aparecerán en esta ventana.';
   const b = $('cover-show');
-  b.hidden = !live && !(state === 'ended' && transcript.lines.length);
-  b.textContent = !live ? 'Ver el texto' : floating ? 'Mostrar los subtítulos aquí' : 'Ver los subtítulos';
+  b.hidden = !live;
+  b.textContent = floating ? 'Mostrar los subtítulos aquí' : 'Ver los subtítulos';
   // El botón de la barra dice dónde están los subtítulos o, sin ninguna sesión, dónde aparecerán.
   const u = $('ws-undock');
   const on = !!floating || (willFloat && !live);
@@ -2870,6 +2872,7 @@ async function floatToggle(win) {
       return;
     }
   }
+  if (isWorkspace()) showCover(); // el texto de la sesión anterior deja su sitio: los subtítulos están en la ventana flotante
   start();
 }
 

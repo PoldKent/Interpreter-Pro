@@ -1,5 +1,7 @@
 import { AudioCapture, Segmenter, DISPLAY, loopbackRank, isCable, requestDisplayAudio, deviceName } from './audio.js';
-import { MOBILE, LOW_MEMORY } from './device.js';
+import { MOBILE, LOW_MEMORY, PHONE_KROKO, phoneTooSlow } from './device.js';
+// Celulares sin potencia suficiente para Kroko: Moonshine, más ligero.
+const LIGHT = MOBILE && !PHONE_KROKO;
 import { shareKind, renderShareGuide, shareErrorText, shareErrorStep } from './share-guide.js';
 import { renderCablePage, levelMeter, CABLE_PAGES } from './cable-guide.js';
 import { Transcript } from './transcript.js';
@@ -108,11 +110,11 @@ const saveSettings = () => {
 };
 saveSettings();
 // Configuración calibrada (decisión del usuario), sin selector de modelos: Kroko en streaming en el ordenador
-// (texto mientras se habla; inglés y español a la vez) y Moonshine base en el teléfono.
+// y en los celulares que pueden con él (texto mientras se habla; inglés y español a la vez), y Moonshine base en los demás.
 // Para pruebas, abrir la página con ?pruebas muestra de nuevo los selectores de motor y modelo.
 const TEST_MODE = new URLSearchParams(location.search).has('pruebas');
 document.body.dataset.test = String(TEST_MODE);
-if (!TEST_MODE) { settings.engine = MOBILE ? 'moonshine' : 'kroko'; settings.mModel = 'base'; saveSettings(); }
+if (!TEST_MODE) { settings.engine = LIGHT ? 'moonshine' : 'kroko'; settings.mModel = 'base'; saveSettings(); }
 // Tarjeta gráfica útil para Whisper: WebGPU con un adaptador real (no emulado por la CPU) y respuesta en 3 s.
 // Equipos como el Zenbook UX32 (GeForce GT 620M, Windows 7, Chrome 109) no tienen WebGPU: nunca se intenta.
 let gpuCheck = null;
@@ -788,6 +790,11 @@ class StreamEngine {
     if (m.ms) slowdown.block(windowPlace(), m.ms, 1.28);
     if (m.gap && this.dual.skip(m.gap.from, m.gap.to, !!segmenter.seg || this.dual.pending.length > 0, m.lang)) {
       slowdown.skipped(windowPlace(), m.gap.to - m.gap.from); this.gaps[m.lang] += m.gap.to - m.gap.from;
+      // Un celular que no da abasto usa el modelo ligero la próxima vez que se abra la aplicación.
+      if (PHONE_KROKO && !this.told && this.jumped > 15) {
+        this.told = true; phoneTooSlow();
+        showNote('Este celular no da abasto con el modelo de máxima precisión y se están perdiendo palabras. La próxima vez que abra la aplicación se usará el modelo ligero.');
+      }
     }
     this.dual.add(m.lang, m.toks, m.until);
     // Falta procesador: el modelo del idioma que no se está hablando le deja sitio al otro.
@@ -3170,7 +3177,7 @@ if ($('deepl-check')) $('deepl-check').addEventListener('click', async () => {
 applyFloatLook();
 
 if (!('documentPictureInPicture' in window) && !MOBILE) $('float-hint').hidden = false;
-// El motor predeterminado ya se aplicó al cargar los ajustes (Kroko en el ordenador, Moonshine en el teléfono).
+// El motor predeterminado ya se aplicó al cargar los ajustes (Kroko; Moonshine en los celulares con menos potencia).
 // Perfil por equipo: Kroko en streaming en la CPU escribe el texto en todos los ordenadores. Con una tarjeta
 // gráfica real (WebGPU) y más de 4 GB, además Whisper large-v3-turbo (el modelo de Vibe) corrige cada frase,
 // siempre que la tarjeta gráfica sea lo bastante rápida (ver corrector).
@@ -3203,7 +3210,7 @@ if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
 // ---------- Pantalla de inicio ----------
 // Al abrir la página: comprueba el equipo, descarga (la primera vez) o carga del disco los modelos que este equipo
 // va a usar, y muestra el progreso de cada uno, para que el inicio no parezca detenido (petición de PolKent,
-// 21-12-2026). Los modelos imprescindibles (Kroko en el ordenador, Moonshine en el teléfono) quedan cargados, así
+// 21-12-2026). Los modelos imprescindibles (Kroko; Moonshine en los celulares con menos potencia) quedan cargados, así
 // que «Iniciar» responde al momento. Los grandes y opcionales (Whisper para la tarjeta gráfica, la corrección de la
 // traducción) siguen en segundo plano si la persona continúa antes. La primera vez muestra además los primeros
 // pasos y el programa para Windows y espera a que se pulse el botón; después se cierra sola en cuanto todo está listo.
@@ -3351,18 +3358,18 @@ async function runBoot() {
   await engineDefaultReady;
   const gpu = gpuProfile();
   const threads = navigator.hardwareConcurrency || 0;
-  bootSet('equipo', 'ok', MOBILE ? 'Teléfono o tableta: se usa el micrófono y un modelo ligero.'
+  bootSet('equipo', 'ok', MOBILE ? `Teléfono o tableta: se usa el micrófono y ${LIGHT ? 'un modelo ligero' : 'el mismo modelo que en el ordenador'}.`
     : gpu ? `Tarjeta gráfica compatible: el texto se escribe en el procesador${threads ? ` (${threads} hilos)` : ''} y se corrige con la tarjeta gráfica.`
       : `Sin tarjeta gráfica compatible: todo funciona en el procesador${threads ? ` (${threads} hilos)` : ''}.`);
 
   // Perfil de modelos de este equipo; si ya se preparó entero antes, todo se lee del disco.
-  const profile = MOBILE ? 'moonshine' : gpu ? 'kroko+turbo' : 'kroko';
+  const profile = LIGHT ? 'moonshine' : gpu ? 'kroko+turbo' : 'kroko';
   const cached = settings.modelsReady === profile || (profile === 'kroko' && settings.modelsReady === 'kroko+turbo');
   const verb = cached ? 'Cargando desde este equipo' : 'Descarga única; después funciona sin conexión';
-  const essentialId = MOBILE ? 'moonshine' : 'kroko';
-  bootRow(essentialId, 'Reconocimiento de voz en inglés y español', `${MOBILE ? 'Moonshine' : 'Kroko'}: escribe el texto mientras se habla. ${verb}.`,
-    { essential: true, size: MOBILE ? 'unos 130 MB' : 'unos 225 MB' });
-  if (!MOBILE) boot.rows.get('kroko').minTotal = Object.values(KROKO_MODELS).reduce((t, m) => t + Object.values(m.sizes).reduce((a, b) => a + b, 0), 0);
+  const essentialId = LIGHT ? 'moonshine' : 'kroko';
+  bootRow(essentialId, 'Reconocimiento de voz en inglés y español', `${LIGHT ? 'Moonshine' : 'Kroko'}: escribe el texto mientras se habla. ${verb}.`,
+    { essential: true, size: LIGHT ? 'unos 130 MB' : 'unos 225 MB' });
+  if (!LIGHT) boot.rows.get('kroko').minTotal = Object.values(KROKO_MODELS).reduce((t, m) => t + Object.values(m.sizes).reduce((a, b) => a + b, 0), 0);
   if (gpu) bootRow('whisper', 'Corrección de alta precisión', `Whisper large-v3-turbo, en la tarjeta gráfica. ${cached ? 'Guardado en este equipo' : 'Puede seguir descargándose en segundo plano'}.`, { size: 'unos 1,3 GB' });
   if (settings.translate) bootRow('traductor', 'Traducción de cada frase', 'Traductor sin conexión (inglés ↔ español).');
   await refineGpuReady;
@@ -3444,7 +3451,7 @@ async function runBoot() {
   try {
     await essential;
     bootHook = null;
-    bootSet(essentialId, 'ok', `${MOBILE ? 'Moonshine' : 'Kroko'}: escribe el texto mientras se habla. Listo.`);
+    bootSet(essentialId, 'ok', `${LIGHT ? 'Moonshine' : 'Kroko'}: escribe el texto mientras se habla. Listo.`);
     // Con el reconocimiento de voz ya en el equipo, las próximas visitas lo cargan del disco sin esperar al botón.
     if (settings.modelsReady !== 'kroko+turbo') { settings.modelsReady = profile; saveSettings(); }
   } catch (e) {

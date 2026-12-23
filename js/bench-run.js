@@ -1,7 +1,7 @@
 // Parte «Subtítulos» de la página de pruebas (prueba.html, dirigida por js/bench-page.js): mide el motor
 // web de Interpreter Pro sobre un audio de referencia y arma su parte del informe para comparar con Live Captions en el mismo equipo. El audio predeterminado es el mismo
 // que reproduce el programa de Windows para Live Captions, de modo que las dos medidas sean comparables.
-import { MOBILE, BIG_MODELS } from './device.js';
+import { MOBILE, BIG_MODELS, PHONE_KROKO } from './device.js';
 import { REFERENCIA, REFERENCIA_EXIGENTE } from './bench-ref.js';
 
 // Pruebas disponibles: la estándar (90 s, voces limpias) y la exigente (3 min, acentos, turnos sin pausa, ruido, teléfono).
@@ -36,7 +36,7 @@ export async function machineInfo() {
     memoria: navigator.deviceMemory ? navigator.deviceMemory + ' GB o más' : 'desconocida',
     so: await osVersion(ua),
     webgpu: 'no', // «sí» solo si la aplicación usaría la tarjeta gráfica en este equipo
-    movil: MOBILE,
+    movil: MOBILE, ligero: MOBILE && !PHONE_KROKO,
     adaptador: '',
   };
   try {

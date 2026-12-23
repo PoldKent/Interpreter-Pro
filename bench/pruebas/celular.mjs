@@ -14,17 +14,18 @@ const browser = await chromium.launch({ args: ['--no-proxy-server'] });
 let fails = 0;
 const errors = [];
 const check = (ok, msg) => { console.log(`${ok ? 'BIEN ' : 'FALLO'} ${msg}`); if (!ok) fails++; };
-async function open(device, memory) {
+async function open(device, memory, cores = 8, url = 'prueba.html') {
   const ctx = await browser.newContext(device);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.addInitScript((gb) => {
+  await page.addInitScript(([gb, n]) => {
+    Object.defineProperty(navigator, 'hardwareConcurrency', { configurable: true, value: n });
     const info = { vendor: 'qualcomm', architecture: 'adreno-7xx', description: '' };
     Object.defineProperty(navigator, 'gpu', { configurable: true, value: { requestAdapter: async () => ({ info, features: new Set(['shader-f16']) }) } });
     Object.defineProperty(navigator, 'deviceMemory', { configurable: true, value: gb });
-  }, memory);
-  await page.goto(`http://127.0.0.1:${PORT}/prueba.html`);
-  await ready(page);
+  }, [memory, cores]);
+  await page.goto(`http://127.0.0.1:${PORT}/${url}`);
+  if (url === 'prueba.html') await ready(page);
   return page;
 }
 const ready = (page) => page.waitForFunction(() => !document.getElementById('empezar').disabled, null, { timeout: 30000 });
@@ -37,7 +38,9 @@ check(/sin tarjeta gráfica útil/.test(await small.textContent('#equipo')) && a
 
 const phone = await open(devices['Pixel 7'], 8);
 check(/sin tarjeta gráfica útil/.test(await phone.textContent('#equipo')) && await llm(phone) === 0, 'en el celular no se usa');
-check(/275 MB/.test(await phone.textContent('#descarga')) && await phone.locator('#movil').isVisible(), 'la descarga anunciada es la pequeña y avisa de qué modelo mide');
+check(/275 MB/.test(await phone.textContent('#descarga')) && await phone.locator('#movil').isHidden(), 'la descarga anunciada es la pequeña');
+const weak = await open({ ...devices['Pixel 7'] }, 8, 4);
+check(await weak.locator('#movil').isVisible(), 'en un celular con menos potencia avisa de qué modelo mide');
 if (process.env.FOTO) await phone.screenshot({ path: `${process.env.FOTO}-celular.png` });
 
 check(await phone.locator('#cands input[value*="+"]:not([disabled])').count() === 0 && await phone.locator('#cands input[value="firefox"]').isEnabled(), 'los traductores grandes no se pueden elegir');
@@ -46,7 +49,17 @@ check(/no cabe en la memoria/.test(forced), `y aunque se pidan, no se cargan (${
 // «Sitio de escritorio»: el navegador del celular dice ser Linux.
 const { defaultBrowserType, ...pixel } = devices['Pixel 7'];
 const desk = await open({ ...pixel, userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36', isMobile: true, hasTouch: true }, 8);
-check(/sin tarjeta gráfica útil/.test(await desk.textContent('#equipo')) && await desk.locator('#movil').isVisible() && await llm(desk) === 0, 'con «Sitio de escritorio» también se reconoce el celular');
+check(/sin tarjeta gráfica útil/.test(await desk.textContent('#equipo')) && await llm(desk) === 0, 'con «Sitio de escritorio» también se reconoce el celular');
+// La aplicación: Kroko en los celulares que pueden con él, Moonshine en los demás.
+const engine = async (memory, cores, slow) => {
+  const p = await open(devices['Pixel 7'], memory, cores, 'index.html');
+  await p.waitForFunction(() => window.__ip, null, { timeout: 30000 });
+  if (slow) { await p.evaluate(async () => (await import('./js/device.js')).phoneTooSlow()); await p.reload(); await p.waitForFunction(() => window.__ip, null, { timeout: 30000 }); }
+  const e = await p.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /"engine"/.test(localStorage.getItem(k))))).engine);
+  await p.context().close(); return e;
+};
+const got = [await engine(8, 8), await engine(4, 8), await engine(8, 4), await engine(undefined, 8), await engine(8, 8, true)].join(' ');
+check(got === 'kroko moonshine moonshine moonshine moonshine', `la aplicación elige el modelo según el celular (${got})`);
 // Una versión nueva publicada con la página ya abierta.
 await desk.route('**/index.html', async (r) => { const x = await r.fetch(); r.fulfill({ response: x, body: (await x.text()).replace(/(id="app-version">v)[\d.]+/, (m, a) => `${a}99.0.0`) }); });
 await desk.click('#empezar');

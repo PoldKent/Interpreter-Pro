@@ -47,7 +47,7 @@ El botón «Copiar texto» copia todo el texto de una vez, sin etiquetas ni hora
 
 - La pestaña de la aplicación usa alrededor de 0,5 GB de memoria con los modelos cargados. Si los modelos no pueden cargarse, la aplicación usa automáticamente el modelo ligero (Moonshine) y lo indica.
 - En un ordenador con tarjeta gráfica compatible con WebGPU y más de 4 GB de memoria, Whisper large-v3-turbo corrige cada frase en la GPU (unos 1,4 GB más de descarga, en segundo plano, sin retrasar el inicio). Solo se usa si la tarjeta gráfica es lo bastante rápida; si no, el equipo funciona como uno sin tarjeta gráfica (ver Motores).
-- En teléfonos y tabletas se usa el modelo ligero (Moonshine, unos 130 MB).
+- En teléfonos y tabletas con Chrome, más de 4 GB de memoria y 8 núcleos se usa el mismo modelo que en el ordenador (Kroko, unos 225 MB); en los demás, el ligero (Moonshine, unos 130 MB).
 - En Chrome 109 (Windows 7) no existen las ventanas siempre visibles: los subtítulos se abren en una ventana convencional.
 - La página debe abrirse por `https://` (GitHub Pages) para poder usar el micrófono.
 
@@ -190,7 +190,7 @@ La configuración está calibrada y no se elige en la interfaz:
 - **Varios núcleos:** `coi-sw.js` es un service worker que añade las cabeceras COOP/COEP (GitHub Pages no permite configurarlas). Con el aislamiento de origen, ONNX Runtime usa hasta 8 hilos en el ordenador (todos los núcleos menos uno) y hasta 4 en el teléfono (Moonshine). En los motores que transcriben frase por frase (Moonshine, Whisper y Parakeet), el codificador se ejecuta una sola vez por frase y, si se acumulan más de 2 s de audio pendiente, las frases en espera se transcriben en modo ligero.
 - **Frases con los dos idiomas en los motores por frases (Whisper, Moonshine y Parakeet):** si una frase tiene poco texto para su duración, se corta en la pausa interna más larga y cada parte se transcribe por separado (`js/score.js`). Si las partes están en idiomas distintos, cada una va en su propia línea. El idioma de cada línea se deduce del texto.
 - **Texto provisional con Parakeet (modo de pruebas):** se recalcula cada segundo de audio nuevo solo si el equipo procesa la frase en menos del 30 % de su duración; en equipos lentos la CPU se reserva para el texto final.
-- **Teléfonos y modelo de respaldo:** Moonshine base en inglés y en español con Transformers.js 3.8.1 (`js/moonshine-worker.js`), cada frase con los dos motores y la versión más probable.
+- **Teléfonos con menos potencia y modelo de respaldo:** Moonshine base en inglés y en español con Transformers.js 3.8.1 (`js/moonshine-worker.js`), cada frase con los dos motores y la versión más probable.
 - **Modo de pruebas:** con `?pruebas` en la dirección vuelven a aparecer los selectores de motor y de modelo (Kroko, Parakeet, Moonshine más Whisper, Moonshine). La tarjeta gráfica solo se usa con Whisper, con un adaptador WebGPU real que responda en menos de 3 s, y nunca con 4 GB de memoria o menos.
 
 ### Segmentación de frases
@@ -228,7 +228,7 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 | `js/parakeet.js` | Parakeet v3: espectrograma mel, decodificación TDT, idioma del texto y división de frases |
 | `js/parakeet-worker.js` | Descarga, caché y ejecución de Parakeet en un Web Worker |
 | `js/download.js` | Descargas de modelos con reintentos, reanudación tras un corte (cabecera Range) y caché del navegador |
-| `js/moonshine-worker.js` | Moonshine (inglés y español) con Transformers.js, para teléfonos y como respaldo |
+| `js/moonshine-worker.js` | Moonshine (inglés y español) con Transformers.js, para teléfonos con menos potencia y como respaldo |
 | `js/asr-worker.js` | Whisper con Transformers.js en un Web Worker: large-v3-turbo para la corrección con tarjeta gráfica; tiny, base y small solo en el modo de pruebas |
 | `js/phrase-text.js` | Limpieza y comparación de textos de una frase, común a la aplicación y a la prueba de precisión |
 | `coi-sw.js` | Service worker: aislamiento de origen (varios núcleos) y copia de la página para usarla sin conexión |

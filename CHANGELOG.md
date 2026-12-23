@@ -2,6 +2,13 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.25.5] - 2026-12-23
+
+### Los celulares con potencia suficiente usan el modelo del ordenador
+- **Kroko en lugar de Moonshine** en los celulares con más de 4 GB de memoria y 8 núcleos, si el navegador informa de la memoria (Chrome). Con la consulta médica: 16,0 % de error frente a 31,5 % de Moonshine, contando que Moonshine acertara siempre el idioma (medido fuera de la aplicación, sin su división de frases con dos idiomas). En otras siete grabaciones gana en seis y en una empatan (18,0 y 17,9 %). La primera vez descarga unos 225 MB, después de pulsar «Descargar y continuar».
+- Medido en un Android de 8 núcleos y 8 GB: carga 0,24, sin audio saltado. En iPhone, Firefox y celulares con menos memoria sigue Moonshine.
+- **Si el celular no da abasto** (más de 15 s de audio saltado), lo avisa y vuelve al modelo ligero durante 7 días.
+
 ## [1.25.4] - 2026-12-23
 
 ### Mejor español en conversaciones con los dos idiomas

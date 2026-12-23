@@ -3,7 +3,7 @@
 // detección de frases y elección de idioma que main.js) y lo compara con la transcripción de referencia.
 // No toca el DOM ni la red: recibe ya cargados ort, los modelos y el audio.
 import { Segmenter } from './audio.js';
-import { KrokoStream, DualStream, splitLang, partPieces } from './kroko.js';
+import { KrokoStream, DualStream, partPieces } from './kroko.js';
 
 export const SEGMENTATION = { sensitivity: 6, silenceMs: 400, minSeconds: 1.5, longPauseMs: 900, maxSeconds: 6 };
 const MIN_VOICED = 15;
@@ -73,33 +73,6 @@ export function wer(refText, hypText) {
   const dist = prev[m];
   // Recuento aproximado de tipos: recorrido hacia atrás no guardado (coste O(nm) de memoria); basta el total.
   return { dist, refWords: n, hypWords: m, rate: n ? dist / n : (m ? 1 : 0) };
-}
-
-// Corte de idioma experimental: vuelve a repartir por idioma las mismas piezas de Kroko de cada frase definitiva
-// (DualStream.log) con otras opciones de splitLang, sin volver a calcular Kroko. Sirve para comparar en la página de
-// prueba el corte actual con el corte por cambio de idioma (SPLIT_TURN) con varios márgenes.
-export const TURN_MARGINS = [0.25, 0.5, 0.75];
-export function relangLines(log, opts) {
-  const lines = []; let prev = null;
-  for (const p of log) {
-    const r = splitLang(p.en, p.es, prev, opts);
-    if (r.text) { prev = r.lang; for (const part of (r.parts.length ? r.parts : [{ text: r.text, lang: r.lang }])) lines.push(part); }
-  }
-  return lines;
-}
-export function scoreLines(lines, segments) {
-  if (!segments || !segments.length) return null;
-  const sp = lines.map((l) => ({ text: spellNumbers(l.text, l.lang), lang: l.lang }));
-  const join = (arr) => arr.map((x) => x.text).join(' ');
-  const by = (arr, l) => join(arr.filter((x) => x.lang === l));
-  return { global: wer(join(segments), join(sp)), en: wer(by(segments, 'en'), by(sp, 'en')), es: wer(by(segments, 'es'), by(sp, 'es')) };
-}
-export function turnVariants(log, segments) {
-  if (!log || !log.length || !segments || !segments.length) return null;
-  return {
-    base: scoreLines(relangLines(log, { turn: 0 }), segments),
-    variants: TURN_MARGINS.map((margin) => ({ margin, wer: scoreLines(relangLines(log, { turn: margin }), segments) })),
-  };
 }
 
 // Resultado de un perfil: texto, WER global y por idioma, velocidad (RTF) y latencias.

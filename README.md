@@ -130,7 +130,7 @@ Tabla medida con la versión 1.0.0. La versión 1.1.2 mejoró el corte entre idi
 
 **Comparación con Windows Live Captions.** En la *prueba exigente* (una consulta de urgencias de 3 minutos con seis voces y acentos, respuestas sin pausa, ruido de sala de espera y una voz por teléfono), las frases definitivas de Interpreter Pro tienen un 12,1 % de error, frente al 19,0 % de dos Live Captions a la vez (una en inglés y otra en español). Live Captions escribe antes: por eso el programa para Windows 11 usa su texto en vivo y deja la frase definitiva a Interpreter Pro. Con Live Captions simuladas en la aplicación, cada palabra aparece 0,79 s después de decirse (mediana), frente a 1,6–1,7 s del texto en vivo propio en el mismo equipo. En un tramo anterior de 70 s en inglés de una llamada real (139 palabras): Live Captions 7,2 %, Kroko 9,4 %, Kroko + Whisper 7,9 %.
 
-**Medir en su equipo:** Ajustes → Opciones avanzadas → «Pruebas de este equipo» (o [`prueba.html`](https://poldkent.github.io/Interpreter-Pro/prueba.html)). Una sola página con tres partes, que se pueden hacer juntas o por separado, y un solo informe: **precisión y velocidad** (prueba estándar de 90 s, exigente de 3 min o un audio propio; dentro del programa para Windows 11 se mide a la vez Live Captions), **rendimiento** (prueba varios repartos de hilos y la traducción a la vez, y permite guardar el más rápido) y **traducción** (compara los traductores con 64 frases: precisión, datos conservados, trato de usted y tiempo).
+**Medir en su equipo:** Ajustes → Opciones avanzadas → «Pruebas de este equipo» (o [`prueba.html`](https://poldkent.github.io/Interpreter-Pro/prueba.html)). Un solo botón responde tres preguntas: **Subtítulos** (cuántas palabras acierta y cuánto tardan, con el equipo en calma; en el programa para Windows 11, también Live Captions), **Uso real** (lo mismo, traduciendo y con un vídeo reproduciéndose: la carga, el audio saltado y las palabras que cuesta) y **Traducción** (compara los traductores con 64 frases). Al final dice qué conviene hacer, qué cambió desde la vez anterior y da un resumen para el chat. La prueba rápida dura unos 5 minutos; la completa, unos 12, con acentos, ruido y teléfono, y busca el reparto de hilos más rápido con el equipo ocupado.
 
 Las mediciones de versiones anteriores (Moonshine, Parakeet v3, audio sintético) se conservan en [`bench/README.md`](bench/README.md) y [`bench/streaming/README.md`](bench/streaming/README.md).
 
@@ -205,8 +205,9 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 | --- | --- |
 | `index.html` | Portada, modo acoplado (subtítulos e historial con los ajustes al lado, también en teléfonos), Ajustes, guías y plantilla de la ventana flotante |
 | `js/main.js` | Ajustes, dispositivos, inicio y detención, motores, modo acoplado y ventana flotante, guías y modo Manual |
-| `prueba.html`, `js/bench-page.js` | Página única de pruebas: precisión, rendimiento y traducción, con un solo informe |
-| `js/bench-perf.js` | Prueba de rendimiento: compara repartos de hilos y mide la traducción a la vez |
+| `prueba.html`, `js/bench-page.js` | Página única de pruebas: subtítulos, uso real y traducción, con un resumen para el chat y un informe completo |
+| `js/bench-perf.js` | Prueba de uso real: subtítulos, traducción y un vídeo a la vez, y comparación de repartos de hilos con esa carga |
+| `js/bench-score.js`, `js/bench-history.js` | Puntuación: palabras perdidas y cambiadas, cifras y negaciones, margen de error y comparación con la vez anterior |
 | `js/mt-bench.js`, `js/mt-bench-data.js` | Prueba de traducción: traductores, frases y puntuación |
 | `js/bench-*.js` | Prueba de precisión: motor, referencias, medición del texto en vivo, decisión Kroko o Whisper y Live Captions |
 | `js/engine-lock.js` | Aviso cuando otra pestaña de Interpreter Pro ya está trabajando |

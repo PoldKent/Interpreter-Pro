@@ -5,7 +5,7 @@
 //   trato: frases en inglés que quedaron en «tú» en lugar de «usted»;
 //   velocidad: mediana y p90 por frase, ya cargado el modelo.
 
-import { MT_SENTENCES, OLD_COUNT, keeps, usesTu } from './mt-bench-data.js';
+import { MT_SENTENCES, keeps, usesTu } from './mt-bench-data.js';
 import { LocalMT } from './local-mt.js';
 import { polish } from './formal-es.js';
 import { plausible, REFINE_MODELS } from './tr-refiner.js';
@@ -164,6 +164,15 @@ async function makeEngine(c, tick) {
   };
 }
 
+// El traductor rápido que usa la aplicación en este equipo (pickTrBase en main.js): el de Chrome si está listo y no se
+// eligió Firefox en Ajustes; si no, Firefox Translations. Con los mismos retoques («usted» y cifras).
+export async function appTranslator(settings, onProgress = () => {}) {
+  const chrome = settings.trEngine !== 'local' && (await chromeState()).ok;
+  const eng = await makeEngine({ base: chrome ? 'chrome' : 'firefox' }, onProgress);
+  for (const [lang, text] of [['en', 'Good morning.'], ['es', 'Buenos días.']]) await eng.translate({ lang, text });
+  return { name: chrome ? 'Traductor de Chrome' : 'Firefox Translations', translate: (line) => eng.translate(line) };
+}
+
 const avg = (xs) => Math.round((xs.reduce((n, x) => n + x, 0) / (xs.length || 1)) * 10) / 10;
 
 // Mide un candidato con todas las frases. onProgress(texto, fracción); signal: AbortSignal del botón «Detener».
@@ -206,9 +215,17 @@ export async function runCandidate(c, { onProgress, signal }) {
     const data = MT_SENTENCES.reduce((n, s) => n + (s.keep || []).length, 0);
     return {
       id: c.id, name: c.name, device: eng.device, loadS: Math.round(loadMs / 100) / 10,
-      chrf: of(() => true), chrfEnEs: of((r) => r.lang === 'en'), chrfEsEn: of((r) => r.lang === 'es'), chrfOld: of((r) => r.i < OLD_COUNT),
+      chrf: of(() => true), chrfEnEs: of((r) => r.lang === 'en'), chrfEsEn: of((r) => r.lang === 'es'),
       data, kept: data - rows.reduce((n, r) => n + r.lost.length, 0), tu: rows.filter((r) => r.tu).length, en: rows.filter((r) => r.lang === 'en').length,
       msMedian: Math.round(quantile(ms, 0.5)), msP90: Math.round(quantile(ms, 0.9)), rows,
     };
   } finally { clearInterval(timer); if (signal) signal.removeEventListener('abort', stop); }
+}
+
+// ¿Empatan dos traductores? Diferencia media de precisión por frase, con un margen del 95 %.
+export function clearlyBetter(a, b) {
+  const d = a.rows.map((r, i) => r.chrf - b.rows[i].chrf);
+  const mean = d.reduce((n, x) => n + x, 0) / d.length;
+  const sd = Math.sqrt(d.reduce((n, x) => n + (x - mean) ** 2, 0) / (d.length - 1));
+  return mean - 1.96 * sd / Math.sqrt(d.length) > 0;
 }

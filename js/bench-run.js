@@ -1,4 +1,4 @@
-// Parte «Precisión y velocidad» de la página de pruebas (prueba.html, dirigida por js/bench-page.js): mide el motor
+// Parte «Subtítulos» de la página de pruebas (prueba.html, dirigida por js/bench-page.js): mide el motor
 // web de Interpreter Pro sobre un audio de referencia y arma su parte del informe para comparar con Live Captions en el mismo equipo. El audio predeterminado es el mismo
 // que reproduce el programa de Windows para Live Captions, de modo que las dos medidas sean comparables.
 import { REFERENCIA, REFERENCIA_EXIGENTE } from './bench-ref.js';
@@ -11,7 +11,6 @@ const PRUEBAS = {
 import { correctedWer } from './bench-core.js';
 import { runLive } from './bench-live.js';
 import { stallText, verdict } from './bench-stalls.js';
-import { SPLIT_SILENCE, SPLIT_TURN } from './kroko.js';
 import { denoiseSamples } from './audio.js';
 import { makeChooser } from './bench-choose.js';
 import { LcCapture, referenceSegments } from './bench-lc.js';
@@ -222,7 +221,7 @@ export async function runPrecision(signal = null) {
   const routeTimer = new Promise((r) => setTimeout(r, withLc ? 15000 : 0));
   const routeP = routeTimer.then(() => audioRoute({ settings: savedSettings(), bridge: lc.bridge, ms: withLc ? 2000 : 0 })).catch((e) => ({ lines: ['No se pudo comprobar: ' + (e && e.message || e)], warnings: [] }));
   try {
-    state.result = await runLive({ audio, feed, segments, onLoad, onProgress, collectAudio: gpu && segments.length > 0, play: withLc, idlePause: $('pausa').checked, signal });
+    state.result = await runLive({ audio, feed, segments, onLoad, onProgress, collectAudio: gpu && segments.length > 0, play: withLc, signal });
     if (withLc) state.lc = lc.analyze({ start: state.result.start, krokoWords: state.result.krokoWords, segments });
   } catch (err) {
     if (withLc) lc.stop();
@@ -303,15 +302,10 @@ async function correctWith(asr, corr, bar) {
   const audioSecs = state.result.seconds || PRUEBAS[state.prueba].ref.segundos || 1;
   const chooser = makeChooser();
   const cw = correctedWer({ corr, chooser, whisper, segments: state.segments });
-  // La misma corrección con la regla anterior (v1.4: Whisper solo si coincidía con Kroko, y se desactivaba si dejaba
-  // de coincidir), para ver cuánto aporta el motor nuevo en este equipo.
-  const legacy = correctedWer({ corr, chooser: makeChooser({ legacy: true }), whisper, segments: state.segments });
   const totalMs = compute.reduce((a, b) => a + b, 0);
   const sorted = compute.slice().sort((a, b) => a - b);
   state.corrected = {
     wer: cw.wer,
-    legacy: legacy.wer,
-    legacyOffs: legacy.offs,
     warmMs: ready.warmMs,
     slow: ready.warmMs > DEFERRED_GPU_MS,
     deferred: ready.warmMs > SLOW_GPU_MS && ready.warmMs <= DEFERRED_GPU_MS,
@@ -337,14 +331,13 @@ function correctionBlock() {
     ? `  NOTA: la tarjeta gráfica tardó ${warm} en una frase de prueba (más de 8 s), así que en uso real la app NO la usaría; estas cifras son solo de referencia.`
     : c.deferred ? `  NOTA: la tarjeta gráfica tardó ${warm} en una frase de prueba (entre 1,5 y 8 s): en uso real corrige en modo diferido (la frase de Kroko se ve al momento y Whisper la corrige en su sitio unos segundos después).`
     : '';
-  const before = c.legacy ? `  Con la regla anterior (v1.4, Whisper solo si coincidía con Kroko${c.legacyOffs ? `; se habría desactivado ${c.legacyOffs > 1 ? 'dos veces' : 'una vez'}` : ''}): global ${pct(c.legacy.global.rate)} · inglés ${pct(c.legacy.en.rate)} · español ${pct(c.legacy.es.rate)}.\n` : '';
   return `
 PRECISIÓN · CON tarjeta gráfica (Kroko en vivo + corrección de Whisper large-v3-turbo)
   Global:  ${pct(c.wer.global.rate)}  (${c.wer.global.dist} errores en ${c.wer.global.refWords} palabras)
   Inglés:  ${pct(c.wer.en.rate)}
   Español: ${pct(c.wer.es.rate)}
   Velocidad de Whisper: factor de tiempo real ${num(c.rtf)}, prueba inicial de la tarjeta gráfica ${warm}${c.parts ? ` (${Object.entries(c.parts).map(([k, v]) => `${k} ${(v / 1000).toFixed(2).replace('.', ',')}`).join(' · ')} s)` : ''}
-${before}${nota ? nota + '\n' : ''}`;
+${nota ? nota + '\n' : ''}`;
 }
 
 // Bloque de Live Captions (solo dentro del programa de Windows 11).
@@ -373,22 +366,8 @@ ${prec}  Retraso del texto: ${secs(c.latency.p50)} (p90 ${secs(c.latency.p90)}) 
 `;
 }
 
-// Corte de idioma experimental (SPLIT_TURN en js/kroko.js): las mismas frases de Kroko repartidas por idioma con el
-// corte por cambio de idioma, con varios márgenes (la aplicación usa SPLIT_TURN). No cambia lo que hace la aplicación.
-function turnBlock() {
-  const t = state.result.turn;
-  if (!t || !t.base) return '';
-  const row = (name, w) => `  ${name.padEnd(36)} global ${pct(w.global.rate)} · inglés ${pct(w.en.rate)} · español ${pct(w.es.rate)}`;
-  return `
-CORTE DE IDIOMA POR CAMBIO DE IDIOMA (mismas frases de Kroko; solo cambia dónde se corta entre inglés y español)
-${row('Sin corte por cambio de idioma:', t.base)}
-${t.variants.map((v) => row(`Margen ${num(v.margin)}${v.margin === SPLIT_TURN ? ' (el de la app)' : ''}:`, v.wer)).join('\n')}
-  (Pulse «Descargar datos del corte de idioma» y adjunte ese archivo en el chat para afinarlo con su audio.)
-`;
-}
-
 // Ajustes de la aplicación (los de la página principal, en este mismo navegador o programa).
-function savedSettings() { try { return JSON.parse(localStorage.getItem('ip.settings.v1') || '{}'); } catch (e) { return {}; } }
+export function savedSettings() { try { return JSON.parse(localStorage.getItem('ip.settings.v1') || '{}'); } catch (e) { return {}; } }
 // Bloque «Ruta del audio» del informe.
 function routeBlock() {
   const r = state.route;
@@ -401,19 +380,10 @@ ${note ? `  Según usted: ${note}\n` : ''}${r.lines.map((l) => '  ' + l).join('\
 ${r.warnings.map((w) => '  AVISO: ' + w).join('\n')}${r.warnings.length ? '\n' : ''}`;
 }
 
-// Resumen comparativo al principio del informe.
-function summaryBlock() {
-  const r = state.result, c = state.lc, g = state.corrected;
-  const rows = [];
-  const p = (w) => (w ? pct(w.global.rate) : 'sin texto correcto');
-  rows.push(`  Interpreter Pro (Kroko, sin tarjeta gráfica): error ${p(r.wer)} · texto en vivo ${secs(r.screenLat.p50)} (en pantalla)`);
-  if (g && g.wer) rows.push(`  Interpreter Pro con tarjeta gráfica (Whisper): error ${pct(g.wer.global.rate)} · texto en vivo igual que Kroko`);
-  if (c && c.words) {
-    rows.push(`  Live Captions (dos a la vez):                 error ${c.wer ? pct(c.wer.global.rate) : 'sin texto correcto'} · texto en vivo ${secs(c.latency.p50)}`);
-    const best = g && g.wer && !g.slow ? g.wer : r.wer;
-    rows.push(`  Modo híbrido del programa: texto en vivo de Live Captions (${secs(c.latency.p50)}) y frase definitiva de Interpreter Pro (${best ? pct(best.global.rate) : 'sin texto correcto'})`);
-  }
-  return 'RESUMEN (menos es mejor en las dos cifras)\n' + rows.join('\n') + '\n';
+// Qué tipo de errores hay (js/bench-score.js).
+export function detailText(d) {
+  return `  Margen: ±${d.margin == null ? '—' : pct(d.margin)} · Faltan ${d.lost}, cambiadas ${d.changed}, de más ${d.extra}
+  Cifras y negaciones: ${d.criticalOk} de ${d.critical}${d.missed.length ? ` (${d.missed.slice(0, 15).join('; ')})` : ''}${d.swaps.length ? `\n  Cambios más frecuentes: ${d.swaps.join('; ')}` : ''}`;
 }
 
 function precisionReport() {
@@ -427,6 +397,7 @@ function precisionReport() {
   Español: ${pct(r.wer.es.rate)}
   (La cifra global cuenta las palabras sin mirar el idioma; las de inglés y español exigen además que cada frase
    quede en su idioma, así que pueden ser mayores que la global si alguna frase se asignó al idioma equivocado.)
+${detailText(r.detail)}
 ` : `PRECISIÓN: no se midió porque no se pegó el texto correcto del audio. Péguelo en la casilla «Texto correcto» y
   repita la prueba para comparar la precisión.
 `;
@@ -438,25 +409,24 @@ TEXTO DE LIVE CAPTIONS
   const report =
 `Prueba: ${own ? `audio propio (${state.audioName}, ${num(r.seconds)} s)${r.wer ? `, puntuado con el texto correcto pegado (${state.segments.length} tramos: ${state.segments.filter((x) => x.lang === 'en').length} en inglés, ${state.segments.filter((x) => x.lang === 'es').length} en español)` : ', sin texto correcto'}` : PRUEBAS[state.prueba].nombre}
 Motor web medido: Kroko inglés + español (texto en vivo), en la CPU
-Música de fondo: ${state.mix && state.mix.music ? state.mix.music : 'no'} · Reducción de ruido (RNNoise) antes de transcribir: ${state.mix && state.mix.clean ? 'sí' : 'no'}${own && state.mix && state.mix.music ? '\n  AVISO: la música se mezcló también con su propio audio. Si la canción tiene letra, los dos motores la\n  transcriben y esas palabras cuentan como errores (palabras de más). Para medir su audio tal como es, elija\n  «sin música» y repita la prueba.' : ''}\nVersión de la prueba: 11 (audio leído sin remuestrear; corte de idioma por silencio de un modelo: ${SPLIT_SILENCE ? String(SPLIT_SILENCE).replace('.', ',') + ' s' : 'no'}; por cambio de idioma: ${SPLIT_TURN ? 'margen ' + String(SPLIT_TURN).replace('.', ',') : 'no'}; Live Captions a la vez dentro del programa)
+Música de fondo: ${state.mix && state.mix.music ? state.mix.music : 'no'} · Reducción de ruido (RNNoise) antes de transcribir: ${state.mix && state.mix.clean ? 'sí' : 'no'}${own && state.mix && state.mix.music ? '\n  AVISO: la música se mezcló también con su propio audio. Si la canción tiene letra, los dos motores la\n  transcriben y esas palabras cuentan como errores (palabras de más). Para medir su audio tal como es, elija\n  «sin música» y repita la prueba.' : ''}
 
-${summaryBlock()}
 ${prec}
 VELOCIDAD DEL TEXTO EN VIVO (Kroko en la CPU, igual que la aplicación: dos modelos en paralelo, audio al ritmo real)
   Retraso del texto en vivo: ${secs(r.engineLat.p50)} (p90 ${secs(r.engineLat.p90)})  — desde que se dice cada palabra hasta que el motor la entrega
   Retraso visible en pantalla: ${secs(r.screenLat.p50)} (p90 ${secs(r.screenLat.p90)})  — estimado, con el efecto palabra a palabra de los subtítulos
   Frase definitiva: ${secs(r.finalLat.p50)} (p90 ${secs(r.finalLat.p90)}) después de terminar la frase
+  Palabras en vivo que cambiaron después de mostrarse: ${r.erased}
   Carga de la CPU (factor de tiempo real de cada modelo; por debajo de 1 sigue el habla): inglés ${num(r.rtf.en)}, español ${num(r.rtf.es)}  (${cpuNote})
   Hilos: inglés ${(r.threads || {}).en || 1}, español ${(r.threads || {}).es || 1}
   Pausa en silencios largos: ${r.idlePause && r.idlePause.on ? `activada (${r.idlePause.pauses} pausas, ${pct(r.idlePause.saved)} del audio sin procesar)` : 'desactivada'}
 ${stallText(r.stalls)}
-${r.maxLag > 4 ? `  AVISO: en algún momento el motor llegó a ir ${secs(r.maxLag)} por detrás del audio. La prueba no se salta nada, para medir\n  la precisión con todo el audio. La aplicación sin tarjeta gráfica sí: descarta lo atrasado y sigue por lo más reciente.\n` : ''}${r.incomplete ? '  AVISO: el motor no llegó a terminar el audio; falta texto del final y la precisión sale peor de lo real.\n' : ''}${r.wer ? correctionBlock() : ''}${turnBlock()}${lcBlock()}${routeBlock()}
+${r.maxLag > 4 ? `  AVISO: en algún momento el motor llegó a ir ${secs(r.maxLag)} por detrás del audio. La prueba no se salta nada, para medir\n  la precisión con todo el audio. La aplicación sin tarjeta gráfica sí: descarta lo atrasado y sigue por lo más reciente.\n` : ''}${r.incomplete ? '  AVISO: el motor no llegó a terminar el audio; falta texto del final y la precisión sale peor de lo real.\n' : ''}${r.wer ? correctionBlock() : ''}${lcBlock()}${routeBlock()}
 TEXTO RECONOCIDO POR INTERPRETER PRO (frases definitivas, con el idioma asignado)
 ${texto}
 ${lcText}`;
   if (own) state.audio = state.ownAudio;
   else loadReferenceAudio().then((a) => { state.audio = a; }).catch(() => {});
-  $('descargar-piezas').hidden = !r.pieces;
   return report;
 }
 
@@ -472,7 +442,7 @@ export async function initPrecision(machine, onReady) {
     if (!r.checked) return;
     state.prueba = r.value; state.audioName = 'referencia'; state.audio = null; $('propio').hidden = true;
     onReady(false); setStatus('Cargando el audio de la prueba…');
-    try { state.audio = await loadReferenceAudio(); setStatus('Listo. Pulse «Empezar».'); onReady(true); }
+    try { state.audio = await loadReferenceAudio(); setStatus('Listo.'); onReady(true); }
     catch (e) { setStatus('No se pudo cargar el audio de la prueba: ' + e.message); }
   };
   $('elegir').onclick = () => $('archivo').click();
@@ -498,21 +468,10 @@ export async function initPrecision(machine, onReady) {
       state.ownAudio = state.audio; state.audioName = f.name;
       $('propio').hidden = false;
       onReady(true);
-      setStatus(`Audio propio cargado: ${f.name} (${Math.round(state.audio.length / 16000)} s). Si tiene el texto correcto, péguelo abajo para medir la precisión; después pulse «Empezar».${state.music && MUSIC_LEVELS[$('musica-nivel').value] != null ? ' Atención: la música de fondo elegida también se mezclará con su audio; para medirlo tal como es, elija «sin música».' : ''}`);
+      setStatus(`Audio propio cargado: ${f.name} (${Math.round(state.audio.length / 16000)} s). Pegue abajo el texto correcto si quiere medir también la precisión.${state.music && MUSIC_LEVELS[$('musica-nivel').value] != null ? ' Atención: la música de fondo elegida también se mezclará con su audio; para medirlo tal como es, elija «sin música».' : ''}`);
     }
     catch (err) { setStatus('No se pudo leer el audio: ' + err.message); }
   };
-  // Piezas de Kroko de cada frase (texto, momento y seguridad de cada trozo de palabra de los dos modelos), sin audio:
-  // con ellas se prueba el reparto por idioma fuera del navegador (bench/streaming/relang.mjs) sin volver a pasar el audio.
-  $('descargar-piezas').onclick = () => {
-    const r = state.result;
-    if (!r || !r.pieces) return;
-    const data = { name: state.audioName, seconds: r.seconds, phrases: r.pieces.map((p) => ({ end: p.end, en: p.en, es: p.es })) };
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
-    a.download = `InterpreterPro-corte-idioma-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-  };
-  try { state.audio = await loadReferenceAudio(); setStatus('Listo. Pulse «Empezar».'); onReady(true); }
+  try { state.audio = await loadReferenceAudio(); setStatus('Listo.'); onReady(true); }
   catch (e) { setStatus('No se pudo cargar el audio de referencia. Puede usar su propio audio: ' + e.message); }
 }

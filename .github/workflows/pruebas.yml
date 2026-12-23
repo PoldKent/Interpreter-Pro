@@ -1,0 +1,32 @@
+name: Pruebas
+
+# Pruebas rápidas (sin modelos) en cada cambio, para detectar un fallo antes de publicarlo. Las que necesitan los modelos
+# de voz se lanzan a mano: ver bench/README.md.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rapidas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Fuera del repositorio: las pruebas lo encuentran en las carpetas superiores.
+      - name: Instalar Playwright
+        working-directory: ..
+        run: |
+          npm install --no-save --no-package-lock playwright@1
+          npx playwright install --with-deps chromium
+      - run: node bench/rapidas.mjs

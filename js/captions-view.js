@@ -447,7 +447,7 @@ export class CaptionsView {
       this.renderLive(ev.live);
     }
     if (this.follow && !this.hasSelection()) this.toBottom();
-    else if (!this.follow || this.hasSelection()) this.jump.hidden = false;
+    else if (ev.type !== 'live' || (ev.live && ev.live.text)) this.jump.hidden = false; // sin texto no hay nada nuevo que ver
   }
 
   hasSelection() {

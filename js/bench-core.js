@@ -1,13 +1,7 @@
-// Núcleo de la prueba de precisión, común al navegador y al banco de pruebas en Node.
-// Pasa el mismo audio por el motor de la aplicación (Kroko en inglés y español en streaming, con la misma
-// detección de frases y elección de idioma que main.js) y lo compara con la transcripción de referencia.
-// No toca el DOM ni la red: recibe ya cargados ort, los modelos y el audio.
-import { Segmenter } from './audio.js';
-import { KrokoStream, DualStream, partPieces } from './kroko.js';
+// Núcleo de la prueba de precisión, común al navegador y al banco de pruebas en Node: corte de frases, normalización
+// del texto y tasa de error frente a la transcripción de referencia. No toca el DOM ni la red.
 
 export const SEGMENTATION = { sensitivity: 6, silenceMs: 400, minSeconds: 1.5, longPauseMs: 900, maxSeconds: 6 };
-const MIN_VOICED = 15;
-const SR = 16000;
 
 // Cifras escritas con letras, en inglés o en español, para que «55» y «fifty five» cuenten igual (Live Captions escribe
 // cifras; Kroko, palabras; la referencia, palabras). De 0 a 999 999. Mismo código en el programa de Windows (Wer.cs).
@@ -73,90 +67,6 @@ export function wer(refText, hypText) {
   const dist = prev[m];
   // Recuento aproximado de tipos: recorrido hacia atrás no guardado (coste O(nm) de memoria); basta el total.
   return { dist, refWords: n, hypWords: m, rate: n ? dist / n : (m ? 1 : 0) };
-}
-
-// Resultado de un perfil: texto, WER global y por idioma, velocidad (RTF) y latencias.
-// ort: módulo onnxruntime; models: { en, es } ya creados con createKroko; audio: Float32Array a 16 kHz;
-// segments: [{lang,text,start,end}] de la referencia; langs: idiomas a escuchar (uno o dos);
-// onProgress(fraction, partialText) opcional; realtime: si true, alimenta al ritmo real (para medir latencia).
-export async function runProfile({ models, audio, segments, langs = ['en', 'es'], onProgress, realtime = false, collectAudio = false }) {
-  const seg = new Segmenter(SEGMENTATION);
-  const streams = Object.fromEntries(langs.map((l) => [l, new KrokoStream(models[l])]));
-  const dual = new DualStream(langs);
-  if (streams.es) streams.es.remember();
-  const lines = [];           // { text, lang }
-  const finalLat = [], liveLat = [], seen = new Set();
-  const ms = { en: 0, es: 0 };
-  // Para el perfil con tarjeta gráfica: audio y pista de idioma de cada frase, igual que main.js entrega a Whisper.
-  const segAudio = new Map(), segHint = new Map();
-  const corr = [];
-  let fed = 0, lastHeard = 0;
-  const t0 = performance.now();
-
-  const step = async (chunk) => {
-    fed += chunk.length;
-    for (const ev of seg.push(chunk)) if (ev.type === 'end' && ev.seg.voiced >= MIN_VOICED) {
-      if (collectAudio) {
-        segAudio.set(ev.seg.id, Segmenter.audioOf(ev.seg));
-        const lv = dual.live();
-        segHint.set(ev.seg.id, { lang: lv.lang, text: lv.text, start: ev.seg.start / SR });
-      }
-      dual.endPhrase(ev.seg.id, ev.seg.end / SR);
-    }
-    for (const lang of langs) {
-      streams[lang].accept(chunk);
-      const a = performance.now();
-      const toks = await streams[lang].decode();
-      ms[lang] += performance.now() - a;
-      dual.add(lang, toks, streams[lang].until);
-    }
-    const t = fed / SR;
-    for (const p of dual.ready()) {
-      if (p.text) {
-        for (const part of (p.parts.length ? p.parts : [{ text: p.text, lang: p.lang }])) lines.push(part);
-        finalLat.push(t - p.end);
-        // pieces: tramos por idioma para la corrección de Whisper por tramos (como main.js), si la frase cambia de idioma.
-        if (collectAudio && segAudio.has(p.id)) {
-          const a = segAudio.get(p.id), h = segHint.get(p.id);
-          corr.push({ id: p.id, kroko: { text: p.text, lang: p.lang, parts: p.parts }, audio: a, hint: h, pieces: partPieces(p.parts, h.start, a.length) });
-        }
-      }
-      if (collectAudio) { segAudio.delete(p.id); segHint.delete(p.id); }
-    }
-    const live = dual.live();
-    const heard = streams.en ? streams.en.until : 0;
-    const mem = streams.es && heard > lastHeard ? dual.memory(seg.seg ? live : null) : null; lastHeard = heard;
-    if (mem) { if (mem.keep != null) streams.es.keep(mem.keep); if (mem.recall) streams.es.recall(); }
-    if (live.text) for (const x of dual.toks[live.lang]) { const k = live.lang + x.t; if (!seen.has(k)) { seen.add(k); liveLat.push(t - x.t); } }
-    if (onProgress) onProgress(Math.min(1, fed / audio.length), lines.map((l) => l.text).join(' '));
-  };
-
-  const CH = 1600; // 0,1 s
-  for (let i = 0; i < audio.length; i += CH) {
-    await step(audio.subarray(i, i + CH));
-    if (realtime) { const target = t0 + (i + CH) / SR * 1000; const wait = target - performance.now(); if (wait > 0) await new Promise((r) => setTimeout(r, wait)); }
-  }
-  const last = seg.flush(); if (last && last.voiced > 6) dual.endPhrase(last.id, last.end / SR);
-  for (let k = 0; k < 25; k++) await step(new Float32Array(CH));
-
-  const seconds = audio.length / SR;
-  const hypAll = lines.map((l) => l.text).join(' ');
-  const hypBy = { en: lines.filter((l) => l.lang === 'en').map((l) => l.text).join(' '), es: lines.filter((l) => l.lang === 'es').map((l) => l.text).join(' ') };
-  const refAll = segments.map((s) => s.text).join(' ');
-  const refBy = { en: segments.filter((s) => s.lang === 'en').map((s) => s.text).join(' '), es: segments.filter((s) => s.lang === 'es').map((s) => s.text).join(' ') };
-  const pct = (a, p) => { const s = a.slice().sort((x, y) => x - y); return s.length ? +s[Math.min(s.length - 1, Math.floor(s.length * p))].toFixed(2) : null; };
-
-  return {
-    text: hypAll,
-    phrases: lines.length,
-    wer: { global: wer(refAll, hypAll), en: wer(refBy.en, hypBy.en), es: wer(refBy.es, hypBy.es) },
-    rtf: { en: +(ms.en / 1000 / seconds).toFixed(3), es: +(ms.es / 1000 / seconds).toFixed(3), total: +((ms.en + ms.es) / 1000 / seconds).toFixed(3) },
-    compute: +((ms.en + ms.es) / 1000).toFixed(2),
-    seconds: +seconds.toFixed(1),
-    liveLat: { p50: pct(liveLat, 0.5), p90: pct(liveLat, 0.9) },
-    finalLat: { p50: pct(finalLat, 0.5), p90: pct(finalLat, 0.9) },
-    corr: collectAudio ? corr : undefined,
-  };
 }
 
 // WER corregido del perfil con tarjeta gráfica: a partir de las frases de Kroko (corr, con su audio) y la decisión

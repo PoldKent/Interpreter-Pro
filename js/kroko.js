@@ -126,8 +126,6 @@ export async function createKroko(ort, files, opts = {}) {
 export const DICT_BEAM = { size: 4, bonus: 0.5, range: 8, oh: 5 };
 const DICT_HOLD = 4; // segundos que dura el modo de dictado después de la última señal
 const DICT_TAIL = 40; // letras del final del texto en las que se busca la señal
-let DICTATION = true;
-export const setDictation = (on) => { DICTATION = on; }; // solo para las pruebas
 
 // Estado inicial del codificador (todo ceros), con lote de 1.
 function initStates(model) {
@@ -231,8 +229,8 @@ export class KrokoStream {
     let toks = await this.greedy(data, frames, dim);
     const now = this.offset * OUT_SHIFT;
     const tail = (this.tail + toks.map((x) => x.tok).join('')).slice(-90);
-    if (DICTATION && isDictating(tail.slice(-DICT_TAIL), this.m.lang)) this.dictUntil = now + DICT_HOLD;
-    if (DICTATION && this.m.lang && now < this.dictUntil) {
+    if (isDictating(tail.slice(-DICT_TAIL), this.m.lang)) this.dictUntil = now + DICT_HOLD;
+    if (this.m.lang && now < this.dictUntil) {
       this.ctx = ctx0;
       toks = await this.beam(data, frames, dim);
     } else this.word = null;

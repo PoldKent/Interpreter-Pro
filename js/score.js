@@ -19,11 +19,11 @@ export function meanLogProb(logits, ids, from) {
   return n ? sum / n : -Infinity;
 }
 
-// Elige la versión más probable. Un texto sin letras nunca gana.
+// Elige la versión más probable. Un texto sin letras ni cifras nunca gana.
 export function pickBest(cands) {
   let best = null;
   for (const c of cands) {
-    if (!/[A-Za-zÀ-ÿ]/.test(c.text)) c.score = -Infinity;
+    if (!/[0-9A-Za-zÀ-ÿ]/.test(c.text)) c.score = -Infinity;
     if (!best || c.score > best.score) best = c;
   }
   return best;

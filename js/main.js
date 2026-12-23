@@ -1745,10 +1745,13 @@ function partsOf(m) {
 const shownLang = (text, lang) => (settings.lang === 'auto' ? labelFor(text, lang) : lang);
 
 const activeRecording = () => recording || (lastRecording && lastRecording.accepting() ? lastRecording : null);
-// Registro al que pertenece una frase: con un registro recién empezado, las que se dijeron antes son del anterior.
+// Registro al que pertenece una frase: con un registro recién empezado, las que se dijeron antes son del anterior. Si el
+// anterior ya se cerró, no son de ninguno: al activar la traducción se traducen las últimas frases, y las de una llamada
+// de ayer acababan en el registro de hoy.
 function recordingOf(line) {
   const r = activeRecording(), o = olderRecording;
   if (r && o && o.accepting() && !r.lines.has(line.id) && (o.lines.has(line.id) || (line.start || line.t) < r.opened)) return o;
+  if (r && !r.lines.has(line.id) && line.t < r.opened) return null;
   return r;
 }
 // Guarda la frase en su registro. Si ese registro ya no está en curso, se guarda al momento.
@@ -1912,6 +1915,8 @@ async function start() {
   ended = false;
   showHome();
   if (closing) await closing;
+  // La corrección de la traducción que no se pudo cargar se vuelve a intentar en cada sesión.
+  if (refiner.state === 'off') refiner.stop(true);
   await applyAsrRefine();
   showCaptionsHint();
   // La pantalla ya compartida en el clic pasa a esta captura.
@@ -2086,7 +2091,7 @@ async function startRecording(fresh = false) {
   }
 }
 function opened(before) {
-  recording.opened = Date.now();
+  if (recording !== before) recording.opened = Date.now(); // si continúa el mismo, sus frases siguen siendo suyas
   olderRecording = before && before !== recording ? before : null;
   lastRecording = recording;
 }
@@ -3136,7 +3141,7 @@ for (const d of document.querySelectorAll('dialog')) {
 }
 const historyUI = initHistoryUI({
   $, transcript, captions: dockView, download, settings,
-  isRecording: () => !!recording, active: () => activeRecording(), split: splitRecording,
+  isRecording: () => !!recording, active: () => activeRecording(), older: () => olderRecording, split: splitRecording,
   isVisible: () => isWorkspace(),
   // Enlace a los ajustes de grabación: el panel lateral, en la sección Historial.
   openSettings() {

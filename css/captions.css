@@ -203,7 +203,6 @@ button.cap-play[hidden] { display: none; }
 .float-captions.float-cols { display: flex; gap: 2px; }
 .float-cols > .float-captions { flex: 1 1 0; min-width: 0; }
 @media (max-width: 420px) { .float-captions.float-cols { flex-direction: column; } }
-.float-name { font: 700 12px/1 system-ui, "Segoe UI", sans-serif; flex: 1 1 auto; }
 /* Falta abrir la segunda ventana: su botón queda a la vista también en la ventana discreta. */
 .float-body.compact:has(#float-second:not([hidden])) .float-bar { opacity: 1; pointer-events: auto; }
 .float-second .meter, .float-second .float-status, .float-second #float-toggle { display: none !important; }

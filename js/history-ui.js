@@ -13,10 +13,11 @@ const PREROLL = 0.8; // segundos de audio antes del comienzo calculado de la fra
 const fold = (s) => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const hhmm = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
-// transcript: historial continuo. active(): registro en curso, o el último si aún recibe la frase final tras Detener.
+// transcript: historial continuo. active(): registro en curso, o el último si aún recibe la frase final tras Detener. older(): el anterior a
+// ese, que también puede recibir una frase tardía.
 // split(): cierra el registro en curso y sigue en otro.
 // captions: la vista de subtítulos de la ventana principal, que muestra «Todo el texto».
-export function initHistoryUI({ $, transcript, captions, download, isRecording, active = () => null, settings, isVisible, openSettings, split = async () => {} }) {
+export function initHistoryUI({ $, transcript, captions, download, isRecording, active = () => null, older = () => null, settings, isVisible, openSettings, split = async () => {} }) {
   const box = $('hist-lines'); // texto de una grabación
   const capRoot = captions.root;
   const main = box.closest('.hist-main');
@@ -549,15 +550,25 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
   });
   $('hist-dl-audio').addEventListener('click', async () => session && download(`${fileBase()}.${extOf(session.mime)}`, await getAudio(session)));
 
+  // Aviso breve en el botón; al salir de la espera (o al pulsar otra vez) recupera su texto.
+  let delTimer = 0;
+  const delNote = (text) => {
+    clearTimeout(delTimer);
+    delText.textContent = text;
+    delTimer = setTimeout(() => { del.dataset.confirm = 'false'; delText.textContent = delLabel(); }, 4000);
+  };
   del.addEventListener('click', async () => {
     if (del.dataset.confirm !== 'true') {
       del.dataset.confirm = 'true';
-      delText.textContent = 'Pulse de nuevo para confirmar';
-      setTimeout(() => { del.dataset.confirm = 'false'; delText.textContent = delLabel(); }, 4000);
+      delNote('Pulse de nuevo para confirmar');
       return;
     }
+    clearTimeout(delTimer);
     del.dataset.confirm = 'false';
     delText.textContent = delLabel();
+    // El registro anterior puede estar esperando una última frase: si se borra, que no vuelva a guardarse con ella.
+    const o = older();
+    if (o && (selected === ALL ? o.text : session && o.id === session.id)) o.discard();
     if (selected === ALL) {
       // Borra el texto y los registros de solo texto. Los que tienen audio se borran uno a uno.
       const r = active();
@@ -571,8 +582,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     const r = active();
     if (r && r.id === session.id) {
       if (isRecording()) {
-        delText.textContent = 'Detenga el registro antes de borrarlo';
-        setTimeout(() => { delText.textContent = delLabel(); }, 4000);
+        delNote('Detenga el registro antes de borrarlo');
         return;
       }
       // Recién detenida: deja de recibir frases para que no vuelva a guardarse después de borrarla.

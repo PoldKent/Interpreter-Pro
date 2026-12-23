@@ -2,6 +2,18 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.25.6] - 2026-12-23
+
+### Depuración general: ya no se pierden cifras ni respuestas cortas
+- **Las cifras repetidas de un dato se conservan.** «three zero five five five five zero one nine eight» se escribía 30550198 porque la limpieza de repeticiones quitaba dos cincos. Ahora sale 305-555-0198. Afectaba también a cuentas, códigos postales y direcciones, en los dos idiomas.
+- **Una respuesta de solo cifras ya no desaparece** («305-555-0198», «911»). Pasaba con los modelos que escriben las cifras con números: Whisper y Moonshine.
+- **«No, no, no.» y «Sí, sí, sí.» se escriben.** Se borraban por parecer un tartamudeo inventado por el modelo.
+- **Las frases de una llamada anterior no entran en el registro de la siguiente** al activar la traducción durante la escucha.
+- **Un registro borrado no reaparece** si su última frase aún se estaba transcribiendo.
+- La corrección de la traducción que no se pudo cargar se vuelve a intentar en la sesión siguiente, como decía el aviso. Antes había que recargar la página.
+- «Texto nuevo ↓» ya no aparece cuando no hay texto nuevo.
+- Se quitó código y estilos sin uso.
+
 ## [1.25.5] - 2026-12-23
 
 ### Los celulares con potencia suficiente usan el modelo del ordenador

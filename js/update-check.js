@@ -5,8 +5,7 @@
 // - el programa para Windows (0.7 o posterior): le pide que mire ya el último release de GitHub (mensaje
 //   upd-check). Si hay versión nueva, la descarga y la ofrece con el aviso de siempre (js/program-update.js).
 import { atLeast } from './lc-bridge.js';
-
-const PROGRAM_PAGE = 'https://github.com/PoldKent/Interpreter-Pro/releases/latest';
+import { PROGRAM_PAGE } from './program-update.js';
 
 // Versión publicada de la página (por ejemplo «1.3.1»), o null si no se pudo leer.
 export async function publishedVersion(fetchImpl = fetch) {

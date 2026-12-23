@@ -294,7 +294,6 @@ details.set-more > summary:hover { background: var(--panel-2); }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 
 /* Ajustes de los subtítulos: vista previa, subgrupos, letras y colores personalizados. */
-.set-sub { margin: 14px 6px 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .cap.cap-preview { margin: 10px 0; max-height: 240px; overflow: hidden; border: 1px solid var(--line); pointer-events: none; }
 .cap-preview .cap-scroll { overflow: hidden; padding: 10px 14px 12px; display: flex; flex-direction: column; justify-content: flex-end; }
 /* Panel lateral y pantallas estrechas: tipos de letra y colores en dos columnas. */
@@ -309,7 +308,6 @@ details.set-more > summary:hover { background: var(--panel-2); }
 .pair.colors { gap: 0; }
 .pair.colors > .set-row + .set-row { border-left: 1px solid var(--line); }
 input[type="color"] { flex: none; width: 46px; height: 32px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); cursor: pointer; }
-.set-actions { margin: 10px 6px 0; }
 .ws-side .pair.colors { grid-template-columns: 1fr; }
 .ws-side .pair.colors > .set-row + .set-row { border-left: 0; border-top: 1px solid var(--line); }
 
@@ -596,7 +594,6 @@ a.dl-btn:hover { filter: brightness(1.08); }
 .win .mk.in { position: static; flex: none; margin-left: 4px; display: inline-grid; vertical-align: middle; }
 .win-dev .mk { top: 50%; right: 6px; transform: translateY(-50%); }
 .win-file .mk, .win-menu .mk { top: 50%; right: -10px; transform: translateY(-50%); }
-.win-caption { margin: 6px 2px 0; font-size: 12.5px; color: var(--muted); text-align: center; }
 @media (prefers-reduced-motion: reduce) { .win-input i { animation: none; } }
 @media (max-width: 560px) {
   .cable-steps { grid-template-columns: repeat(4, auto); justify-content: start; }

@@ -13,6 +13,15 @@ export function saveRun(id, run, g = globalThis) {
   const keep = Object.entries(all).sort((a, b) => (a[1].date < b[1].date ? 1 : -1)).slice(0, MAX);
   try { g.localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(keep))); } catch (e) { /* sin almacenamiento */ }
 }
+// Prueba en curso: { part, step, text }. Solo sigue aquí si el navegador cerró la página a mitad (al recargarla o cerrarla
+// a propósito se borra). En sessionStorage: es de esta pestaña, así que otra que se abra mientras tanto no la ve.
+const UNFINISHED = 'ip.pruebas.curso';
+export function keepUnfinished(u, g = globalThis) {
+  try { if (u) g.sessionStorage.setItem(UNFINISHED, JSON.stringify(u)); else g.sessionStorage.removeItem(UNFINISHED); } catch (e) { /* sin almacenamiento */ }
+}
+export function takeUnfinished(g = globalThis) {
+  try { const u = JSON.parse(g.sessionStorage.getItem(UNFINISHED)); g.sessionStorage.removeItem(UNFINISHED); return u; } catch (e) { return null; }
+}
 export const packSegs = (segs) => segs.map((s) => [s.err, s.n]);
 const unpack = (a) => a.map(([err, n]) => ({ err, n }));
 

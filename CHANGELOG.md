@@ -2,6 +2,15 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.25.2] - 2026-12-23
+
+### La página de pruebas ya no se cierra en el celular por cargar Whisper
+- **La prueba solo usa la tarjeta gráfica donde la usa la aplicación.** En un celular Android con tarjeta gráfica descargaba Whisper (1,6 GB), que la aplicación nunca usa en celulares, y el navegador cerraba la página. Tampoco lo carga ya con 4 GB de memoria o menos. La regla de qué es un celular es ahora la misma en los dos sitios (`js/device.js`).
+- **Si el navegador cierra la página a mitad de la prueba, no se pierde lo medido.** Al volver a cargarla dice en qué paso se cerró y conserva las partes terminadas.
+- En un celular avisa de que mide el modelo del ordenador; la aplicación usa ahí uno más ligero.
+- La barra avanza mientras se descarga Whisper; antes se quedaba llena.
+- Prueba nueva: `bench/pruebas/celular.mjs`, con un celular simulado. No se ha medido en un celular real.
+
 ## [1.25.1] - 2026-12-23
 
 ### Más precisión con micrófono y sonido del equipo a la vez, sin auriculares

@@ -10,7 +10,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const GROUPS = [
   ['pruebas/reglas', 'dictado/reglas', 'idioma/etiquetas', 'traduccion/usted'],
   ['subtitulos/ajustes', 'subtitulos/historial', 'subtitulos/idiomas', 'subtitulos/muchas', 'subtitulos/orden', 'subtitulos/registros'],
-  ['subtitulos/sesion', 'volumen/navegador'],
+  ['subtitulos/sesion', 'volumen/navegador', 'pruebas/celular'],
 ];
 const run = (name) => new Promise((done) => {
   const t = Date.now(), p = spawn(process.execPath, [`bench/${name}.mjs`], { cwd: ROOT });

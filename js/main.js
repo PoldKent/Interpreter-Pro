@@ -1,4 +1,5 @@
 import { AudioCapture, Segmenter, DISPLAY, loopbackRank, isCable, requestDisplayAudio, deviceName } from './audio.js';
+import { MOBILE, LOW_MEMORY } from './device.js';
 import { shareKind, renderShareGuide, shareErrorText, shareErrorStep } from './share-guide.js';
 import { renderCablePage, levelMeter, CABLE_PAGES } from './cable-guide.js';
 import { Transcript } from './transcript.js';
@@ -85,10 +86,6 @@ const THEMES = {
   yellow: { textColor: '#ffd84d', bgColor: '#000000' },
   light: { textColor: '#111418', bgColor: '#f6f6f1' },
 };
-// Teléfonos y tabletas: no hay ventanas flotantes ni audio del sistema, solo el micrófono.
-const MOBILE = !!((navigator.userAgentData && navigator.userAgentData.mobile)
-  || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
-  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 document.body.dataset.mobile = String(MOBILE);
 // VB-Cable solo existe para Windows.
 const WIN = /Windows/.test(navigator.userAgent) && !MOBILE;
@@ -118,7 +115,6 @@ document.body.dataset.test = String(TEST_MODE);
 if (!TEST_MODE) { settings.engine = MOBILE ? 'moonshine' : 'kroko'; settings.mModel = 'base'; saveSettings(); }
 // Tarjeta gráfica útil para Whisper: WebGPU con un adaptador real (no emulado por la CPU) y respuesta en 3 s.
 // Equipos como el Zenbook UX32 (GeForce GT 620M, Windows 7, Chrome 109) no tienen WebGPU: nunca se intenta.
-const LOW_MEMORY = !!(navigator.deviceMemory && navigator.deviceMemory <= 4);
 let gpuCheck = null;
 // Adaptador WebGPU de este equipo (fabricante, arquitectura y modelo), para recordar si resultó lento.
 let gpuAdapterKey = '';

@@ -9,7 +9,7 @@ import { machineInfo, initPrecision, runPrecision, lockChoices, loadReferenceAud
 import { runReal, threadsText } from './bench-perf.js';
 import { stallText } from './bench-stalls.js';
 import { callScore } from './bench-ref-tr.js';
-import { lastRun, saveRun, packSegs, changes } from './bench-history.js';
+import { lastRun, saveRun, packSegs, changes, keepUnfinished, takeUnfinished } from './bench-history.js';
 import { CANDIDATES, runCandidate, closeEngines, chromeState, prepareChrome, appTranslator, chrf, clearlyBetter } from './mt-bench.js';
 import { MT_SENTENCES } from './mt-bench-data.js';
 import { savedThreads, saveKrokoThreads, autoThreads } from './kroko-models.js';
@@ -90,7 +90,15 @@ async function run() {
   document.addEventListener('visibilitychange', onHide);
 
   const blocks = [], failed = [];
+  // Si el navegador cierra la página (por falta de memoria, por ejemplo), al volver se sabe dónde fue y no se pierde lo medido.
+  let now = '', done = '';
+  const keep = () => keepUnfinished({ part: now, step: $('estado').textContent, text: done });
+  const keeping = setInterval(keep, 2000), leave = () => { clearInterval(keeping); keepUnfinished(null); };
+  window.addEventListener('pagehide', leave);
   for (const p of parts) {
+    now = p.name;
+    if (blocks.length) done = `${summary([], false, failed)}\n\n${blocks.join('\n\n')}\n`;
+    keep();
     $('barra').style.width = '0%'; $('parcial').textContent = '';
     const head = `##### ${p.name.toUpperCase()} #####\n`;
     cardOf(p.id).classList.add('ahora');
@@ -103,6 +111,7 @@ async function run() {
       blocks.push(`${head}No se pudo medir: ${errorText(e)}`);
     } finally { cardOf(p.id).classList.remove('ahora'); }
   }
+  leave(); window.removeEventListener('pagehide', leave);
   closeEngines();
   document.removeEventListener('visibilitychange', onHide);
   if (wake) wake.release().catch(() => {});
@@ -339,6 +348,7 @@ function summary(diff, stopped, failed) {
   const m = machine, { calm: r, use: u, mt } = res, g = state.corrected, lc = state.lc, out = [];
   out.push(`INTERPRETER PRO ${version} · PRUEBA ${full() ? 'COMPLETA' : 'RÁPIDA'} · ${dmy(day())}${window.chrome && window.chrome.webview ? ' · programa para Windows' : ''}`);
   out.push(`${m.so}, ${m.navegador}, ${m.nucleos} procesadores, ${m.memoria}${power ? `, ${power}` : ''}, tarjeta gráfica: ${m.webgpu === 'sí' ? m.adaptador : 'no'}${state.audioName !== 'referencia' ? `, audio propio (${state.audioName})` : ''}`);
+  if (m.movil) out.push('NOTA: en un celular la aplicación usa Moonshine; esta prueba mide Kroko, el modelo del ordenador.');
   if (r) {
     out.push(`SUBTÍTULOS (en calma): ${r.detail ? `error ${pct(r.detail.rate)}${r.detail.margin == null ? '' : ` ±${n1(r.detail.margin * 100)}`} (inglés ${pct(r.wer.en.rate)}, español ${pct(r.wer.es.rate)}); faltan ${r.detail.lost}, cambiadas ${r.detail.changed}, de más ${r.detail.extra}; cifras y negaciones ${r.detail.criticalOk}/${r.detail.critical}` : 'sin texto correcto'}. En vivo ${secs(r.engineLat.p50, 2)} (p90 ${secs(r.engineLat.p90, 2)}), en pantalla ${secs(r.screenLat.p50, 2)}, frase ${secs(r.finalLat.p50, 2)}. Carga ${n1(r.rtf.en, 2)}/${n1(r.rtf.es, 2)}, hilos ${r.threads.en}+${r.threads.es}, atraso máximo ${secs(r.maxLag)}.`);
     if (g && g.wer) out.push(`CON WHISPER: error ${pct(g.wer.global.rate)}, ${secs(g.phraseMsP50 / 1000, 2)} por frase${g.slow ? ' (demasiado lento: la aplicación no lo usa)' : ''}.`);
@@ -371,6 +381,18 @@ $('descargar').onclick = () => {
 };
 mountReportMail($('correo'), () => ({ subject: `Interpreter Pro: resultado de las pruebas (${day()})`, text: $('informe').value, file: fileName() }));
 
+// La página se cerró sola a mitad de la prueba anterior.
+function showUnfinished() {
+  const u = takeUnfinished();
+  if (!u || running) return;
+  const what = `La prueba anterior se cerró sola durante «${u.part}»${u.step ? ` (${u.step})` : ''}.`;
+  setStatus(`${what} ${u.text ? 'Lo medido hasta ese momento está abajo.' : 'No dio tiempo a medir nada.'} Lo más probable es que el navegador se quedara sin memoria: cierre otras pestañas y aplicaciones, y marque una sola parte cada vez.`);
+  const text = `${u.text ? `${u.text}\n` : `INTERPRETER PRO ${version}\n${machine.so}, ${machine.navegador}, ${machine.memoria}\n`}AVISO: ${what}`;
+  $('resumen').value = u.text ? `${u.text.split('\n\n')[0]}\nAVISO: ${what}` : text;
+  $('informe').value = text;
+  $('informe-caja').hidden = false;
+}
+
 // ---------- Arranque ----------
 
 (async function init() {
@@ -396,5 +418,7 @@ mountReportMail($('correo'), () => ({ subject: `Interpreter Pro: resultado de la
   $('ocupado-seguir').onclick = () => { $('ocupado').hidden = true; shared = true; run(); };
   $('ocupado-cancelar').onclick = () => { $('ocupado').hidden = true; releaseLock(); refresh(); setStatus('Listo.'); };
   $('descarga').textContent = `La primera vez descarga unos ${machine.webgpu === 'sí' ? '5 GB' : '275 MB'}.`;
+  $('movil').hidden = !machine.movil;
   await initPrecision(machine, (ok) => { audioReady = ok; refresh(); });
+  showUnfinished();
 }());

@@ -101,10 +101,13 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     }
   }
 
+  let picked = 0; // si se elige otra cosa mientras se lee un registro, gana lo último
   async function select(id) {
+    const n = ++picked;
     del.dataset.confirm = 'false'; // la confirmación era para lo que se veía antes
     if (id !== ALL) {
       const s = await getSession(id);
+      if (n !== picked) return;
       if (!s) { refresh(); return; }
       session = s;
     } else session = null;
@@ -126,6 +129,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     const rec = selected !== ALL && session;
     $('hist-heading').hidden = !!rec;
     $('hist-name').hidden = !rec;
+    $('hist-all').hidden = !rec;
     $('hist-dl-audio').hidden = !(rec && session.hasAudio);
     if (del.dataset.confirm !== 'true') delText.textContent = delLabel();
     if (rec) {
@@ -596,6 +600,8 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     select(ALL);
   });
 
+  $('hist-all').addEventListener('click', () => select(ALL));
+
   // Al mostrar la vista.
   async function show() {
     await refresh();
@@ -612,5 +618,5 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
   refresh();
   renderHead();
 
-  return { refresh, show, hide, select };
+  return { refresh, show, hide, select, showAll: () => { if (selected !== ALL || picked) select(ALL); } };
 }

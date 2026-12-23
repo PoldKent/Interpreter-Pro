@@ -1759,8 +1759,8 @@ function trackLine(line, removed = false) {
   const r = recordingOf(line);
   if (!r) return;
   r.track(line, removed);
-  if (r !== recording) r.save();
-  if (r === endedEmpty && r.lines.size && !running && !starting) showEnded(r);
+  const saved = r !== recording && r.save();
+  if (r === endedEmpty && r.lines.size && !running && !starting) { showEnded(r); saved.then(() => showFinished(r)); }
 }
 
 // Corrección que llega después de mostrar la frase: se cambia el texto en su sitio (si la frase está
@@ -1913,6 +1913,7 @@ const micRestart = onceEvery(RESTART_EVERY);
 async function start() {
   setStartDisabled(true);
   starting = true;
+  historyUI.showAll(); // el texto en vivo sigue debajo de «Todo el texto»
   showHome();
   if (closing) await closing;
   // La corrección de la traducción que no se pudo cargar se vuelve a intentar en cada sesión.
@@ -2020,11 +2021,19 @@ function resume() {
   showSession();
   setStatus(listeningText(), 'on');
 }
-// «Finalizar»: cierra el registro y muestra el texto en esta ventana, también si los subtítulos estaban en la flotante.
+// «Finalizar»: cierra el registro y muestra su texto en esta ventana, también si los subtítulos estaban en la flotante.
 function finish() {
   if (!running) return;
-  stop();
+  const rec = recording;
+  const closed = stop();
   showWorkspace();
+  if (rec) closed.then(() => showFinished(rec));
+}
+// Solo la sesión que acaba de terminar: «Copiar texto» y la descarga afectan a ese registro. Sin ninguna frase, un
+// registro de solo texto no se guarda y se queda «Todo el texto».
+function showFinished(rec) {
+  if (running || starting || !isWorkspace() || rec !== lastRecording || (rec.text && !rec.lines.size)) return;
+  historyUI.select(rec.id).catch((e) => console.warn('No se pudo abrir el registro:', e));
 }
 let endedEmpty = null; // registro que finalizó sin ninguna frase: la última puede llegar unos segundos después
 function showEnded(rec) {
@@ -2042,6 +2051,7 @@ function showSession() {
   showHome();
 }
 
+// Devuelve una promesa que se cumple con el registro ya guardado.
 function stop() {
   if (!paused) closePhrase();
   corrector.reset();
@@ -2051,8 +2061,9 @@ function stop() {
   // Se libera la captura (micrófono y sistema). Antes no se liberaba y, al pulsar Iniciar de nuevo, el audio
   // llegaba duplicado (dos capturas a la vez) y el texto salía sin sentido.
   // Si se vuelve a empezar enseguida, start() espera a `closing`: antes, el cierre podía apagar la captura nueva.
-  if (rec && rec.text) { capture.stop(); rec.stop().then(() => historyUI.refresh()); }
-  else if (rec) closing = rec.stop().catch((e) => console.warn('Al cerrar la grabación:', e)).then(() => { capture.stop(); closing = null; historyUI.refresh(); refreshUsage(); });
+  let closed = Promise.resolve();
+  if (rec && rec.text) { capture.stop(); closed = rec.stop().then(() => historyUI.refresh()); }
+  else if (rec) closed = closing = rec.stop().catch((e) => console.warn('Al cerrar la grabación:', e)).then(() => { capture.stop(); closing = null; refreshUsage(); return historyUI.refresh(); });
   else capture.stop();
   if (running) diag.sessionEnd();
   running = false;
@@ -2063,6 +2074,7 @@ function stop() {
   renderMeters({}, false);
   keepAwake(false);
   showEnded(rec);
+  return closed;
 }
 
 // ---------- Registros ----------

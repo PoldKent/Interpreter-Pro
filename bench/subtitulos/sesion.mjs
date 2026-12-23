@@ -59,7 +59,8 @@ const dur = await p.evaluate(async () => { // duración real del audio guardado
   return { audio: buf.duration, pos: m.audioPos(x, x.end) };
 });
 check(s.length === 1 && s[0].lines.map((l) => l.text).join() === 'Antes.,Después.' && s[0].bytes > 0, 'la pausa no parte el registro');
-check(Math.abs(dur.audio - dur.pos) < 0.7 && s[0].secs - dur.audio > 2.5 && s[0].lines[1].offset <= dur.audio, 'el audio no incluye la pausa y cada frase conserva su posición en él', JSON.stringify([dur, s]));
+check(Math.abs(dur.audio - dur.pos) < 0.7 && s[0].secs - dur.audio > 2.5 && s[0].lines[1].offset <= dur.audio + 0.15, // MediaRecorder recorta unas centésimas al pausar y al cerrar
+  'el audio no incluye la pausa y cada frase conserva su posición en él', JSON.stringify([dur, s]));
 check(await title(p) === 'Sesión finalizada' && await seen(p) === 'Iniciar' && await p.locator('#cover-show').innerText() === 'Ver el texto', '«Finalizar» vuelve a la portada, con el texto a un clic');
 await p.click('#cover-show');
 check(await p.locator('#ws-captions').innerText().then((t) => /Después\./.test(t)), '«Ver el texto» lo muestra');
@@ -130,7 +131,8 @@ await p.context().close();
   await p.goto('http://127.0.0.1:8147/'); await p.waitForFunction(() => window.__ip);
   await p.evaluate(() => { window.__ip.asr.load = async () => {}; });
   await p.waitForTimeout(300); await start(p); await p.waitForTimeout(100);
-  const lcLive = (lang, text) => p.evaluate(async ([lang, text]) => { window.__send({ type: 'lc', lang, text }); await new Promise((r) => setTimeout(r, 900)); window.__send({ type: 'lc', lang, text: text + ' más' }); await new Promise((r) => setTimeout(r, 200)); return (window.__ip.transcript.live || {}).text || ''; }, [lang, text]);
+  // El pitido del micrófono simulado puede cerrar la frase: su texto pasa entonces de «en vivo» a una línea pendiente.
+  const lcLive = (lang, text) => p.evaluate(async ([lang, text]) => { window.__send({ type: 'lc', lang, text }); await new Promise((r) => setTimeout(r, 900)); window.__send({ type: 'lc', lang, text: text + ' más' }); await new Promise((r) => setTimeout(r, 200)); const t = window.__ip.transcript; return [...t.lines.map((l) => l.text), t.live ? t.live.text : ''].join(' '); }, [lang, text]);
   const one = await lcLive('es', 'hola buenas tardes');
   await p.click('#bar-lang [data-value="auto"]'); await p.waitForTimeout(100);
   await p.click('#bar-lang [data-value="en"]'); await p.waitForTimeout(100);

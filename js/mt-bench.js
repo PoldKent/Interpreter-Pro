@@ -5,6 +5,7 @@
 //   trato: frases en inglés que quedaron en «tú» en lugar de «usted»;
 //   velocidad: mediana y p90 por frase, ya cargado el modelo.
 
+import { BIG_MODELS } from './device.js';
 import { MT_SENTENCES, keeps, usesTu } from './mt-bench-data.js';
 import { LocalMT } from './local-mt.js';
 import { polish } from './formal-es.js';
@@ -133,6 +134,7 @@ export function closeEngines() { if (llm) llm.eng.close(); llm = null; }
 async function llmEngine(m, tick) {
   if (llm && llm.key === m.id) return llm.ready;
   closeEngines();
+  if (!BIG_MODELS) throw new Error('no cabe en la memoria de este equipo');
   if (!(navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null))) throw new Error('necesita una tarjeta gráfica con WebGPU');
   const eng = new WorkerEngine(m, { id: m.id, dtype: m.dtype, device: 'webgpu' });
   const mine = { key: m.id, eng, ready: eng.load(tick).then(() => eng) };

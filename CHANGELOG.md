@@ -2,6 +2,13 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.25.3] - 2026-12-23
+
+### El celular no puede cargar Gemma en la página de pruebas
+- **Los modelos grandes quedan bloqueados en un celular o con 4 GB de memoria o menos.** En la 1.25.2 los traductores con Gemma y Qwen solo quedaban sin marcar; ahora no se pueden elegir y, si algo los pidiera, no se cargan.
+- **Android con «Sitio de escritorio» se reconoce como celular**, en la prueba y en la aplicación. Antes se tomaba por un ordenador con Linux y cargaba los modelos grandes.
+- **Una página de pruebas que quedó abierta se actualiza sola** al pulsar «Empezar» si hay una versión nueva. La versión se ve arriba.
+
 ## [1.25.2] - 2026-12-23
 
 ### La página de pruebas ya no se cierra en el celular por cargar Whisper

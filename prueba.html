@@ -19,142 +19,166 @@
   }).catch(function () { /* sin service worker: solo se mide Kroko en la CPU */ });
 }());
 </script>
+<link rel="stylesheet" href="css/captions.css">
 <style>
   /* Mismos colores que la aplicación (css/app.css). */
-  :root { color-scheme: dark; }
-  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.5; max-width: 860px; margin: 0 auto; padding: 24px; background: #0a0f19; color: #e7ecf3; }
+  :root { color-scheme: dark; --linea: #243048; --panel: #111827; --tenue: #93a1b5; --azul: #3b82f6; --bien: #4ade80; --justo: #fbbf24; --mal: #ff8a84; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; max-width: 960px; margin: 0 auto; padding: 24px 20px 64px; background: #0a0f19; color: #e7ecf3; }
   a { color: #8ab4ff; }
-  h1 { font-size: 1.5rem; }
-  h2 { font-size: 1.1rem; margin-top: 1.6em; }
-  .caja { border: 1px solid #243048; background: #111827; border-radius: 14px; padding: 16px; margin: 16px 0; }
-  .equipo { font-size: .9rem; opacity: .8; }
-  button { font: inherit; font-weight: 500; padding: 10px 18px; border-radius: 10px; border: 1px solid #243048; background: #182132; color: #e7ecf3; cursor: pointer; margin: 4px 6px 4px 0; }
-  button.primario { background: #3b82f6; color: #fff; border-color: #3b82f6; font-weight: 600; }
+  h1 { font-size: 1.7rem; line-height: 1.2; margin: 14px 0 4px; }
+  h2 { font-size: 1.1rem; margin: 0 0 8px; }
+  p { margin: 0 0 10px; }
+  .tenue, .nota { color: var(--tenue); }
+  .nota { font-size: .9rem; }
+  button { font: inherit; font-weight: 500; padding: 10px 18px; border-radius: 10px; border: 1px solid var(--linea); background: #182132; color: inherit; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: #3d4f73; }
+  button.primario { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 600; }
   button:disabled { opacity: .5; cursor: default; }
-  #barra-fondo { height: 10px; background: rgba(128,128,128,.25); border-radius: 6px; overflow: hidden; margin: 10px 0; }
-  #barra { height: 100%; width: 0; background: #3b82f6; transition: width .3s; }
-  #parcial { font-size: .85rem; opacity: .7; min-height: 2.4em; white-space: pre-wrap; }
-  textarea { background: #182132; color: #e7ecf3; border: 1px solid #243048; width: 100%; min-height: 320px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .85rem; border-radius: 8px; padding: 10px; box-sizing: border-box; }
-  ol { padding-left: 1.2em; }
-  .nota { font-size: .9rem; opacity: .85; }
-  fieldset.pruebas { border: 0; padding: 0; margin: 8px 0 4px; }
-  fieldset.pruebas legend { font-weight: 600; margin-bottom: 4px; }
-  fieldset.pruebas label { display: block; margin: 4px 0; }
-  .partes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 16px 0; }
-  .parte { display: flex; gap: 10px; align-items: flex-start; border: 1px solid #243048; background: #111827; border-radius: 14px; padding: 14px; cursor: pointer; }
-  .parte:has(input:checked) { border-color: #3b82f6; }
-  .parte:has(input:focus-visible) { outline: 2px solid #8ab4ff; outline-offset: 2px; }
-  .parte input { margin-top: 4px; flex: none; }
-  .parte small, .cand small, .tenue { color: #93a1b5; }
-  .parte small { display: block; }
-  details.opciones { border-top: 1px solid #243048; padding: 10px 0; }
-  details.opciones > summary, #det summary { cursor: pointer; font-weight: 600; }
-  label.cand { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; }
+  :focus-visible { outline: 2px solid #8ab4ff; outline-offset: 2px; }
+  .fila { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .caja { border: 1px solid var(--linea); background: var(--panel); border-radius: 14px; padding: 18px; margin: 16px 0; }
+
+  /* Duración */
+  .modos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; border: 0; padding: 0; margin: 20px 0 12px; }
+  .modos label { border: 1px solid var(--linea); background: var(--panel); border-radius: 12px; padding: 12px 14px; cursor: pointer; display: block; }
+  .modos label:has(input:checked) { border-color: var(--azul); background: #14213b; }
+  .modos label:has(input:focus-visible) { outline: 2px solid #8ab4ff; outline-offset: 2px; }
+  .modos input { position: absolute; opacity: 0; pointer-events: none; }
+  .modos small, .parte small { display: block; color: var(--tenue); }
+
+  /* Las tres preguntas: antes de medir, qué se mide; después, la respuesta. */
+  .partes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 0 0 16px; }
+  .parte { border: 1px solid var(--linea); background: var(--panel); border-radius: 14px; padding: 16px; }
+  .parte label { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; cursor: pointer; }
+  .parte input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--azul); flex: none; }
+  .parte.fuera { opacity: .5; }
+  .parte.ahora { border-color: var(--azul); }
+  .parte .cifra { font-size: 1.45rem; line-height: 1.25; font-weight: 700; margin: 10px 0 4px; }
+  .parte ul { margin: 0; padding: 0; list-style: none; font-size: .92rem; color: #c3ccda; }
+  .parte li { margin-top: 4px; }
+  .estado { font-size: .85rem; font-weight: 600; margin-top: 8px; }
+  .estado::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: currentColor; margin-right: 7px; }
+  [data-nivel="bien"] .estado, .mejor { color: var(--bien); }
+  [data-nivel="justo"] .estado { color: var(--justo); }
+  [data-nivel="mal"] .estado, .peor, .bajo { color: var(--mal); }
+  .igual { color: var(--tenue); }
+
+  #barra-fondo { height: 8px; background: rgba(128,128,128,.25); border-radius: 6px; overflow: hidden; margin: 4px 0 12px; }
+  #barra { height: 100%; width: 0; background: var(--azul); transition: width .3s; }
+  #parcial { font-size: .85rem; color: var(--tenue); min-height: 2.6em; }
+  #escena { display: grid; grid-template-columns: 1fr 320px; gap: 12px; margin-top: 12px; }
+  #escena video { width: 100%; border-radius: 10px; background: #000; display: block; }
+  #escena .cap { height: 180px; }
+  .aviso { border: 1px solid #d97706; background: rgba(217,119,6,.12); border-radius: 10px; padding: 12px 14px; margin-top: 12px; }
+  #correo { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
+  #correo .mail-st { flex-basis: 100%; }
+  #consejos ul { margin: 0; padding-left: 1.2em; }
+  #consejos li { margin: 6px 0; }
+  #cambios { list-style: none; margin: 0; padding: 0; }
+
+  details { border-top: 1px solid var(--linea); padding: 12px 0; }
+  details > summary { cursor: pointer; font-weight: 600; }
+  details[open] > summary { margin-bottom: 10px; }
+  .campo { display: block; margin: 10px 0; }
+  .campo.fila { display: flex; }
+  label.cand { display: flex; gap: 10px; align-items: baseline; padding: 5px 0; }
+  label.cand small { color: var(--tenue); }
+  textarea, input[type="text"], select { font: inherit; background: #182132; color: inherit; border: 1px solid var(--linea); border-radius: 8px; padding: 9px 10px; }
+  textarea, input[type="text"] { width: 100%; }
+  textarea { font: .85rem/1.5 ui-monospace, Menlo, Consolas, monospace; }
   .tabla { overflow-x: auto; }
   table { border-collapse: collapse; width: 100%; font-size: .9rem; }
-  th, td { border-bottom: 1px solid #243048; padding: 7px 8px; text-align: left; vertical-align: top; }
-  th { color: #93a1b5; font-weight: 600; }
+  th, td { border-bottom: 1px solid var(--linea); padding: 7px 8px; text-align: left; vertical-align: top; }
+  th { color: var(--tenue); font-weight: 600; }
   td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  tr.mejor td { background: rgba(74, 222, 128, .08); }
-  .bajo { color: #ff8a84; }
-  .veredicto { font-weight: 600; }
-  .aviso { border: 1px solid #d97706; background: rgba(217,119,6,.12); border-radius: 8px; padding: 4px 14px 10px; margin-top: 12px; }
+  tr.elegido td { background: rgba(74, 222, 128, .08); }
+  @media (max-width: 720px) { .partes { grid-template-columns: 1fr; } #escena { grid-template-columns: 1fr; } #escena video { max-width: 240px; } }
+  @media (prefers-reduced-motion: reduce) { #barra { transition: none; } }
 </style>
 </head>
 <body>
-<p class="nota"><a href="./">← Volver a Interpreter Pro</a></p>
+<a class="nota" href="./">← Volver a Interpreter Pro</a>
 <h1>Pruebas de este equipo</h1>
-<p>Elija qué medir y pulse «Empezar». Las partes se hacen una detrás de otra y al final hay <strong>un solo informe</strong> para copiar o enviar.</p>
+<p id="equipo" class="nota">Detectando el equipo…</p>
+
+<fieldset class="modos" id="modos">
+  <label><input type="radio" name="prueba" value="estandar" checked><strong>Rápida · unos 5 min</strong><small>Voces claras.</small></label>
+  <label><input type="radio" name="prueba" value="exigente"><strong>Completa · unos 12 min</strong><small>Acentos, ruido y teléfono. Busca además el ajuste más rápido.</small></label>
+</fieldset>
 
 <div class="partes" id="partes">
-  <label class="parte"><input type="checkbox" value="precision" checked><span><strong>Precisión y velocidad</strong><small>Cuántas palabras acierta y cuánto tarda el texto. Unos 2 minutos.</small></span></label>
-  <label class="parte"><input type="checkbox" value="rendimiento" checked><span><strong>Rendimiento</strong><small>Busca los ajustes con los que este equipo va más rápido, también al traducir. Unos 5 minutos.</small></span></label>
-  <label class="parte"><input type="checkbox" value="traduccion" checked><span><strong>Traducción</strong><small>Compara los traductores con 64 frases de llamadas. De 1 a 10 minutos, según el equipo.</small></span></label>
+  <section class="parte" data-parte="precision"><label>Subtítulos <input type="checkbox" value="precision" checked></label><small>¿Acierta las palabras y llegan a tiempo?</small><div class="respuesta"></div></section>
+  <section class="parte" data-parte="uso"><label>Uso real <input type="checkbox" value="uso" checked></label><small>¿Aguanta con un vídeo abierto y traduciendo?</small><div class="respuesta"></div></section>
+  <section class="parte" data-parte="traduccion"><label>Traducción <input type="checkbox" value="traduccion" checked></label><small>¿Qué traductor acierta más?</small><div class="respuesta"></div></section>
 </div>
 
 <div class="caja">
-  <div class="equipo" id="equipo">Detectando el equipo…</div>
   <p id="estado" role="status">Preparando…</p>
   <div id="progreso" hidden>
     <div id="barra-fondo"><div id="barra"></div></div>
     <div id="parcial"></div>
   </div>
-  <button class="primario" id="empezar" disabled>Empezar</button>
-  <button id="detener" hidden>Detener</button>
+  <div id="escena" hidden><div id="escena-texto"></div><div><video id="escena-video" muted playsinline></video><p class="nota">Vídeo de fondo, como tener YouTube abierto.</p></div></div>
+  <div class="fila">
+    <button class="primario" id="empezar" disabled>Empezar</button>
+    <button id="detener" hidden>Detener</button>
+    <span class="nota">Deje esta pestaña a la vista y no use el equipo mientras mide. <span id="descarga"></span></span>
+  </div>
   <div id="ocupado" class="aviso" hidden>
-    <p><strong>Hay otra pestaña de Interpreter Pro trabajando</strong> (escuchando o haciendo estas pruebas). Las dos compartirían el procesador, así que el retraso y la carga medidos no serían fiables.</p>
-    <p>Detenga o cierre la otra pestaña y pulse «Empezar» de nuevo. Si mide de todos modos, el informe lo indicará.</p>
-    <button id="ocupado-seguir">Medir de todos modos</button>
-    <button id="ocupado-cancelar">Cancelar</button>
+    <p><strong>Hay otra pestaña de Interpreter Pro trabajando.</strong> Ciérrela o deténgala: las dos comparten el procesador y la medida no sería fiable.</p>
+    <div class="fila"><button id="ocupado-seguir">Medir de todos modos</button><button id="ocupado-cancelar">Cancelar</button></div>
   </div>
-  <p class="nota">Mantenga esta pestaña a la vista y no use el equipo mientras mide. El audio no sale del equipo. La primera vez se descargan los modelos que falten: unos 225 MB para el texto y 50 MB para traducir; con tarjeta gráfica, además, 1,4 GB (Whisper) y 3,1 GB (Gemma 4).</p>
-
-  <details class="opciones" id="op-precision" data-parte="precision"><summary>Opciones de precisión: audio, música de fondo y Live Captions</summary>
-  <fieldset class="pruebas">
-    <legend>Qué prueba hacer</legend>
-    <label><input type="radio" name="prueba" value="estandar" checked> <strong>Estándar</strong> — 90 s, voces limpias.</label>
-    <label><input type="radio" name="prueba" value="exigente"> <strong>Exigente</strong> — 3 min: seis voces con acentos distintos, respuestas sin pausa, murmullo de sala de espera y una persona hablando por el altavoz del teléfono.</label>
-  </fieldset>
-  <button id="elegir">Usar mi propio audio…</button>
-  <p class="nota"><label><input type="checkbox" id="pausa" checked> Pausar los modelos en los silencios largos (como la aplicación)</label></p>
-  <p class="nota"><strong>Música de fondo</strong> (para probar la reducción de ruido): <button id="elegir-musica" type="button">Elegir música…</button> <span id="musica-nombre">ninguna</span>
-    <label>Volumen <select id="musica-nivel"><option value="no">sin música</option><option value="suave">suave (15 dB bajo la voz)</option><option value="media">media (8 dB bajo la voz)</option><option value="fuerte">fuerte (3 dB bajo la voz)</option></select></label></p>
-  <p class="nota"><label><input type="checkbox" id="limpiar"> Reducir el ruido y la música de fondo antes de transcribir (como «Reducir el ruido y la música de fondo del sonido del equipo» en la aplicación)</label></p>
-  <input type="file" id="archivo-musica" accept="audio/*,video/*" hidden>
-  <input type="file" id="archivo" accept="audio/*,video/*" hidden>
-  <div id="propio" hidden>
-    <p><label for="referencia"><strong>Texto correcto de su audio</strong> (opcional, para medir la precisión)</label></p>
-    <textarea id="referencia" style="min-height:140px" placeholder="Pegue aquí lo que se dice en el audio, palabra por palabra. Una frase por línea ayuda a separar el inglés del español; puede empezar una línea con «EN:» o «ES:» para fijar su idioma."></textarea>
-    <p class="nota">Sin el texto correcto se mide solo la velocidad, y el informe incluye lo que escribió cada uno para que pueda compararlos.</p>
-  </div>
-  <p class="nota"><label for="ruta"><strong>Cómo llegan las llamadas</strong> (opcional, aparece en el informe):</label><br>
-    <input type="text" id="ruta" style="width:100%" maxlength="300" placeholder="Por ejemplo: llamadas de Zendesk en los auriculares; micrófono de los auriculares con NoiseClear hacia CABLE Output"></p>
-  <div id="lc-caja" hidden>
-    <label><input type="checkbox" id="con-lc" checked> <strong>Medir también Live Captions</strong> con el mismo audio y al mismo tiempo</label>
-    <p class="nota">El audio sonará por los altavoces o auriculares predeterminados de Windows, que es lo que oye Live Captions. Mantenga el volumen audible y no reproduzca otros sonidos mientras dura la prueba.</p>
-  </div>
-  <p id="lc-fuera" class="nota">Para medir también Live Captions, abra esta prueba desde el programa de Interpreter Pro para Windows 11 (Ajustes › Opciones avanzadas › Pruebas de este equipo).</p>
-  </details>
-
-  <details class="opciones" id="op-traduccion" data-parte="traduccion"><summary>Opciones de traducción: qué traductores comparar</summary>
-    <div id="cands"></div>
-    <p class="nota" id="chrome-box"><button id="chrome-prep" type="button">Preparar el traductor de Chrome</button> <span id="chrome-st" class="tenue"></span><br>Chrome pide un clic para descargar cada sentido. Púlselo hasta que los dos digan «listo».</p>
-  </details>
 </div>
 
-<div class="caja" id="res-rendimiento" hidden>
-  <h2>Rendimiento</h2>
-  <p id="perf-veredicto" class="veredicto"></p>
-  <button id="perf-aplicar" class="primario" hidden>Usar este ajuste en Interpreter Pro</button>
-  <button id="perf-auto" hidden>Volver al ajuste automático</button>
-  <span id="perf-st" class="tenue" role="status"></span>
-  <div class="tabla"><table id="perf-tabla">
-    <thead><tr><th>Hilos</th><th>Traduciendo</th><th class="num">Carga</th><th class="num">Texto en vivo</th><th class="num">p90</th><th class="num">Frase definitiva</th><th class="num">Traducción</th></tr></thead>
-    <tbody></tbody>
-  </table></div>
-  <p class="nota">Carga: cuánto trabaja el modelo más ocupado. Por debajo de 1 sigue el habla; cuanto más baja, más margen para los demás programas.</p>
+<div class="caja" id="consejos" hidden><h2>Qué conviene hacer</h2><ul></ul>
+  <div class="fila"><button id="perf-aplicar" class="primario" hidden>Usar el ajuste más rápido</button><button id="perf-auto" hidden>Volver al ajuste automático</button><span id="perf-st" class="tenue" role="status"></span></div>
 </div>
-
-<div class="caja" id="res-traduccion" hidden>
-  <h2>Traducción</h2>
-  <p id="mt-veredicto" class="veredicto"></p>
-  <div class="tabla"><table id="mt-tabla">
-    <thead><tr><th>Traductor</th><th class="num">Precisión</th><th class="num">EN → ES</th><th class="num">ES → EN</th><th class="num">Datos</th><th class="num">En «tú»</th><th class="num">Por frase</th><th class="num">p90</th><th>Estado</th></tr></thead>
-    <tbody></tbody>
-  </table></div>
-  <p class="nota">Precisión: parecido con una traducción de referencia, de 0 a 100; sirve para comparar traductores entre sí. Datos: cifras, dosis, correos, teléfonos y direcciones que se conservan. En «tú»: frases que tutean en lugar de tratar de usted.</p>
-  <details id="det"><summary>Ver todas las traducciones</summary><div class="tabla" id="frases"></div></details>
-</div>
+<div class="caja" id="cambios-caja" hidden><h2>Frente a la vez anterior</h2><ul id="cambios"></ul></div>
 
 <div class="caja" id="informe-caja" hidden>
-  <h2>Informe</h2>
-  <p class="nota">Cópielo o descárguelo y envíelo por correo o por el chat del proyecto.</p>
-  <textarea id="informe" readonly aria-label="Informe"></textarea>
-  <button id="copiar">Copiar el informe</button>
-  <button id="descargar">Descargar</button>
-  <button id="descargar-piezas" hidden>Descargar datos del corte de idioma</button>
+  <h2>Enviar el resultado</h2>
+  <div class="fila"><button id="copiar" class="primario">Copiar el resumen</button><button id="descargar">Descargar el informe completo</button></div>
+  <p class="nota" style="margin-top:10px">El resumen cabe en el chat. El informe completo lleva todo el texto reconocido.</p>
   <div id="correo"></div>
+  <details><summary>Ver el resumen</summary><textarea id="resumen" readonly rows="14" aria-label="Resumen"></textarea></details>
+  <details><summary>Ver el informe completo</summary><textarea id="informe" readonly rows="20" aria-label="Informe completo"></textarea></details>
 </div>
+
+<details id="res-rendimiento" hidden><summary>Ajustes de velocidad comparados</summary>
+  <div class="tabla"><table id="perf-tabla">
+    <thead><tr><th>Hilos</th><th class="num">Carga</th><th class="num">Audio saltado</th><th class="num">Texto en vivo</th><th class="num">Los más lentos</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+  <p class="nota">Con el vídeo y la traducción a la vez. Carga: por encima de 1, el equipo no sigue el habla.</p>
+</details>
+<details id="res-traduccion" hidden><summary>Traductores comparados, frase a frase</summary>
+  <div class="tabla"><table id="mt-tabla">
+    <thead><tr><th>Traductor</th><th class="num">Precisión (0 a 100)</th><th class="num">Al español</th><th class="num">Al inglés</th><th class="num">Datos conservados</th><th class="num">Tutea</th><th class="num">Por frase</th><th>Estado</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+  <div class="tabla" id="frases"></div>
+</details>
+
+<details id="op-precision"><summary>Usar mi propio audio y otras opciones</summary>
+  <div class="fila"><button id="elegir">Elegir un audio…</button><span class="nota">No sale de este equipo.</span></div>
+  <div id="propio" hidden>
+    <label class="campo">Texto correcto del audio (opcional)<textarea id="referencia" rows="6" placeholder="Una frase por línea. Puede empezar con «EN:» o «ES:»."></textarea></label>
+  </div>
+  <div id="lc-caja" hidden><label class="campo"><input type="checkbox" id="con-lc" checked> Comparar con Live Captions. El audio sonará por los altavoces.</label></div>
+  <p id="lc-fuera" class="nota" style="margin-top:10px">Para comparar con Live Captions, abra esta página desde el programa para Windows 11.</p>
+  <div class="campo fila">Música de fondo <button id="elegir-musica" type="button">Elegir…</button> <span id="musica-nombre" class="tenue">ninguna</span>
+    <select id="musica-nivel" aria-label="Volumen de la música"><option value="no">sin música</option><option value="suave">suave</option><option value="media">media</option><option value="fuerte">fuerte</option></select></div>
+  <label class="campo"><input type="checkbox" id="limpiar"> Reducir el ruido antes de transcribir</label>
+  <label class="campo">Cómo llegan sus llamadas (opcional, sale en el informe)<input type="text" id="ruta" maxlength="300" placeholder="Por ejemplo: Zendesk en los auriculares"></label>
+  <input type="file" id="archivo-musica" accept="audio/*,video/*" hidden>
+  <input type="file" id="archivo" accept="audio/*,video/*" hidden>
+</details>
+<details id="op-traduccion"><summary>Elegir los traductores</summary>
+  <div id="cands"></div>
+  <p class="nota" id="chrome-box"><button id="chrome-prep" type="button">Preparar el traductor de Chrome</button> <span id="chrome-st"></span><br>Púlselo hasta que los dos sentidos digan «listo».</p>
+</details>
 
 <script type="module" src="js/bench-page.js"></script>
 </body>

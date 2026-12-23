@@ -51,8 +51,7 @@ export async function sendReport({ subject, text, file, type = 'text/plain', gma
 // { subject, text, file, type } en el momento del clic.
 export function mountReportMail(box, get) {
   box.classList.add('mail-box');
-  box.innerHTML = `<p class="nota">También puede enviar el informe por correo a <strong>${REPORT_EMAIL}</strong>.</p>
-    <button type="button" data-mail="app">✉ Enviar por correo</button>
+  box.innerHTML = `<button type="button" data-mail="app">Enviar por correo</button>
     <button type="button" data-mail="gmail">Abrir en Gmail</button>
     <p class="nota mail-st" role="status" hidden></p>`;
   const st = box.querySelector('.mail-st');

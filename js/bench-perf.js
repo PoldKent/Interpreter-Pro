@@ -1,20 +1,23 @@
-// Parte «Rendimiento» de la página de pruebas (prueba.html): busca el reparto de hilos con el que ESTE equipo va más
-// desahogado y mide cuánto le cuesta traducir a la vez. Pensada para portátiles antiguos (la Zenbook UX32VD: 2 núcleos
-// y 4 hilos), donde el modelo de español ocupa casi un núcleo.
-//
-// Cada medición pasa los primeros 44 s de la prueba estándar por el mismo camino que la aplicación, al ritmo real
-// (js/bench-live.js). El reparto actual se mide al principio y al final: la diferencia entre las dos es lo que varía el
-// equipo por sí solo (calor, otros programas), y una mejora menor que eso no se tiene en cuenta.
-// El texto no cambia con los hilos: solo la rapidez.
+// Parte «Uso real» de la página de pruebas (prueba.html): repite el mismo audio con lo que hay abierto en una llamada de
+// verdad. En calma, un portátil antiguo parece sobrado (carga 0,5) y en la llamada real, con un vídeo de YouTube en otra
+// pestaña y la traducción activada, se queda sin procesador (0,95) y se salta palabras. Aquí se hace todo a la vez:
+//   · los dos modelos, saltando lo atrasado con las mismas reglas que la aplicación (APP_LATE_S, DualStream.relief);
+//   · la traducción de cada frase, con el traductor que usa la aplicación en este equipo;
+//   · los subtítulos de la aplicación, dibujados en la página;
+//   · un vídeo VP9 de 1280 × 720, como los de YouTube (audio/video-de-fondo.webm), siempre el mismo.
+// La diferencia con la medición en calma son las palabras que cuesta usar el equipo. Los repartos de hilos también se
+// comparan con esa carga: sin ella, dos que se comportan muy distinto parecen iguales.
 
-import { runLive } from './bench-live.js';
+import { runLive, APP_LATE_S } from './bench-live.js';
 import { krokoThreads } from './kroko-models.js';
-import { baseEngine, chromeState } from './mt-bench.js';
+import { missingWords } from './bench-score.js';
 
 const SR = 16000;
-export const CLIP_S = 44.2; // hasta la pausa que sigue a la sexta frase
-const MIN_GAIN = 0.1;       // mejora mínima (10 %) para recomendar un cambio
-const LAG_SLACK = 1.05;     // el retraso no puede empeorar más de un 5 %
+export const CLIP_S = 44.2;     // hasta la pausa que sigue a la sexta frase de la prueba estándar
+export const REAL_MAX_S = 180;  // de un audio propio más largo, solo el principio
+const MIN_GAIN = 0.1;           // mejora mínima (10 %) para recomendar otro reparto
+const LAG_SLACK = 1.05;         // el texto no puede llegar más de un 5 % más tarde
+const SKIP_S = 1;               // segundos saltados de menos que ya son una mejora
 
 const same = (a, b) => a.en === b.en && a.es === b.es;
 export const threadsText = (t) => `inglés ${t.en}, español ${t.es}`;
@@ -27,75 +30,88 @@ export function threadOptions(current, cores, isolated) {
   return all.filter((t) => !same(t, current));
 }
 
-const pctl = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * p))] : null; };
 const mean = (a) => a.reduce((n, x) => n + x, 0) / a.length;
 
-// rows: mediciones sin traducción, con la actual en primer y último lugar. Devuelve { current, drift, best, gain }.
+// rows: mediciones con la carga puesta, con el reparto actual en primer y último lugar. Primero cuenta no perder audio;
+// si ninguno pierde, gana el que menos ocupa el procesador. Devuelve { load, skipped, drift, best, gain }.
 export function decide(rows) {
   const ok = rows.filter((r) => !r.incomplete);
   const cur = ok.filter((r) => r.current);
   if (!cur.length) return null;
-  const load = mean(cur.map((r) => r.rtf.max)), p90 = mean(cur.map((r) => r.live.p90));
-  const lag = Math.max(...cur.map((r) => r.maxLag));
+  const load = mean(cur.map((r) => r.rtf.max)), p90 = mean(cur.map((r) => r.live.p90)), lost = mean(cur.map((r) => r.skipped));
+  const noise = Math.max(SKIP_S, cur.length > 1 ? 1.5 * Math.abs(cur[0].skipped - cur[1].skipped) : 0);
   const drift = cur.length > 1 ? Math.abs(cur[0].rtf.max - cur[1].rtf.max) / load : 0;
-  const good = ok.filter((r) => !r.current && r.live.p90 <= p90 * LAG_SLACK && r.maxLag <= lag + 0.5).sort((a, b) => a.rtf.max - b.rtf.max)[0];
+  const good = ok.filter((r) => !r.current && r.live.p90 <= p90 * LAG_SLACK && r.skipped <= lost + 0.1)
+    .sort((a, b) => (Math.abs(a.skipped - b.skipped) >= SKIP_S ? a.skipped - b.skipped : a.rtf.max - b.rtf.max))[0];
   const gain = good ? 1 - good.rtf.max / load : 0;
-  return { load, p90, drift, best: good && gain >= Math.max(MIN_GAIN, 1.5 * drift) ? good : null, gain };
+  const clear = good && (lost - good.skipped >= noise || gain >= Math.max(MIN_GAIN, 1.5 * drift));
+  return { load, p90, skipped: lost, drift, best: clear ? good : null, gain };
 }
 
-// audio: referencia estándar completa (16 kHz). onStep(texto, fracción total); onRow(fila) al terminar cada medición.
-export async function runPerf({ audio, onStep, onRow = () => {}, signal }) {
-  const clip = audio.slice(0, Math.round(CLIP_S * SR));
-  const current = { en: krokoThreads('en'), es: krokoThreads('es') };
-  const options = threadOptions(current, navigator.hardwareConcurrency || 1, !!self.crossOriginIsolated);
-  const plan = [{ threads: current, current: true }, ...options.map((threads) => ({ threads }))];
-  if (options.length) plan.push({ threads: current, current: true, repeat: true });
-  // La traducción se mide con el reparto recomendado: es como quedaría la aplicación.
-  const bases = ['firefox'];
-  if ((await chromeState()).ok) bases.push('chrome');
-  const total = plan.length + bases.length;
-  const rows = [];
-  let step = 0;
+// ¿Aguanta el equipo una llamada con todo abierto? Un vídeo a tirones también cuenta: el equipo tiene que seguir siendo
+// cómodo para trabajar. missing: parte de las palabras que se pierden respecto a la calma.
+export function realLevel({ rtf, maxLag, skipped, seconds, missing = 0, incomplete, videoLost = 0 }) {
+  if (incomplete || skipped.total > seconds * 0.05 || missing > 0.05) return 'mal';
+  if (skipped.total > 0.5 || missing > 0.02 || rtf.max >= 0.8 || maxLag > 3 || videoLost > 0.1) return 'justo';
+  return 'bien';
+}
 
-  const measure = async (p, translate) => {
-    const name = `${step + 1} de ${total}: hilos ${threadsText(p.threads)}${translate ? `, traduciendo con ${translate.name}` : p.repeat ? ' (repetición)' : p.current ? ' (los actuales)' : ''}`;
-    onStep(`Rendimiento, medición ${name}. Preparando…`, step / total);
-    const jobs = [], waits = [], trMs = [];
-    let queue = Promise.resolve();
-    const r = await runLive({
-      audio: clip, segments: [], useThreads: p.threads, signal,
-      onLoad: (m) => { if (m.type === 'progress' && m.status !== 'done' && m.loaded && m.total) onStep(`Rendimiento, medición ${name}. Preparando los modelos…`, step / total); },
-      onProgress: (f) => onStep(`Rendimiento, medición ${name}. Mantenga esta pestaña a la vista y no use el equipo.`, (step + f) / total),
-      // Como la aplicación: una frase detrás de otra, en cuanto cada una es definitiva.
-      onLine: translate && ((line) => {
-        const at = performance.now();
-        queue = queue.then(async () => {
-          const a = performance.now();
-          await translate.engine.translate(line);
-          trMs.push(performance.now() - a); waits.push(performance.now() - at);
-        }).catch((e) => { jobs.push(String(e && e.message || e)); });
-      }),
-    });
-    await queue;
-    step++;
-    const row = { ...p, translate: translate ? translate.name : '', rtf: r.rtf, live: r.engineLat, final: r.finalLat, maxLag: r.maxLag, loadS: r.loadS, incomplete: r.incomplete,
-      tr: translate ? { p50: pctl(waits, 0.5), p90: pctl(waits, 0.9), n: waits.length, error: jobs[0] || '' } : null };
-    rows.push(row); onRow(row);
-    return row;
+// Vídeo de fondo: siempre el mismo trabajo para el procesador. Devuelve { stop() → parte de fotogramas perdidos o null }.
+async function playVideo(video) {
+  const url = URL.createObjectURL(await (await fetch('audio/video-de-fondo.webm')).blob());
+  video.src = url; video.muted = true; video.loop = true;
+  await video.play();
+  const count = () => { const q = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null; return q && { all: q.totalVideoFrames, lost: q.droppedVideoFrames }; };
+  const a = count();
+  return { stop() {
+    const b = count(); video.pause(); video.removeAttribute('src'); video.load(); URL.revokeObjectURL(url);
+    return a && b && b.all > a.all ? (b.lost - a.lost) / (b.all - a.all) : null;
+  } };
+}
+
+// audio: 16 kHz; segments: texto correcto (o []); calm: medición en calma del mismo audio (o null); translator:
+// { name, translate(línea) }; stage: { video, captions }; late: si la aplicación se salta lo atrasado en este equipo;
+// search: comparar repartos de hilos si el equipo no va sobrado. onStep(texto, fracción).
+export async function runReal({ audio, segments, calm, translator, stage, settings, late = true, search = false, onStep, signal }) {
+  const current = { en: krokoThreads('en'), es: krokoThreads('es') };
+  const measure = async (x, segs, threads, label, from, to) => {
+    onStep(`${label}: preparando…`, from);
+    let video = null, videoError = '', run;
+    try {
+      run = await runLive({
+        audio: x, segments: segs, useThreads: threads, signal, late: late ? APP_LATE_S : 0,
+        captions: { root: stage.captions, settings }, translate: translator && translator.translate,
+        beforePlay: async () => { try { video = await playVideo(stage.video); } catch (e) { videoError = String(e && e.message || e); } },
+        onProgress: (f) => onStep(label, from + (to - from) * f),
+      });
+    } finally { if (video) video = { lost: video.stop() }; }
+    return { ...run, videoLost: video ? video.lost : null, videoError };
   };
 
-  for (const p of plan) await measure(p, null);
-  const d = decide(rows);
-  const threads = d && d.best ? d.best.threads : current;
-  for (const base of bases) {
-    const name = base === 'chrome' ? 'Chrome' : 'Firefox Translations';
-    onStep(`Rendimiento: preparando ${name}…`, step / total);
-    let engine;
-    try {
-      engine = await baseEngine(base, (t) => onStep(`Rendimiento: ${name}, ${t}`, step / total));
-      for (const [lang, text] of [['en', 'Good morning.'], ['es', 'Buenos días.']]) await engine.translate({ lang, text });
-    } catch (e) { step++; const row = { threads, translate: name, error: String(e && e.message || e) }; rows.push(row); onRow(row); continue; }
-    await measure({ threads }, { name, engine });
+  const own = audio.length > REAL_MAX_S * SR && !segments.length;
+  const clip = own ? audio.slice(0, REAL_MAX_S * SR) : audio;
+  const share = search ? 0.45 : 1;
+  const r = await measure(clip, segments, current, 'Uso real: escuchando, traduciendo y con un vídeo abierto', 0, share);
+  const out = { ...r, current, translator: translator ? translator.name : '', calm: calm ? { rtf: calm.rtf, detail: calm.detail } : null, rows: [], best: null };
+  if (calm && calm.lines.length) {
+    const end = clip.length / SR;
+    out.vsCalm = missingWords(calm.lines.filter((l) => l.end <= end + 0.5), r.lines);
   }
-  return { rows, current, options: options.length, ...(d || { best: null, drift: 0, gain: 0, load: null }) };
+  // Palabras que cuesta el equipo ocupado: con texto correcto, los errores de más; si no, las que faltan y en calma estaban.
+  out.missing = r.detail && calm && calm.detail ? Math.max(0, r.detail.rate - calm.detail.rate) : out.vsCalm && out.vsCalm.words ? out.vsCalm.lost / out.vsCalm.words : 0;
+  out.level = realLevel({ ...r, missing: out.missing });
+
+  const options = threadOptions(current, navigator.hardwareConcurrency || 1, !!self.crossOriginIsolated);
+  out.searchable = options.length > 0;
+  if (search && options.length && (out.level !== 'bien' || r.rtf.max >= 0.5)) {
+    const plan = [{ threads: current, current: true }, ...options.map((threads) => ({ threads })), { threads: current, current: true, repeat: true }];
+    for (const [i, p] of plan.entries()) {
+      const at = (k) => share + (1 - share) * k / plan.length;
+      const x = await measure(audio.slice(0, Math.round(CLIP_S * SR)), [], p.threads, `Buscando el ajuste más rápido (${i + 1} de ${plan.length})`, at(i), at(i + 1));
+      out.rows.push({ ...p, rtf: x.rtf, live: x.engineLat, final: x.finalLat, maxLag: x.maxLag, skipped: x.skipped.total, incomplete: x.incomplete });
+    }
+    Object.assign(out, { search: decide(out.rows) });
+    out.best = out.search && out.search.best;
+  }
+  return out;
 }

@@ -2,6 +2,21 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.25.0] - 2026-12-23
+
+### Pruebas de este equipo: miden el uso real y se entienden
+- **Parte nueva, «Uso real».** Repite el audio con lo que hay abierto en una llamada: la traducción, los subtítulos dibujados y un vídeo como los de YouTube, y se salta lo atrasado con las mismas reglas que la aplicación. Antes se medía con el equipo en calma: un portátil salía con una carga de 0,50 y 0,57, y en la llamada real llegaba a 0,95 y se saltaba 63 s. En el servidor, con el procesador limitado a 0,7 núcleos, la carga del modelo más ocupado pasa de 0,37 en calma a 0,59 en uso real, y el vídeo pierde el 22 % de las imágenes.
+- **Los repartos de hilos se comparan con esa carga.** En ese mismo servidor limitado, un hilo por modelo da 0,50 a 0,59, y dos en español, 0,93. Sustituye a la parte «Rendimiento» y solo busca en la prueba completa y si el equipo no va sobrado.
+- **Dice qué falla.** Palabras que faltan, cambiadas y de más; cifras y negaciones conservadas; confusiones más frecuentes; palabras en vivo que cambian después de mostrarse. También puntúa la traducción de la llamada y la que saldría con subtítulos perfectos, para saber si hay que mejorar los subtítulos o el traductor (en el servidor, 72,2 y 80,9 de 100 con la prueba rápida).
+- **Compara con la vez anterior** en el mismo equipo y con el mismo audio. En la precisión solo dice «mejor» o «peor» si la diferencia no puede ser casualidad (remuestreo por frases, 95 %).
+- **Página más corta:** dos duraciones, tres preguntas con su respuesta en la misma tarjeta y «Qué conviene hacer». Las opciones quedan plegadas.
+- **Resumen de unos 800 caracteres** para el chat; el informe completo se descarga aparte. Las frases traducidas van de peor a mejor.
+- Se quitan del informe los experimentos ya decididos: márgenes del corte de idioma, regla anterior de Whisper y la nota de las 48 frases antiguas.
+- El retraso en pantalla se calculaba con el efecto palabra a palabra anterior a la 1.23.0; ahora usa el actual.
+- La carga se calcula por bloque escuchado, como en Información técnica.
+- Para el desarrollo: `bench/rapidas.mjs` lanza las 12 pruebas que no necesitan modelos, también en cada cambio propuesto en GitHub. Nuevas: `bench/pruebas/reglas.mjs`, y en `bench/pruebas/navegador.mjs`, un equipo saturado simulado.
+- No medido: un portátil antiguo real y una tarjeta gráfica. «Uso real» no incluye la corrección de Whisper ni la de Gemma. No cambia el reconocimiento ni la aplicación.
+
 ## [1.24.2] - 2026-12-23
 
 ### Menos procesador en los portátiles modestos

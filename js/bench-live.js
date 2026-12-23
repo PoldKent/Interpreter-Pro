@@ -9,13 +9,19 @@ import { analyze } from './bench-stalls.js';
 import { watchCpu } from './slowdown.js';
 import { Segmenter } from './audio.js';
 import { DualStream } from './kroko.js';
-import { SEGMENTATION, wer, spellNumbers, turnVariants } from './bench-core.js';
+import { SEGMENTATION, wer, spellNumbers } from './bench-core.js';
+import { detail, erased } from './bench-score.js';
+import { CaptionsView } from './captions-view.js';
 import { krokoThreads } from './kroko-models.js';
 import { SilenceGate } from './silence-gate.js';
 
 const SR = 16000;
 const BLOCK = 1600; // 0,1 s, como la captura
 const MIN_VOICED = 15; // igual que main.js
+// Como LATE_S de main.js: con más audio que este esperando, la aplicación salta a lo más reciente (bench/pruebas comprueba
+// que coincidan).
+export const APP_LATE_S = 1.3;
+const BLOCK_S = 1.28; // audio de cada bloque de los modelos
 const TAIL_BLOCKS = 25; // 2,5 s de silencio al final para que se cierre la última frase
 
 const pctl = (a, p) => { const s = a.slice().sort((x, y) => x - y); return s.length ? +s[Math.min(s.length - 1, Math.floor(s.length * p))].toFixed(2) : null; };
@@ -37,6 +43,7 @@ class TyperModel {
     if (!count) { this.words = 0; this.shown = 0; return; }
     if (this.shown > count) this.shown = count;
     this.words = count;
+    this.last = Math.max(this.last, now - 150); // el tiempo sin palabras por mostrar no cuenta
     this.tick(now);
   }
   // Fin de frase: el texto provisional completo pasa a la lista (se ve entero al momento).
@@ -46,10 +53,30 @@ class TyperModel {
     if (backlog <= 0) return;
     const interval = backlog >= 10 ? 55 : backlog >= 5 ? 90 : 150;
     if (now - this.last < interval) return;
-    const n = Math.min(this.words, this.shown + (backlog > 20 ? 3 : backlog > 12 ? 2 : 1));
+    const due = this.last ? Math.floor((now - this.last) / interval) : 1;
+    const n = Math.min(this.words, this.shown + due * (backlog > 20 ? 3 : backlog > 12 ? 2 : 1));
     for (let i = this.shown; i < n; i++) this.onReveal(i, now);
     this.shown = n; this.last = now;
   }
+}
+
+// Los subtítulos de la aplicación, dibujados de verdad en `root` (también cuestan procesador), sin tocar el historial.
+class Subtitles {
+  constructor(root, settings) {
+    this.lines = []; this.live = null; this.fn = null;
+    this.view = new CaptionsView(root, this, settings);
+  }
+  subscribe(fn) { this.fn = fn; return () => { this.fn = null; }; }
+  emit(ev) { if (this.fn) this.fn(ev); }
+  show(live) { this.live = live; this.emit({ type: 'live', live }); }
+  add(part) {
+    const line = { id: this.lines.length + 1, t: Date.now(), lang: part.lang, text: part.text };
+    this.lines.push(line); this.live = null;
+    this.emit({ type: 'add', line, clearLive: true });
+    return line;
+  }
+  translated(line, text) { line.tr = text; this.emit({ type: 'tr', line }); }
+  destroy() { this.view.destroy(); }
 }
 
 // Momento (segundos de audio) en que empieza cada palabra del texto provisional, a partir de las piezas del modelo.
@@ -70,10 +97,13 @@ function wordTimes(toks) {
 // idlePause: pausa de los modelos en los silencios largos, igual que la aplicación (js/silence-gate.js).
 // feed: audio que reciben los modelos si es distinto del que suena (por ejemplo, el mismo audio con reducción de
 // ruido); misma longitud que audio. Live Captions oye siempre `audio`.
-// useThreads: { en, es } hilos de cada modelo (si no, los de la aplicación); onLine({ text, lang }): cada frase
-// definitiva en cuanto aparece; signal: AbortSignal para detener la prueba.
+// late: segundos de audio atrasado a partir de los que se salta a lo más reciente, como la aplicación sin tarjeta gráfica
+// (0: no se salta nada, para medir la precisión con todo el audio). captions: { root, settings } para dibujar los
+// subtítulos de la aplicación. translate(línea): traduce cada frase definitiva, una detrás de otra.
+// useThreads: { en, es } hilos de cada modelo (si no, los de la aplicación);
+// signal: AbortSignal para detener la prueba.
 export async function runLive({ audio, feed = null, segments, onLoad, onProgress, collectAudio = false, play = false, beforePlay = null, onStart = null, idlePause = true,
-  useThreads = null, onLine = null, signal = null }) {
+  useThreads = null, signal = null, late = 0, captions = null, translate = null }) {
   const t0 = performance.now();
   if (signal) signal.throwIfAborted();
   const workers = {}, threads = { en: 1, es: 1 };
@@ -106,10 +136,15 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
   const loadS = (performance.now() - t0) / 1000;
   if (beforePlay) await beforePlay();
 
+  if (late) for (const w of Object.values(workers)) w.postMessage({ type: 'late', seconds: late });
+
   // 2. Reproducción al ritmo real.
   const seg = new Segmenter(SEGMENTATION);
   let dual = new DualStream(['en', 'es']);
-  const pieces = []; dual.log = pieces; // piezas de cada frase definitiva, para el corte de idioma experimental
+  const skipped = { en: 0, es: 0 }, skips = []; // audio que se saltó por falta de procesador
+  const subs = captions ? new Subtitles(captions.root, captions.settings) : null;
+  const tr = { ms: [], shown: [], lines: [], error: '' };
+  let trQueue = Promise.resolve();
   const synced = { en: true, es: true }; // falso desde que se pide un reinicio hasta que el modelo lo confirma
   const lines = [];
   const engineLat = [], screenLat = [], finalLat = [];
@@ -130,10 +165,19 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
   const wall = () => (now() - start) / 1000; // segundos desde que empezó a «sonar» el audio
   typer.onReveal = (i, at) => { if (i < liveTimes.length) screenLat.push((at - start) / 1000 - toReal(liveTimes[i])); };
 
+  const newLine = (part, end) => {
+    lines.push({ text: part.text, lang: part.lang, end });
+    const row = subs && subs.add(part);
+    if (translate) trQueue = trQueue.then(async () => {
+      const a = now(), text = await translate(part);
+      tr.ms.push(now() - a); tr.shown.push(wall() - end); tr.lines.push({ lang: part.lang, text });
+      if (row) subs.translated(row, text);
+    }).catch((e) => { tr.error = tr.error || String(e && e.message || e); });
+  };
   const deliver = () => {
     for (const p of dual.ready()) {
       if (p.text) {
-        for (const part of (p.parts.length ? p.parts : [{ text: p.text, lang: p.lang }])) { lines.push(part); if (onLine) onLine(part); }
+        for (const part of (p.parts.length ? p.parts : [{ text: p.text, lang: p.lang }])) newLine(part, toReal(p.end));
         finalLat.push(wall() - toReal(p.end));
         if (collectAudio && segAudio.has(p.id)) corr.push({ id: p.id, end: toReal(p.end), kroko: { text: p.text, lang: p.lang, parts: p.parts }, audio: segAudio.get(p.id), hint: segHint.get(p.id) });
       }
@@ -141,12 +185,15 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
     }
   };
 
+  let before = [], erasedWords = 0; // palabras en vivo que cambiaron después de mostrarse
   const updateLive = () => {
     const live = dual.live();
     const after = dual.pending.length ? dual.pending[dual.pending.length - 1].end : -1;
-    if (after !== liveKey) { liveKey = after; liveSeen = 0; liveTimes = []; typer.set(0); }
+    if (after !== liveKey) { liveKey = after; liveSeen = 0; liveTimes = []; before = []; typer.set(0); }
     if (!live.text) { typer.set(0); return; }
-    const count = live.text.split(/\s+/).filter(Boolean).length;
+    const shown = live.text.split(/\s+/).filter(Boolean), count = shown.length;
+    erasedWords += erased(before, shown); before = shown;
+    if (subs) subs.show({ text: live.text, lang: live.lang });
     const times = wordTimes(dual.toks[live.lang].filter((x) => x.t > after));
     liveTimes = times;
     // Retraso del motor: cada palabra nueva desde que se pronunció hasta que llega a la pantalla.
@@ -177,7 +224,13 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
       else list[list.length - 1].w += x.tok;
       breakNext[m.lang] = /\s$/.test(x.tok);
     }
+    // Igual que StreamEngine.onTokens en main.js: tramo saltado y sitio para el modelo del idioma que se habla.
+    if (m.gap && dual.skip(m.gap.from, m.gap.to, !!seg.seg || dual.pending.length > 0, m.lang)) {
+      skipped[m.lang] += m.gap.to - m.gap.from; skips.push([toReal(m.gap.from), toReal(m.gap.to)]);
+    }
     dual.add(m.lang, m.toks, m.until);
+    const ease = late ? dual.relief(fed / SR, m.ms) : null;
+    if (ease) workers[ease.lang].postMessage({ type: 'skip', to: ease.to });
     ms[m.lang] += m.ms || 0;
     if (m.ms) blocks.push({ t: wall(), lang: m.lang, ms: m.ms, lag: fed / SR - m.until });
     maxLag[m.lang] = Math.max(maxLag[m.lang], fed / SR - m.until); // fed: muestras enviadas (tiempo de los modelos)
@@ -197,7 +250,7 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
     if (r.reset) {
       const prev = dual.prev;
       base += fed + r.skipped; fed = 0;
-      dual = new DualStream(['en', 'es']); dual.prev = prev; dual.log = pieces;
+      dual = new DualStream(['en', 'es']); dual.prev = prev;
       synced.en = synced.es = false;
       lastUntil.en = lastUntil.es = 0; // el tiempo de los modelos vuelve a empezar
       for (const w of Object.values(workers)) w.postMessage({ type: 'reset' });
@@ -270,8 +323,15 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
   };
 
   try { await done; } finally { unwatch(); tick.terminate(); for (const w of Object.values(workers)) w.terminate(); if (ctx) ctx.close(); }
+  await Promise.race([trQueue, new Promise((r2) => setTimeout(r2, 20000))]);
+  if (subs) subs.destroy();
 
   const seconds = audio.length / SR;
+  // Carga por bloque escuchado, como la muestra Información técnica: lo que se saltó o no se envió no la rebaja.
+  const load = (l) => { const n = blocks.filter((b) => b.lang === l).length; return n ? +(ms[l] / 1000 / (n * BLOCK_S)).toFixed(3) : 0; };
+  // Tramos saltados sin contar dos veces lo que se saltaron los dos modelos.
+  let gone = 0, edge = -1;
+  for (const [a, b] of skips.sort((x, y) => x[0] - y[0])) { if (b > edge) gone += b - Math.max(a, edge); edge = Math.max(edge, b); }
   // Las cifras se puntúan escritas con letras en el idioma de su línea (ver spellNumbers).
   const sp = lines.map((l) => ({ text: spellNumbers(l.text, l.lang), lang: l.lang }));
   const hypAll = sp.map((l) => l.text).join(' ');
@@ -280,15 +340,21 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
   const refBy = { en: segments.filter((s) => s.lang === 'en').map((s) => s.text).join(' '), es: segments.filter((s) => s.lang === 'es').map((s) => s.text).join(' ') };
   return {
     text: hypAll,
-    lines: lines.map((l) => ({ text: l.text, lang: l.lang })),
+    lines,
+    detail: detail(segments, lines),
     phrases: lines.length,
     // true si la prueba terminó sin que los modelos llegaran al final del audio (faltará texto del final).
     incomplete,
     wer: segments.length ? { global: wer(refAll, hypAll), en: wer(refBy.en, hypBy.en), es: wer(refBy.es, hypBy.es) } : null,
     krokoWords,
     start,
-    // Factor de tiempo real de cada modelo en su propio núcleo (por encima de 1, el equipo no da abasto).
-    rtf: { en: +(ms.en / 1000 / seconds).toFixed(3), es: +(ms.es / 1000 / seconds).toFixed(3), max: +(Math.max(ms.en, ms.es) / 1000 / seconds).toFixed(3) },
+    // Carga de cada modelo (por encima de 1, el equipo no da abasto).
+    rtf: { en: load('en'), es: load('es'), max: Math.max(load('en'), load('es')) },
+    skipped: { ...skipped, total: +gone.toFixed(1) },
+    erased: erasedWords,
+    tr: translate ? { p50: pctl(tr.shown, 0.5), p90: pctl(tr.shown, 0.9), ms: pctl(tr.ms, 0.5), n: tr.shown.length, lines: tr.lines, error: tr.error } : null,
+    froze: Math.max(0, ...notes.map((x) => x.froze)), hidden: notes.some((x) => x.hidden),
+    cpuHigh: notes.length ? notes.filter((x) => x.cpu === 'critical' || x.cpu === 'serious').length / notes.length : 0,
     seconds: +seconds.toFixed(1),
     loadS: +loadS.toFixed(1),
     engineLat: { p50: pctl(engineLat, 0.5), p90: pctl(engineLat, 0.9), n: engineLat.length },
@@ -300,7 +366,5 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
     // Pausa en silencios largos: si estaba activa, veces que se pausó y fracción del audio que no se envió.
     idlePause: { on: idlePause, pauses: gate.stats.pauses, saved: gate.stats.seen ? +(gate.stats.skipped / gate.stats.seen).toFixed(3) : 0 },
     corr: collectAudio ? corr : undefined,
-    pieces,
-    turn: turnVariants(pieces, segments),
   };
 }

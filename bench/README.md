@@ -1,5 +1,7 @@
 # Banco de pruebas de precisión y velocidad
 
+**Pruebas rápidas, sin modelos:** `node bench/rapidas.mjs` (menos de 2 minutos; se lanzan solas en cada pull request). La página de pruebas completa, con los modelos: `bench/pruebas/navegador.mjs`.
+
 Herramientas vigentes:
 
 | Carpeta o archivo | Contenido |

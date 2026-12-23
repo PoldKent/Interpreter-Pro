@@ -2,8 +2,7 @@
 // de PolKent (consulta médica con intérprete y llamadas de soporte técnico), con pequeños arreglos de puntuación.
 // Referencias: traducciones de calidad profesional preparadas para esta prueba (español de Latinoamérica, «usted»
 // con pacientes y clientes, como haría un intérprete). Sirven para comparar modelos entre sí, no como verdad absoluta.
-// Las 48 primeras son las de las pruebas de la v1.7 (OLD_COUNT), para poder comparar con aquellos resultados. Las
-// siguientes (v1.16) son inventadas y comprueban lo que más daño hace si se pierde: dosis, fechas, negaciones, correos,
+// Las 48 primeras son de la v1.7; las siguientes (v1.16) son inventadas y comprueban lo que más daño hace si se pierde: dosis, fechas, negaciones, correos,
 // teléfonos y direcciones. `keep` son los datos que deben aparecer en la traducción; cada uno puede ser una lista de
 // formas válidas. Los nombres, correos y teléfonos no son de personas reales.
 // Las frases van en el orden de la conversación: los modelos que admiten contexto reciben las dos anteriores.
@@ -78,7 +77,6 @@ export const MT_SENTENCES = [
   { lang: 'es', text: 'La máquina marca el error 32 desde ayer y no me deja bordar.', ref: "The machine has been showing error 32 since yesterday and it won't let me embroider.", keep: ['32', 'yesterday'] },
   { lang: 'es', text: 'No, todavía no me ha llegado el reembolso de 149 dólares.', ref: "No, I still haven't received the 149 dollar refund.", keep: ['149', 'refund'] },
 ];
-export const OLD_COUNT = 48;
 
 // Dato conservado: los que llevan 5 cifras o más, o una arroba, se comparan sin espacios ni signos (305-555-0198 =
 // 305 555 0198); los demás, como palabra entera.

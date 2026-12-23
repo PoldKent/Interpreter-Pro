@@ -2,6 +2,24 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.25.1] - 2026-12-23
+
+### Más precisión con micrófono y sonido del equipo a la vez, sin auriculares
+- **El micrófono ya no repite lo que suena por los altavoces.** Con las dos fuentes activas y sin auriculares, los modelos oían la misma voz dos veces, la segunda con el eco de la sala. Ahora se reconoce ese eco y el micrófono se baja mientras suena el equipo, salvo que la persona hable claramente más fuerte. Tarda unos 12 s de voz en reconocerlo. Con auriculares no actúa.
+- Consulta médica de 652 s (inglés y español), con el eco simulado, porcentaje de palabras con error:
+
+| | Antes | Ahora |
+|---|---|---|
+| Altavoces a volumen normal | 28,8 % | 18,5 % |
+| Altavoces a volumen bajo | 21,1 % | 17,3 % |
+| Persona y equipo por turnos, con eco | 24,1 % | 19,3 % |
+| Audio limpio, sin micrófono (referencia) | 18,1 % | 18,1 % |
+
+- Si los dos hablan a la vez sin parar y sin auriculares, el micrófono también se baja durante parte de lo que dice la persona (entre el 13 y el 33 % del tiempo en las pruebas). Con auriculares, nada.
+- **La prioridad del idioma que se habla (1.23.0) solo actúa si de verdad se acumula audio.** Bastaba un bloque lento para que el otro modelo dejara de escuchar, y se perdían los comienzos al cambiar de idioma. En la simulación con apuros moderados, el error baja de 19,2 a 18,1 % y de 20,8 a 19,2 %; con apuros fuertes queda igual (0,3 a 0,5 puntos más). La frase final tarda entre 0,1 y 0,4 s más en los peores casos.
+- **Información técnica** dice qué fuentes de audio se escuchan y si el micrófono oye los altavoces.
+- Pruebas: `bench/volumen/navegador.mjs`. No se ha medido con altavoces y micrófono reales.
+
 ## [1.25.0] - 2026-12-23
 
 ### Pruebas de este equipo: miden el uso real y se entienden
@@ -16,7 +34,6 @@ Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](http
 - La carga se calcula por bloque escuchado, como en Información técnica.
 - Para el desarrollo: `bench/rapidas.mjs` lanza las 12 pruebas que no necesitan modelos, también en cada cambio propuesto en GitHub. Nuevas: `bench/pruebas/reglas.mjs`, y en `bench/pruebas/navegador.mjs`, un equipo saturado simulado.
 - No medido: un portátil antiguo real y una tarjeta gráfica. «Uso real» no incluye la corrección de Whisper ni la de Gemma. No cambia el reconocimiento ni la aplicación.
-
 ## [1.24.2] - 2026-12-23
 
 ### Menos procesador en los portátiles modestos

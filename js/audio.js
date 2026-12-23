@@ -117,6 +117,7 @@ class Tap extends AudioWorkletProcessor {
       return m;
     });
     const a = this.lev.mix(chans, len, this.out);
+    if (this.lev.echoOn && !this.told) { this.told = true; this.port.postMessage('echo'); }
     for (let i = 0; i < len; i++) {
       this.buf[this.n++] = a[i];
       if (this.n === this.buf.length) { this.port.postMessage(this.buf.slice(0)); this.n = 0; }
@@ -368,7 +369,8 @@ export class AudioCapture {
     await this.ctx.audioWorklet.addModule(url);
     URL.revokeObjectURL(url);
     const tap = new AudioWorkletNode(this.ctx, 'tap', { numberOfInputs: streams.length, numberOfOutputs: 0 });
-    tap.port.onmessage = (e) => this.onSamples(ratio === 1 ? e.data : downsample(e.data, ratio));
+    this.echo = false; // el micrófono también oye los altavoces (js/level.js lo compensa)
+    tap.port.onmessage = (e) => (e.data === 'echo' ? this.echo = true : this.onSamples(ratio === 1 ? e.data : downsample(e.data, ratio)));
     this.meters = {};
     this.raw = {};
     for (const [k, { kind, stream: s, feed }] of streams.entries()) {

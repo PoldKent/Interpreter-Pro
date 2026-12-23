@@ -45,6 +45,39 @@ check(r.gains.every((g) => g < 1.15), `volúmenes parecidos: casi no se tocan ($
 r = simulate(0.001, 0.16);
 check(r.gains[0] <= 5, 'un micrófono casi mudo no se sube más de 14 dB');
 
+// 1b. Eco de los altavoces en el micrófono, con voces de audio/prueba-exigente.wav: el equipo y la persona hablan por
+// turnos de 6 s. ruido: el micrófono nunca llega limpio.
+{
+  const b = fs.readFileSync(path.join(ROOT, 'audio/prueba-exigente.wav'));
+  const v = Float32Array.from(new Int16Array(b.buffer.slice(b.byteOffset + 44, b.byteOffset + 44 + 120 * 32000)), (x) => x / 32768);
+  const N = 480, D = 960; // tramos de 30 ms; retraso del eco: 60 ms
+  const talk = (eco, both) => {
+    const lev = new Leveler(2, 16000), out = new Float32Array(N), n = { eco: 0, ecoLow: 0, own: 0, ownLow: 0 };
+    const turn = (i) => Math.floor(i / 96000) % 2;
+    let r = 1;
+    for (let i = D; i + N <= v.length / 2; i += N) {
+      const sys = new Float32Array(N), mic = new Float32Array(N); let own = 0, rest = 0;
+      for (let k = 0; k < N; k++) {
+        const j = i + k; r = (r * 16807) % 2147483647;
+        sys[k] = both || !turn(j) ? v[j] : 0;
+        const o = both || turn(j) ? v[j + v.length / 2] * 0.7 : 0;
+        const e = eco * (both || !turn(j - D) ? v[j - D] : 0);
+        mic[k] = o + e + (r / 2147483647 - 0.5) * 0.002; own += o * o; rest += e * e;
+      }
+      lev.mix([mic, sys], N, out);
+      if (i < 16000 * 30) continue; // tarda unos segundos de voz en reconocer el eco
+      if (Math.sqrt(own / N) > 0.02) { n.own++; if (lev.duck < 1) n.ownLow++; } else if (Math.sqrt(rest / N) > 0.01) { n.eco++; if (lev.duck < 1) n.ecoLow++; }
+    }
+    return { on: lev.echoOn, eco: n.ecoLow / Math.max(1, n.eco), own: n.ownLow / Math.max(1, n.own) };
+  };
+  r = talk(0.5, false);
+  check(r.on && r.eco > 0.8 && r.own < 0.05, `con altavoces: se quita el ${(100 * r.eco).toFixed(0)} % del eco y se baja el ${(100 * r.own).toFixed(1)} % de la voz de la persona`);
+  r = talk(0, false);
+  check(!r.on && r.own === 0, 'con auriculares no se toca el micrófono');
+  r = talk(0, true);
+  check(!r.on && r.own === 0, 'con auriculares y los dos hablando a la vez, tampoco');
+}
+
 // 2. La captura real (AudioCapture con su AudioWorklet).
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 const server = http.createServer((q, res) => {

@@ -594,7 +594,7 @@ export const READY_MARGIN = 0.15;
 
 const GAP = '…';
 const BLOCK_S = 1.41; // audio que necesita cada bloque
-const RELIEF_S = 0.5, SLOW_MS = 640;
+const RELIEF_S = 1.8, SLOW_MS = 640; // con 0,5 bastaba un bloque lento, sin audio acumulado, y se perdían los comienzos en el otro idioma
 export class DualStream {
   // langs: idiomas que se escuchan; con el idioma fijado en Ajustes solo funciona su modelo.
   constructor(langs = ['en', 'es']) {

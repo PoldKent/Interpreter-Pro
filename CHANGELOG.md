@@ -2,6 +2,16 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.24.0] - 2026-12-23
+
+### Selector de idioma en la barra superior
+- **Español, Inglés o Ambos, a un clic**, en la barra superior, en la portada y durante la sesión. Es el mismo ajuste que «Idioma» en Ajustes › Transcripción. En pantallas estrechas se lee ES, EN y Ambos.
+- **El cambio se aplica al momento**, sin detener la sesión: vale desde la frase en curso, y las frases terminadas justo antes no se pierden. Con un solo idioma, lo que se diga en el otro no se escribe.
+- En el programa para Windows, si falta la Live Captions del idioma elegido, se abre sola; mientras tanto escribe Interpreter Pro. Con un solo idioma, lo que Live Captions escribe mientras se habla el otro ya no se muestra en cuanto se reconoce el idioma.
+- Los dos modelos siguen escuchando con un solo idioma elegido: así se reconoce y se omite el otro. No reduce el uso del procesador.
+- Para que quepa todo, en ventanas de menos de 1600 px los indicadores de audio muestran solo el punto y el nivel, y por debajo de 1180 px los botones de la derecha, solo su icono.
+- Prueba: `bench/subtitulos/sesion.mjs`, con modelos y Live Captions simulados.
+
 ## [1.23.0] - 2026-12-23
 
 ### Menos palabras perdidas y acumuladas cuando falta procesador

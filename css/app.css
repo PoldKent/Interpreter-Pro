@@ -151,6 +151,11 @@ body[data-paused="true"] .pause-ico { width: 0; height: 0; border-width: 6px 0 6
 button.ws-brand { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; min-height: 38px; border: 0; background: transparent; font-weight: 700; font-size: 15px; white-space: nowrap; flex: none; }
 button.ws-brand:hover { background: var(--hover); }
 .session .ws-start { min-width: 116px; }
+/* Idioma: en pantallas estrechas, solo las siglas. */
+.ws-bar .bar-lang { flex: none; flex-wrap: nowrap; gap: 2px; padding: 2px; border-radius: 11px; }
+.ws-bar .bar-lang button { flex: none; min-height: 32px; padding: 4px 11px; font-size: 13.5px; white-space: nowrap; }
+.bar-lang .short { display: none; }
+@media (max-width: 1250px) { .bar-lang .long { display: none; } .bar-lang .short { display: inline; } }
 .ws-status { flex: 1 1 0; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ws-status[data-kind="on"] { color: var(--ok); font-weight: 600; }
 .ws-status[data-kind="paused"] { color: #fbbf24; font-weight: 600; }
@@ -158,13 +163,15 @@ button.ws-brand:hover { background: var(--hover); }
 .ws-status[data-kind="busy"] { color: var(--accent-ink); }
 .ws-tools { display: flex; gap: 4px; flex: none; margin-left: auto; }
 /* Los medidores ya dicen que se escucha: la frase completa solo se escribe si cabe. En pausa no hay nada que medir. */
-@media (min-width: 641px) and (max-width: 1500px) { .ws-status[data-kind="on"] { display: none; } }
+@media (min-width: 641px) and (max-width: 1600px) { .ws-status[data-kind="on"] { display: none; } }
 body[data-paused="true"] .ws-bar .meters { display: none; }
-@media (max-width: 1280px) { .ws-name { display: none; } }
-/* Los medidores no se encogen: si no caben con su nombre, quedan solo el punto y la barra. */
+@media (max-width: 1400px) { .ws-name { display: none; } }
+/* Los medidores no se encogen: si no caben con su nombre, quedan solo el punto y la barra (el nombre sale al pasar el ratón). */
 .ws-bar .meters, .ws-bar .meter { flex: none; }
-@media (min-width: 901px) and (max-width: 1150px), (max-width: 840px) { .ws-bar .meter { font-size: 0; } }
-@media (max-width: 900px) { .ws-bar .tool-label { display: none; } .ws-tools .tool { width: 38px; padding: 0; justify-content: center; position: relative; } .ws-tools .tab-count { position: absolute; top: -2px; right: -4px; } }
+@media (max-width: 1600px) { .ws-bar .meter { font-size: 0; } }
+@media (max-width: 860px) { .ws-bar .meter .bar { display: none; } }
+@media (max-width: 760px) { .ws-bar { flex-wrap: wrap; } }
+@media (max-width: 1180px) { .ws-bar .tool-label { display: none; } .ws-tools .tool { width: 38px; padding: 0; justify-content: center; position: relative; } .ws-tools .tab-count { position: absolute; top: -2px; right: -4px; } }
 .ws-progress { position: absolute; left: 0; right: 0; bottom: -2px; width: 100%; height: 3px; border: 0; appearance: none; -webkit-appearance: none; background: transparent; }
 .ws-progress::-webkit-progress-bar { background: transparent; }
 .ws-progress::-webkit-progress-value { background: var(--accent); }

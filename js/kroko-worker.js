@@ -22,8 +22,8 @@ async function load(msg) {
   lang = msg.lang === 'es' ? 'es' : 'en';
   const cfg = KROKO_MODELS[lang];
   // Un hilo por modelo: los dos modelos trabajan a la vez en núcleos distintos, sin necesitar aislamiento de origen.
-  // El de español (el doble de grande) puede usar dos hilos si la página lo pide y hay aislamiento de origen
-  // (sin SharedArrayBuffer, ONNX Runtime solo puede usar uno). Ver krokoThreads en kroko-models.js.
+  // Con más de uno (solo con aislamiento de origen: sin SharedArrayBuffer, ONNX Runtime usa uno), ver krokoThreads en
+  // kroko-models.js.
   const threads = self.crossOriginIsolated ? Math.max(1, Math.min(4, msg.threads || 1)) : 1;
   ort.env.wasm.numThreads = threads;
   ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';

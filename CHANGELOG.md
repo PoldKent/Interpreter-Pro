@@ -2,6 +2,24 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.24.2] - 2026-12-23
+
+### Menos procesador en los portátiles modestos
+- **El modelo de español usa un hilo en vez de dos** en los equipos con menos de 8 procesadores lógicos. Con dos tardaba un 15 % menos, pero gastaba un 55 % más de procesador, y con otro programa ocupando el equipo tardaba más. La prueba de rendimiento no lo mostraba porque mide sin nada más abierto. No cambia el modelo.
+- Con vídeos VP9 de 1080p en marcha y dos núcleos, en la aplicación completa, los dos modelos gastan un 29 a 33 % menos y el vídeo pierde menos fotogramas.
+- Simulación con los modelos reales, 100 s de una consulta interpretada (315 palabras) en un equipo siempre ocupado:
+
+| Núcleos libres (en los peores momentos) | | Palabras que faltan | Palabras que cambian |
+|---|---|---|---|
+| 1,0 (0,6) | Antes | 62 | 28 |
+| | Ahora | 1 | 11 |
+| 0,8 (0,4) | Antes | 91 | 34 |
+| | Ahora | 64 | 20 |
+
+- El efecto palabra a palabra y los indicadores de volumen obligaban a redibujar la página aunque no cambiara nada a la vista. Ahora solo cuando cambia.
+- Descartado por precisión: que el modelo del idioma que no se habla descanse siempre en estos equipos. Gasta un 34 % menos, pero pierde o cambia una de cada cuatro palabras.
+- No se ha medido en el portátil real.
+
 ## [1.24.1] - 2026-12-23
 
 ### Pruebas de este equipo: menos carga propia y un veredicto que cuenta la prueba larga

@@ -30,7 +30,7 @@ const check = (ok, msg) => { console.log(`${ok ? 'BIEN ' : 'FALLO'} ${msg}`); if
   check(threadOptions({ en: 1, es: 2 }, 4, true).length === 3 && !threadOptions({ en: 1, es: 1 }, 4, false).length, 'repartos con 4 procesadores, y ninguno sin aislamiento de origen');
   const store = new Map();
   const g = { crossOriginIsolated: true, navigator: { hardwareConcurrency: 4 }, localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) } };
-  check(krokoThreads('es', g) === 2 && krokoThreads('en', g) === 1, 'hilos automáticos sin ajuste guardado');
+  check(krokoThreads('es', g) === 1 && krokoThreads('en', g) === 1, 'hilos automáticos sin ajuste guardado');
   saveKrokoThreads({ en: 2, es: 3 }, g);
   check(krokoThreads('es', g) === 3 && krokoThreads('en', g) === 2, 'el ajuste guardado se usa');
   g.navigator.hardwareConcurrency = 8;

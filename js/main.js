@@ -449,8 +449,11 @@ function renderMeters(levels, active) {
   for (const d of targets) {
     for (const kind of ['mic', 'system']) for (const box of d.querySelectorAll(`[data-meter="${kind}"]`)) {
       const on = active && kind in levels;
-      box.dataset.on = on ? 'true' : 'false';
-      box.style.setProperty('--lvl', on ? levels[kind].toFixed(3) : '0');
+      // Solo se toca lo que cambia a la vista (pasos del 5 %): cada cambio obliga a redibujar.
+      const lvl = on ? (Math.round(levels[kind] * 20) / 20).toFixed(2) : '0';
+      if (box.style.getPropertyValue('--lvl') !== lvl) box.style.setProperty('--lvl', lvl);
+      if (box.dataset.on === String(on)) continue;
+      box.dataset.on = String(on);
       box.title = on ? (kind === 'mic' ? 'Capturando el micrófono' : 'Capturando el sonido del equipo') : 'Inactivo';
     }
   }

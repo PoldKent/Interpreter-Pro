@@ -123,9 +123,9 @@ await page.waitForTimeout(600);
 s = await state();
 check(s.n === 150 && s.last === 3010, 'al borrar la búsqueda se vuelve a las últimas');
 {
-  // Pantalla lenta (2 fotogramas por segundo): el efecto palabra a palabra no se queda atrás.
+  // Página lenta (atiende 2 avisos por segundo): el efecto palabra a palabra no se queda atrás.
   await page.evaluate(() => {
-    window.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 500);
+    const later = window.setTimeout; window.setTimeout = (f, ms) => later(f, Math.max(500, ms || 0));
     window.__ip.transcript.setLive(Array.from({ length: 30 }, (_, i) => `palabra${i}`).join(' '), 'es');
   });
   await page.waitForTimeout(2300);

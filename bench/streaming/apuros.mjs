@@ -3,6 +3,7 @@
 // es simulado: cada bloque cuesta unos segundos de procesador fijos (medidos en un i7-3517U) y los dos modelos se reparten
 // lo que queda libre. Así el resultado no depende del equipo donde se ejecuta.
 // Uso: KROKO=/ruta/modelos ORT_PATH=/ruta/node_modules node apuros.mjs llamada.wav inicio_s duración_s
+//   RESTO=2    núcleos libres el resto del tiempo   HILOS=1  hilos del modelo de español (1 o 2)
 //   LIBRE=0.4  núcleos libres durante cada apuro (2 en total)   CADA=30 DURA=15  segundos entre apuros y de cada uno
 //   TARDE=1.3   segundos de atraso a partir de los que se salta a lo más reciente
 //   AMBOS=1    sin prioridad para el idioma que se habla (con TARDE=2, como hasta la 1.22.0)   COSTE=1  multiplica el coste
@@ -14,7 +15,7 @@ import { KROKO_MODELS } from '../../js/kroko-models.js';
 
 const [, , wav, from = '0', dur = '120'] = process.argv;
 const env = (k, d) => Number(process.env[k] ?? d);
-const FREE = env('LIBRE', 0.4), EVERY = env('CADA', 30), LAST = env('DURA', 15), SCALE = env('COSTE', 1), BOTH = env('AMBOS', 0), LATE = env('TARDE', 1.3);
+const FREE = env('LIBRE', 0.4), EVERY = env('CADA', 30), LAST = env('DURA', 15), SCALE = env('COSTE', 1), BOTH = env('AMBOS', 0), BASE = env('RESTO', 2), TWO = env('HILOS', 1) === 2, LATE = env('TARDE', 1.3);
 const o = await import(path.join(process.env.ORT_PATH, 'onnxruntime-web/dist/ort.node.min.mjs')); const ort = o.default || o;
 ort.env.wasm.numThreads = 1;
 const buf = fs.readFileSync(wav); const pcm = new Int16Array(buf.buffer, buf.byteOffset + 44, (buf.length - 44) >> 1);
@@ -25,7 +26,8 @@ for (const l of LANGS) {
   models[l] = await createKroko(ort, { encoder: rd('encoder.onnx'), decoder: rd('decoder.onnx'), joiner: rd('joiner.onnx'), tokens: new TextDecoder().decode(rd('tokens.txt')) }, { meta: KROKO_MODELS[l].meta });
 }
 // Coste de un bloque (segundos de procesador) y núcleos que puede usar cada modelo.
-const COST = { en: 0.42 * SCALE, es: 0.74 * SCALE }, MAX = { en: 1, es: 1.6 };
+// Con dos hilos, el de español gasta un 55 % más de procesador para tardar un 15 % menos.
+const COST = { en: 0.42 * SCALE, es: (TWO ? 0.74 : 0.48) * SCALE }, MAX = { en: 1, es: TWO ? 1.6 : 1 };
 
 async function run(limited) {
   const seg = new Segmenter({ sensitivity: 6, silenceMs: 400, minSeconds: 1.5, longPauseMs: 900, maxSeconds: 6 });
@@ -62,7 +64,7 @@ async function run(limited) {
     }
     for (const l of LANGS) await start(l);
     const busy = LANGS.filter((l) => w[l].toks);
-    const free = limited && t % (EVERY + LAST) >= EVERY ? FREE : 2;
+    const free = !limited ? 2 : t % (EVERY + LAST) >= EVERY ? FREE : BASE;
     const share = busy.reduce((a, l) => a + MAX[l], 0);
     for (const l of busy) {
       w[l].left -= DT * Math.min(MAX[l], (free * MAX[l]) / share);
@@ -89,4 +91,5 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return +(s[Math.
 const full = await run(false), short = await run(true);
 const A = words(full.lines), d = diff(A, words(short.lines));
 console.log(`libre ${FREE} ${LAST}/${EVERY + LAST} s coste ${SCALE} ${BOTH ? 'antes  ' : 'después'} | palabras ${A.length}, faltan ${d.del}, sobran ${d.ins}, cambian ${d.sub} | saltado en los dos ${short.lost.toFixed(0)} s, solo en el otro idioma ${short.eased.toFixed(0)} s | en vivo p50 ${pct(short.live.map((x) => x[1]), 0.5)} p90 ${pct(short.live.map((x) => x[1]), 0.9)} s | frase final p50 ${pct(short.late, 0.5)} p90 ${pct(short.late, 0.9)} máx ${pct(short.late, 1)} s`);
+if (process.env.SALIDA) fs.writeFileSync(process.env.SALIDA, short.lines.map((x) => x.slice(5)).join('\n'));
 if (process.env.TEXTO) fs.writeFileSync(process.env.TEXTO, `${full.lines.join("\n")}\n=====\n${short.lines.join("\n")}\n`);

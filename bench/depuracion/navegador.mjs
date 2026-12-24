@@ -2,13 +2,12 @@
 // micrófono falso. Comprueba:
 //   1. Subtítulos: si la frase termina mientras la línea en vivo está seleccionada, la línea se vacía al soltarla.
 //   2. Historial: nunca pasa de 5000 frases, se guarda al salir de la página y no se reescribe tras «Borrar todo».
-//   3. Informes: uno rechazado por el servidor no bloquea la cola y no se pierde el que llega durante un envío.
-//   4. Kroko: si el proceso de un modelo se cierra a mitad de la escucha, se vuelve a cargar solo, sigue escribiendo y
+//   3. Kroko: si el proceso de un modelo se cierra a mitad de la escucha, se vuelve a cargar solo, sigue escribiendo y
 //      ninguna frase queda pendiente.
-//   5. Grabación: Detener y Empezar enseguida no apaga la captura nueva; si el audio no se puede guardar, se avisa con
+//   4. Grabación: Detener y Empezar enseguida no apaga la captura nueva; si el audio no se puede guardar, se avisa con
 //      ayuda y botón.
-//   6. Corrección con la tarjeta gráfica (simulada): desactivarla mientras carga y volver a activarla funciona.
-//   7. Ningún error de JavaScript.
+//   5. Corrección con la tarjeta gráfica (simulada): desactivarla mientras carga y volver a activarla funciona.
+//   6. Ningún error de JavaScript.
 // Uso: MODELS=<carpeta con los modelos Kroko> ORT=<onnxruntime-web 1.22.0/dist> node bench/depuracion/navegador.mjs
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -86,30 +85,7 @@ await page.waitForFunction(() => window.__ip && window.__ip.transcript);
 const wiped = await page.evaluate(() => window.__ip.transcript.lines.length);
 ok('tras «Borrar todos los datos» el historial no se vuelve a escribir', wiped === 0, `${wiped} frases`);
 
-// ---------- 3. Cola de informes ----------
-const queue = await page.evaluate(async () => {
-  const posted = [];
-  const real = window.fetch;
-  window.fetch = async (u, o) => {
-    if (!String(u).includes('supabase.co')) return real(u, o);
-    const r = JSON.parse(o.body);
-    posted.push(r.id);
-    // Mientras se envía «b» llega otro informe.
-    if (r.id === 'b') { const q = JSON.parse(localStorage.getItem('ip.diag.queue')); q.push({ id: 'c' }); localStorage.setItem('ip.diag.queue', JSON.stringify(q)); }
-    return { ok: r.id !== 'a', status: r.id === 'a' ? 400 : 201 };
-  };
-  localStorage.setItem('ip.diag.queue', JSON.stringify([{ id: 'a' }, { id: 'b' }]));
-  const { diag } = await import('./js/diagnostics.js');
-  diag.setOn(true);
-  await new Promise((r) => setTimeout(r, 300));
-  const left = diag.pending();
-  diag.setOn(false);
-  window.fetch = real;
-  return { posted, left };
-});
-ok('informes: el rechazado no bloquea la cola y no se pierde ninguno', queue.posted.join() === 'a,b,c' && queue.left === 0, JSON.stringify(queue));
-
-// ---------- 4. Proceso de Kroko cerrado ----------
+// ---------- 3. Proceso de Kroko cerrado ----------
 await start(page);
 await page.waitForFunction(() => window.__ip.transcript.lines.length >= 3, null, { timeout: 60000 });
 const before = await words(page);
@@ -125,7 +101,7 @@ const pend = await page.evaluate(() => window.__ip.transcript.lines.filter((l) =
 ok('Kroko: ninguna frase queda pendiente', pend === 0, `${pend}`);
 await page.context().close();
 
-// ---------- 5. Grabación ----------
+// ---------- 4. Grabación ----------
 page = await open({ historyMode: 'manual' });
 await start(page);
 await page.waitForTimeout(4000);
@@ -147,7 +123,7 @@ const full = await page.evaluate(() => { const n = document.querySelector('[data
 ok('grabación: si el audio no se puede guardar, se avisa con ayuda y botón', !!full && /guardar el audio/.test(full.text) && /#grabaciones$/.test(full.help) && full.buttons === 1, JSON.stringify(full));
 await page.context().close();
 
-// ---------- 6. Corrección desactivada mientras carga ----------
+// ---------- 5. Corrección desactivada mientras carga ----------
 page = await open({}, true);
 await start(page);
 const c1 = await page.evaluate(() => window.__ip.corrector.state);

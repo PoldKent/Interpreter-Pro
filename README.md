@@ -29,7 +29,7 @@ El botón «Copiar texto» copia todo el texto de una vez, sin etiquetas ni hora
 | ☎️ **Datos dictados** | Los correos, teléfonos y direcciones que se dictan aparecen en su forma (nombre@yahoo.com, 305-555-0198), en inglés y en español. Conviene confirmarlos siempre con la persona. |
 | 💾 **Historial** | «Solo el texto» (un historial continuo) o «El texto y el audio» (cada llamada por separado, con su texto y una copia del audio, que se escucha desde la frase elegida). |
 | 🔇 **Reducción de ruido** | RNNoise limpia el micrófono dentro de la aplicación, sin instalar nada. Opcionalmente limpia también el sonido del equipo, para escuchar con música de fondo. |
-| 🔒 **Privacidad** | El audio, el texto y los registros no salen del equipo. Compartir información técnica para el desarrollo es opcional y anónimo, y todo lo guardado se borra con un botón. |
+| 🔒 **Privacidad** | El audio, el texto y los registros no salen del equipo. Todo lo guardado se borra con un botón. Solo se comparte el informe de una prueba si usted decide enviarlo por correo. |
 | 🖥️ **Programa para Windows (opcional)** | Portable, sin instalar: escucha los altavoces sin compartir la pantalla ni instalar VB-Cable y, en Windows 11, usa Live Captions para que el texto en vivo aparezca antes. Se actualiza solo. |
 | 🎯 **Prueba de precisión** | Mide la precisión y la velocidad en su propio equipo, con un audio de prueba o con el suyo, y la compara con Live Captions dentro del programa para Windows 11. |
 | 🗣️ **En español o en inglés** | Los menús, los avisos y la ayuda pueden verse en español o en inglés (en la pantalla de inicio, en la portada o al final de Ajustes). No cambia el idioma que se transcribe. |
@@ -103,13 +103,6 @@ Los subtítulos y el Historial son una sola vista: debajo del texto en vivo sigu
 
 Se configura en Ajustes → Privacidad y datos.
 
-- **Compartir información técnica para mejorar la aplicación** (opcional, desactivado de forma predeterminada). Al finalizar la sesión se envía un informe anónimo que permite saber en qué equipos la aplicación funciona bien y en cuáles va lenta:
-  - Equipo: sistema operativo, navegador, número de núcleos, memoria (redondeada por el navegador), tarjeta gráfica y, si la persona lo escribe, el modelo del equipo (por ejemplo, «Asus Zenbook UX32VD»; los navegadores de ordenador no lo informan).
-  - Configuración: perfil de reconocimiento, fuente de audio (micrófono, sistema o ambos, y si el sistema llega por cable virtual, Mezcla estéreo o pantalla compartida), idioma y modo del historial.
-  - Tiempos: carga de los modelos y megabytes descargados, tiempo desde que termina cada frase hasta que se muestra (mediana, percentil 90 y máximo), velocidad de cada modelo, prueba de la tarjeta gráfica, corrección de Whisper, errores y avisos técnicos.
-  - **Nunca** se envía audio, texto transcrito, nombres de dispositivos (los micrófonos suelen llevar el nombre de su dueño) ni identificadores persistentes, y los informes se guardan sin la dirección IP. Cada informe lleva un número aleatorio propio, distinto en cada envío.
-  - En «Ver la información que se comparte» se muestra el informe exacto, que también puede copiarse o descargarse. Sin conexión, el informe se envía en la siguiente visita.
-  - Los informes se guardan en una base de datos Supabase del proyecto. La aplicación solo puede añadir informes: no puede leerlos, modificarlos ni borrarlos (ver `docs/supabase-informes.sql`).
 - **Borrar todos los datos de la aplicación:** elimina de este navegador los modelos descargados, el historial, los registros con su audio y los ajustes, previa confirmación. Solo se borra lo que pertenece a Interpreter Pro: otras páginas publicadas en la misma dirección (poldkent.github.io) conservan sus datos. La caché general del navegador no es accesible para las páginas web; se vacía con la opción «Borrar datos de navegación» del navegador.
 
 ### Teléfonos y tabletas
@@ -237,10 +230,8 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 | `js/score.js` | Puntuación por probabilidad y división de frases con los dos idiomas (motores por frases) |
 | `js/beam.js` | Búsqueda en haz para la segunda pasada de Moonshine |
 | `js/sessions.js` | Grabaciones del modo Manual en IndexedDB (MediaRecorder, Opus) |
-| `js/diagnostics.js` | Informe técnico opcional y anónimo para el desarrollo: equipo, configuración y tiempos |
 | `js/data-reset.js` | Espacio ocupado y «Borrar todos los datos de la aplicación», limitado a los datos propios |
 | `js/privacy-ui.js` | Sección «Privacidad y datos» de Ajustes y confirmación del borrado |
-| `docs/supabase-informes.sql` | Tabla de informes técnicos en Supabase, con permiso solo para añadir |
 | `js/history-ui.js` | Pestaña Historial: todo el texto y las grabaciones, búsqueda y reproducción desde la frase seleccionada |
 | `js/captions-view.js` | Representa los subtítulos sin interrumpir la selección |
 | `js/transcript.js` | Historial continuo guardado en el navegador y exportación .txt |

@@ -23,7 +23,7 @@ Press **English** on the opening screen, at the bottom of the home screen or nea
 - **Floating window** that stays on top of other apps (Chrome or Edge 116 or later).
 - **Records** with the text only, or with the text and a copy of the audio.
 - **Dictated data:** email addresses, phone numbers and street addresses appear in their usual form. Always confirm them with the person.
-- **Privacy:** audio, text and records never leave the computer. Sharing technical information is optional and anonymous.
+- **Privacy:** audio, text and records never leave the computer. A test report is shared only if you choose to send it by email.
 
 ## Requirements
 

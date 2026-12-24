@@ -7,7 +7,7 @@
 //   para usarla sin conexión) y, en la caché compartida de
 //   Transformers.js («transformers-cache»), solo los archivos de los modelos que usa esta aplicación.
 // - IndexedDB: la base «interpreter-pro» (grabaciones del modo Manual).
-// - localStorage y sessionStorage: las claves «ip.*» (ajustes, historial, diagnóstico, tarjeta gráfica lenta).
+// - localStorage y sessionStorage: las claves «ip.*» (ajustes, historial, tarjeta gráfica lenta).
 // - El service worker de esta carpeta (coi-sw.js); se vuelve a instalar al abrir la página.
 // La caché HTTP general del navegador no es accesible desde una página web: se vacía desde el propio navegador.
 
@@ -57,7 +57,7 @@ function ownKeys(store) {
 }
 
 // Bytes de modelos guardados (según sus cabeceras). Se usa para medir cuánto se descargó al cargar.
-export async function modelBytes() {
+async function modelBytes() {
   let total = 0;
   for (const { cache, name, request } of await ownCacheEntries()) {
     if (name === APP_CACHE) continue;

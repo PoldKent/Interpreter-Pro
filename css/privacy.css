@@ -1,15 +1,4 @@
 /* Ajustes → «Privacidad y datos» y confirmación de «Borrar todos los datos» (js/privacy-ui.js). */
-.privacy input[type="text"] {
-  display: block; width: 100%; margin-top: 4px; font: 16px/1.3 inherit; padding: 9px 10px; border-radius: 8px;
-  border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-height: 44px;
-}
-.diag-details { margin-top: 12px; font-size: 14px; }
-.diag-details > summary { cursor: pointer; font-weight: 600; color: var(--accent); padding: 4px 0; }
-.diag-json {
-  margin: 8px 0; max-height: 280px; overflow: auto; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line);
-  background: var(--bg); font: 12px/1.45 Consolas, "Cascadia Mono", Menlo, monospace; white-space: pre-wrap; word-break: break-word; user-select: text;
-}
-.data-box { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 .data-title { margin: 0; font-weight: 600; font-size: 14px; }
 .data-box .hint { margin: 4px 0 10px; }
 .privacy button.danger { color: #c0392b; border-color: rgba(214, 69, 61, .55); }

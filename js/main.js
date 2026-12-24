@@ -16,7 +16,6 @@ import { labelFor, accentedEnglish } from './text-lang.js';
 import { clean, wordsOf, similarity, spokenLength, textOf, DISJOINT, SHORTER } from './phrase-text.js';
 import { audioRoute, loudOtherOutput } from './audio-route.js';
 import { krokoThreads, KROKO_MODELS } from './kroko-models.js';
-import { diag } from './diagnostics.js';
 import { takeEngineLock } from './engine-lock.js';
 import { SilenceGate } from './silence-gate.js';
 import { initPrivacyUI } from './privacy-ui.js';
@@ -496,19 +495,17 @@ function loadMessage(kind, m) {
   // ¿El modelo ya estaba descargado? (Whisper lo comprueba antes de cargarse, ver asr-worker.js.)
   if (m.type === 'cache') {
     fromDisk[kind] = !!m.cached;
-    diag.note('modelo ' + kind, m.cached ? 'guardado en este equipo' : `descarga (${m.missing} de ${m.files} archivos)`);
     if (!m.cached && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     return true;
   }
   if (m.type === 'stored') {
     // El navegador no guardó el modelo (disco lleno o almacenamiento restringido): se descargaría en cada sesión.
     if (!m.ok) {
-      diag.note('modelo ' + kind, 'no se pudo guardar en el equipo');
       showNote(ui('El modelo de alta precisión se descargó, pero el navegador no pudo guardarlo en este equipo (suele deberse a poco espacio libre en el disco o a la navegación privada), así que se descargaría de nuevo en cada sesión. Interpreter Pro ya pidió al navegador almacenamiento permanente; libere espacio en el disco si el aviso se repite.'), { help: 'descarga' });
     }
     return true;
   }
-  if (m.type === 'warn-quiet') { console.warn(m.message); diag.note('modelo ' + kind, 'copia guardada dañada; se descargó de nuevo'); return true; }
+  if (m.type === 'warn-quiet') { console.warn(m.message); return true; }
   // La corrección con la tarjeta gráfica se prepara en segundo plano, con los subtítulos ya en marcha: su
   // progreso se muestra junto al nombre del modelo, sin tapar el estado («Escuchando…»).
   if (kind === 'whisper' && corrector.state === 'loading' && (m.type === 'progress' || m.type === 'status')) {
@@ -601,7 +598,6 @@ class Engine {
           if (m.type === 'result' && m.seconds > 1) this.rtf = this.rtf == null ? m.ms / 1000 / m.seconds : 0.7 * this.rtf + 0.3 * (m.ms / 1000 / m.seconds);
           if (m.type === 'error') {
             console.error(m.message);
-            diag.error(m.message);
             // Un error de la corrección con la tarjeta gráfica no detiene nada: esa frase se queda con Kroko, y si se
             // repite, el modelo se vuelve a cargar solo (corrector.result).
             if (this.kind === 'whisper') { /* sin aviso: se corrige solo */ }
@@ -700,7 +696,6 @@ class StreamEngine {
   fault(w, message) {
     if (!this.ready || !Object.values(this.workers).includes(w)) return;
     console.error(message);
-    diag.error(message);
     transcriptionError(message, this);
   }
   load() {
@@ -911,7 +906,6 @@ const asr = {
       // Si el modelo no puede cargarse (memoria insuficiente, navegador sin soporte, descarga fallida), se usa
       // Moonshine, más ligero, en esta sesión. La próxima vez se vuelve a intentar.
       console.warn(settings.engine, 'no disponible:', e);
-      diag.note('modelo ligero en lugar de ' + settings.engine, e.download ? `descarga: ${e.download.reason}` : (e.message || String(e)));
       const wanted = settings.engine;
       settings.engine = 'moonshine';
       // «Reintentar»: vuelve al modelo de máxima precisión y empieza de nuevo (lo ya descargado sigue en la caché).
@@ -1018,7 +1012,7 @@ const corrector = {
   state: 'idle', // idle · loading · testing · ready · off
   why: '', note: '', reason: '', files: {}, lat: [], timer: 0, retried: 0, errors: 0, restarts: 0,
   // Frases de esta sesión: corregidas por Whisper, con Kroko porque Whisper no aportó nada válido, y sin corregir por
-  // falta de tiempo (Información técnica y el informe técnico).
+  // falta de tiempo (Información técnica).
   stats: { whisper: 0, kroko: 0, skipped: 0 },
   // fast: la corrección llega antes o poco después de la frase de Kroko. deferred: llega unos segundos después.
   mode: 'fast', testMs: 0, parts: null,
@@ -1059,7 +1053,6 @@ const corrector = {
           if (again != null && again <= DEFERRED_GPU_MS) break;
         }
         ms = Math.min(...tries);
-        diag.note('prueba de la tarjeta gráfica', tries.map((t) => `${secs(t)} s`).join(' · '));
         if (ms > DEFERRED_GPU_MS) {
           // Solo se recuerda si la página estaba a la vista: oculta, el navegador le da menos prioridad.
           if (seen) rememberSlowGpu(ms);
@@ -1072,8 +1065,6 @@ const corrector = {
       this.state = 'ready'; this.why = ''; this.note = '';
       this.testMs = ms;
       this.mode = TEST_MODE || ms <= SLOW_GPU_MS ? 'fast' : 'deferred';
-      if (this.mode === 'deferred') diag.note('corrección diferida', `${secs(ms)} s por frase (${partsText(this.parts)})`);
-      diag.gpuReady({ prueba_ms: Math.round(ms), modo: this.mode, desglose: this.parts || undefined });
       showEngineInfo();
     }).catch((e) => {
       console.warn('Corrección con la tarjeta gráfica no disponible:', e);
@@ -1105,7 +1096,6 @@ const corrector = {
     clearTimeout(this.timer);
     engines.whisper.stop(); delete engineInfo.whisper;
     this.state = 'off'; this.reason = reason; this.why = why;
-    diag.note('sin corrección de la tarjeta gráfica', `${reason} (${why})`);
     this.flush();
     showEngineInfo();
   },
@@ -1117,7 +1107,6 @@ const corrector = {
   // memoria): se vuelve a cargar solo desde la copia guardada en el equipo. Mientras tanto, Kroko escribe.
   restart(why) {
     if (this.state !== 'ready') return;
-    diag.note('corrección de la tarjeta gráfica reiniciada', why);
     console.warn('Corrección con la tarjeta gráfica: se reinicia el modelo:', why);
     if (++this.restarts > MAX_RESTARTS) {
       this.off('final', ui`falló ${MAX_RESTARTS} veces: ${why}`);
@@ -1193,7 +1182,7 @@ const corrector = {
     if (TEST_MODE || this.lat.length < 6 || this.state !== 'ready') return;
     const median = this.lat.slice().sort((x, y) => x - y)[this.lat.length >> 1];
     // Correcciones tardías: modo diferido (Kroko al momento y Whisper corrige en su sitio). Nunca se apaga.
-    if (this.mode === 'fast' && median > this.lateLimit()) { this.mode = 'deferred'; diag.note('corrección diferida', `mediana ${secs(median)} s`); showEngineInfo(); }
+    if (this.mode === 'fast' && median > this.lateLimit()) { this.mode = 'deferred'; showEngineInfo(); }
     // En modo diferido, si las correcciones reales llegan pronto (la prueba salió lenta por algo pasajero), se
     // pasa al modo normal.
     else if (this.mode === 'deferred' && median < 2500) { this.mode = 'fast'; showEngineInfo(); }
@@ -1377,7 +1366,6 @@ lcBridge.onText = (lang, text, now, baseline) => {
   if (running && !lcFrame) lcFrame = requestAnimationFrame(() => { lcFrame = 0; lcRender(); });
 };
 lcBridge.onStatus = (state, detail) => {
-  diag.note('Live Captions', detail ? `${state}: ${detail}` : state);
   if (state === 'ready') { lcSince = performance.now(); if (running) setStatus(listeningText(), 'on'); }
   showLcInfo();
   if (state !== 'error' || !running || !lcRunning) return;
@@ -1417,7 +1405,6 @@ const RESTART_EVERY = 10 * 60000;
 function onceEvery(ms) { let last = -Infinity; return () => { const now = performance.now(); if (now - last < ms) return false; last = now; return true; }; }
 const sysRestart = onceEvery(RESTART_EVERY);
 nativeAudio.onError = (detail) => {
-  diag.note('Altavoces de Windows', detail || 'error');
   if (!running) return;
   if (paused) { stop(); setStatus(ui('La salida de audio cambió durante la pausa y la sesión finalizó. Pulse Iniciar para seguir.'), 'error'); return; }
   const what = ui`Se dejó de escuchar los altavoces de Windows${detail ? ` (${detail})` : ''}.`;
@@ -1433,7 +1420,6 @@ nativeAudio.onError = (detail) => {
 };
 // Programa 0.7: volvió a conectar solo la salida de audio (otra salida predeterminada, auriculares, etc.).
 nativeAudio.onRecovered = (name) => {
-  diag.note('Altavoces de Windows', 'reconectados');
   if (running) showNote(ui`La salida de audio de Windows cambió o dejó de responder; Interpreter Pro volvió a conectarse automáticamente y sigue escuchando ${name || ui('los altavoces predeterminados')}.`, { help: 'altavoces' });
 };
 setupProgramUpdate(lcBridge, () => running || starting);
@@ -1491,7 +1477,6 @@ function lcCheckDeaf(m) {
   const now = performance.now(), since = Math.max(lcHybrid.lastChange, lcSince);
   if (lcDeafFrom <= since) { lcDeafFrom = now; lcFinals = 0; }
   if (++lcFinals < 4 || now - lcDeafFrom < 12000) return;
-  diag.note('Live Captions', 'no oye el audio');
   // Programa 0.8 o posterior: antes de nada se mira dónde suena el audio. Si la llamada suena en una salida que no es
   // la predeterminada de Windows (por ejemplo, la aplicación de llamadas envía el sonido a los auriculares y la
   // predeterminada son los altavoces), Live Captions no puede oírla: esa salida pasa a ser la predeterminada.
@@ -1502,7 +1487,6 @@ function lcCheckDeaf(m) {
       const loud = loudOtherOutput(r.info);
       if (!loud || !running || !lcRunning) return;
       const prev = r.info.outputs.find((d) => d.def);
-      diag.note('Live Captions', 'la llamada suena en otra salida');
       useDefaultOutput(loud, prev);
     });
     return;
@@ -1746,7 +1730,7 @@ function pairResult(m, kind) {
   }
 }
 
-// Cuenta qué versión quedó en cada frase corregida (Información técnica e informe técnico).
+// Cuenta qué versión quedó en cada frase corregida (Información técnica).
 function tally(w, used) {
   const k = w && (w.skipped || w.failed) ? 'skipped' : used ? 'whisper' : 'kroko';
   corrector.stats[k]++;
@@ -1820,7 +1804,6 @@ function commitFinal(m) {
   for (const p of parts.slice(1)) if (line) { line = transcript.insertAfter(line, p.text, p.lang); made.push(line); }
   for (const l of made) { l.start = begin; trackLine(l); }
   const rtf = m.seconds ? m.ms / 1000 / m.seconds : 0;
-  diag.phrase({ ms: m.ms, seconds: m.seconds, corrMs: m.corrMs, text: first.text, failed: m.failed }, m.stream ? Math.max(engines.kroko.lag.en, engines.kroko.lag.es) : 0);
   if (m.stream) {
     const lag = Math.max(engines.kroko.lag.en, engines.kroko.lag.es);
     $('speed').textContent = ui`Frase final ${secs(m.ms || 0)} s después de terminar${m.corrMs ? ui` (corrección de la tarjeta gráfica: ${secs(m.corrMs)} s)` : ''}`
@@ -1946,24 +1929,18 @@ async function start() {
     // Se avisa sin impedir el uso: la persona decide si detiene la otra pestaña.
     showNote(ui('Hay otra pestaña de Interpreter Pro escuchando o haciendo la prueba de precisión. Las dos comparten el procesador y el texto puede retrasarse. Para un funcionamiento normal, detenga o cierre la otra pestaña.'),
       { help: 'otra-pestana', actions: [tabsChannel && { label: ui('Detener la otra pestaña'), run: () => { tabsChannel.postMessage({ type: 'detener' }); showNote(ui('Se pidió a las demás pestañas de Interpreter Pro que se detengan. Si la otra es la prueba de precisión, deténgala o ciérrela desde esa pestaña.')); } }] });
-    diag.note('otra pestaña trabajando', 'sí');
   }
-  let stage = 'carga del modelo';
   try {
     setStatus(ui('Cargando el modelo…'), 'busy');
     await engineDefaultReady;
-    await diag.loadStart();
     await asr.load();
-    diag.loadEnd({ modelos: Object.values(engineInfo).join(' · ') });
     refreshUsage();
-    stage = 'captura del audio';
     setStatus(ui('Solicitando acceso al audio…'), 'busy');
     capture.onSourceEnded = (kind, label, alive) => {
       if (!running) return;
       if (paused && !alive) { stop(); setStatus(ui('La fuente de audio se desconectó durante la pausa y la sesión finalizó. Pulse Iniciar para seguir.'), 'error'); return; }
       const name = kind === 'mic' ? ui`el micrófono (${label || ui('sin nombre')})` : ui('el audio del sistema');
       console.warn('Fuente terminada:', kind, label);
-      diag.note('fuente interrumpida', kind === 'mic' ? 'micrófono' : 'audio del sistema');
       const again = { label: ui('Volver a empezar la escucha'), run: async () => { hideNote(); if (running) stop(); await start(); } };
       if (alive) {
         showNote(ui`Se interrumpió ${name}. La captura continúa con la otra fuente.`, { help: 'audio', actions: [!needsShare() && again] });
@@ -1984,14 +1961,12 @@ async function start() {
     running = true;
     paused = false;
     if (streaming() && !slowdown.watching) { slowdown.watching = true; watchCpu(slowdown); }
-    diag.sessionStart();
     document.body.dataset.running = 'true';
     showSession();
     setStatus(listeningText(), 'on');
     keepAwake(true);
   } catch (err) {
     // El permiso denegado o la pantalla no compartida son decisiones de la persona, no fallos de la aplicación.
-    if (!['NotAllowedError', 'ShareError'].includes(err && err.name)) diag.failed(stage, err);
     releaseEngineLock();
     capture.stop();
     if (display) display.getTracks().forEach((t) => t.stop());
@@ -2083,7 +2058,6 @@ function stop() {
   if (rec && rec.text) { capture.stop(); closed = rec.stop().then(() => historyUI.refresh()); }
   else if (rec) closed = closing = rec.stop().catch((e) => console.warn('Al cerrar la grabación:', e)).then(() => { capture.stop(); closing = null; refreshUsage(); return historyUI.refresh(); });
   else capture.stop();
-  if (running) diag.sessionEnd();
   running = false;
   paused = false;
   releaseEngineLock();
@@ -3545,7 +3519,7 @@ if (BOOT_SKIP) {
 }
 
 // ---------- Privacidad y datos ----------
-// Cómo llega el audio del sistema, sin el nombre del dispositivo. Siempre en español: va en el informe técnico.
+// Cómo llega el audio del sistema, sin el nombre del dispositivo.
 function systemVia() {
   const id = resolveSysDevice();
   if (id === DISPLAY) return 'compartir pantalla';
@@ -3553,19 +3527,10 @@ function systemVia() {
   const d = inputs.find((x) => x.deviceId === id);
   return ['cable virtual', 'VoiceMeeter', 'mezcla estéreo'][d ? loopbackRank(d.label) : -1] || 'otra entrada';
 }
-diag.init({
-  version: (($('app-version') || document.querySelector('.version') || {}).textContent || '').trim().replace(/^v/, ''),
-  mobile: MOBILE,
-  context: () => ({
-    engine: settings.engine, source: settings.source, systemVia: settings.source === 'mic' ? '' : systemVia(), lang: settings.lang,
-    denoise: settings.denoise && !MOBILE && settings.source !== 'system', denoiseSys: settings.denoiseSys && !MOBILE && settings.source !== 'mic', history: settings.historyMode, live: settings.live,
-    engines: Object.fromEntries(Object.values(engines).filter((e) => e.ready).map((e) => [e.kind, { device: e.device, rtf: e.rtf, warmMs: e.warmMs, threads: e.threads }])),
-    corrector: gpuProfile() ? { state: corrector.state, why: corrector.why } : null,
-    whisperShare: (() => { const t = corrector.stats, n = t.whisper + t.kroko + t.skipped; return n ? t.whisper / n : null; })(),
-  }),
-});
+// Restos de los informes técnicos opcionales, retirados en la v1.28.0: los pendientes no se envían.
+try { for (const k of ['v1', 'queue', 'open']) localStorage.removeItem('ip.diag.' + k); } catch (e) { /* sin almacenamiento */ }
 privacyUI = initPrivacyUI({
-  download, showNote,
+  showNote,
   isRunning: () => running || starting || !!recording,
   // Antes de borrar: se detienen los modelos y las descargas en segundo plano, y se cierra la ventana flotante,
   // para que nada vuelva a escribir en el almacenamiento mientras se borra.

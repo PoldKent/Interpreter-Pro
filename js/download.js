@@ -6,6 +6,7 @@
 // en lugar de empezar de cero. Si el servidor no admite reanudar, se pide el archivo de nuevo y se descarta lo que
 // ya se tenía. Funciona en la página y en los Web Workers.
 
+import { ui } from './i18n.js';
 // Esperas entre intentos seguidos sin recibir datos nuevos (en total, algo más de un minuto).
 const WAITS = [1000, 2000, 4000, 8000, 15000, 30000];
 // Si nunca se llegó a recibir nada (servidor inaccesible), se abandona antes: unos 15 s.
@@ -24,7 +25,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class DownloadError extends Error {
   constructor(url, reason, attempts) {
-    super(`No se pudo descargar ${fileOf(url)} desde ${hostOf(url)}: ${reason} (${attempts} ${attempts === 1 ? 'intento' : 'intentos'}).`);
+    super(ui`No se pudo descargar ${fileOf(url)} desde ${hostOf(url)}: ${reason} (${attempts} ${attempts === 1 ? ui('intento') : ui('intentos')}).`);
     this.name = 'DownloadError';
     this.file = fileOf(url);
     this.host = hostOf(url);
@@ -43,8 +44,8 @@ class Failure extends Error {
 function reasonOf(e) {
   if (e && e.reason) return e.reason;
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-  if (offline) return 'no hay conexión a Internet';
-  if (e && e.name === 'TypeError') return 'la conexión se interrumpió';
+  if (offline) return ui('no hay conexión a Internet');
+  if (e && e.name === 'TypeError') return ui('la conexión se interrumpió');
   return String((e && e.message) || e);
 }
 
@@ -96,7 +97,7 @@ class Download {
         req.catch(() => {}); // si vence el plazo, el rechazo posterior no debe quedar sin atender
         let res;
         try {
-          res = await within(req, timing.HEAD_MS, ctrl, 'el servidor no respondió');
+          res = await within(req, timing.HEAD_MS, ctrl, ui('el servidor no respondió'));
         } catch (e) {
           if (useRange && !(e instanceof Failure)) this.rangeErrors++;
           else if (probe) this.rangeErrors = 0; // la petición completa tampoco funciona: es la red
@@ -104,7 +105,7 @@ class Download {
         }
         if (useRange) this.rangeErrors = 0;
         if (probe) { this.rangeBroken = true; this.rangeErrors = 0; }
-        if (RETRY_STATUS.has(res.status)) { ctrl.abort(); throw new Failure(`el servidor respondió con el código ${res.status}`); }
+        if (RETRY_STATUS.has(res.status)) { ctrl.abort(); throw new Failure(ui`el servidor respondió con el código ${res.status}`); }
         if (from === 0) {
           if (res.ok) this.total = Number(res.headers.get('content-length')) || 0;
           return { res, ctrl, skip: 0 };
@@ -118,7 +119,7 @@ class Download {
         if (res.status === 200) return { res, ctrl, skip: from };
         ctrl.abort();
         if (useRange) { this.rangeBroken = true; continue; } // por ejemplo, 416: se pide el archivo entero
-        throw new Failure(`el servidor respondió con el código ${res.status}`);
+        throw new Failure(ui`el servidor respondió con el código ${res.status}`);
       } catch (e) {
         await this.fail(e);
       }
@@ -135,18 +136,18 @@ class Download {
         for (;;) {
           if (!cur) {
             cur = await this.connect();
-            if (!cur.res.body) { drop(); await this.fail(new Failure('la respuesta llegó vacía')); continue; }
+            if (!cur.res.body) { drop(); await this.fail(new Failure(ui('la respuesta llegó vacía'))); continue; }
             reader = cur.res.body.getReader();
           }
           let r;
           try {
-            r = await within(reader.read(), timing.STALL_MS, cur.ctrl, 'la descarga se detuvo sin recibir datos');
+            r = await within(reader.read(), timing.STALL_MS, cur.ctrl, ui('la descarga se detuvo sin recibir datos'));
           } catch (e) {
             drop(); await this.fail(e); continue;
           }
           if (r.done) {
             // Conexión cerrada antes de tiempo sin error: también se reanuda.
-            if (this.total && this.loaded < this.total && this.resumable) { drop(); await this.fail(new Failure('la descarga quedó incompleta')); continue; }
+            if (this.total && this.loaded < this.total && this.resumable) { drop(); await this.fail(new Failure(ui('la descarga quedó incompleta'))); continue; }
             controller.close();
             return;
           }
@@ -201,7 +202,7 @@ export async function downloadToCache(cacheName, url, onProgress) {
   const cache = await caches.open(cacheName);
   if (await cache.match(url)) return false;
   const res = await robustFetch(url);
-  if (!res.ok) throw new DownloadError(url, `el servidor respondió con el código ${res.status}`, 1);
+  if (!res.ok) throw new DownloadError(url, ui`el servidor respondió con el código ${res.status}`, 1);
   const total = Number(res.headers.get('content-length')) || 0;
   let loaded = 0;
   const counted = res.body.pipeThrough(new TransformStream({
@@ -230,7 +231,7 @@ export async function fetchCached(cacheName, url, size, report, every = 4e6) {
     try { await cache.delete(url); } catch (e) { /* */ }
   }
   const res = await robustFetch(url);
-  if (!res.ok) throw new DownloadError(url, `el servidor respondió con el código ${res.status}`, 1);
+  if (!res.ok) throw new DownloadError(url, ui`el servidor respondió con el código ${res.status}`, 1);
   // Se escribe directamente en un búfer del tamaño final, sin copias intermedias (el codificador de Parakeet
   // ocupa 650 MB).
   const total = Number(res.headers.get('content-length')) || size || 0;
@@ -244,7 +245,7 @@ export async function fetchCached(cacheName, url, size, report, every = 4e6) {
     buf.set(value, loaded); loaded += value.byteLength;
     if (loaded - last > every) { last = loaded; report(loaded, Math.max(total, loaded), 'progress'); }
   }
-  if (size && loaded < size * 0.9) throw new DownloadError(url, 'la descarga quedó incompleta', 1);
+  if (size && loaded < size * 0.9) throw new DownloadError(url, ui('la descarga quedó incompleta'), 1);
   if (loaded !== buf.length) buf = buf.slice(0, loaded);
   report(loaded, loaded, 'done');
   if (cache) {

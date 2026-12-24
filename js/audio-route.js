@@ -7,11 +7,12 @@
 // son la salida predeterminada), Live Captions no la oye. Con el programa para Windows 0.8 o posterior se conoce el
 // volumen de cada salida en ese momento; en el navegador solo se conocen los nombres.
 
+import { ui } from './i18n.js';
 import { deviceName, loopbackRank, DISPLAY } from './audio.js';
 import { isNative, NATIVE } from './native-audio.js';
 
-const SOURCES = { mic: 'Micrófono', system: 'Sonido del equipo', both: 'Micrófono y sonido del equipo' };
-const LC_MODES = { 0: 'nada', 1: 'el sonido del equipo (salida predeterminada)', 2: 'el micrófono predeterminado', 3: 'el sonido del equipo y el micrófono predeterminado' };
+const SOURCES = { mic: ui('Micrófono'), system: ui('Sonido del equipo'), both: ui('Micrófono y sonido del equipo') };
+const LC_MODES = { 0: ui('nada'), 1: ui('el sonido del equipo (salida predeterminada)'), 2: ui('el micrófono predeterminado'), 3: ui('el sonido del equipo y el micrófono predeterminado') };
 // Volumen a partir del cual se considera que algo suena (pico de 0 a 1) y por debajo del cual, que está en silencio.
 const SOUND = 0.02, QUIET = 0.005;
 
@@ -28,60 +29,60 @@ export async function audioRoute({ settings, bridge, ms = 1500 }) {
   const mics = devs.filter((d) => d.kind === 'audioinput');
   const info = bridge && bridge.info && bridge.info.audioInfo ? await bridge.audioInfo(ms) : null;
   const s = settings || {};
-  lines.push(`Qué escuchar (Ajustes): ${SOURCES[s.source || 'mic'] || s.source}`);
+  lines.push(ui`Qué escuchar (Ajustes): ${SOURCES[s.source || 'mic'] || s.source}`);
   const src = s.source || 'mic';
   if (src !== 'system') {
     const m = s.micDeviceId && mics.find((d) => d.deviceId === s.micDeviceId);
-    lines.push(`Micrófono elegido: ${m ? `«${deviceName(m.label) || 'sin nombre'}»` : 'el predeterminado de Windows'}`);
+    lines.push(ui`Micrófono elegido: ${m ? ui`«${deviceName(m.label) || ui('sin nombre')}»` : ui('el predeterminado de Windows')}`);
   }
   if (src !== 'mic') {
     const id = s.sysDeviceId || '';
-    const outName = (endpoint) => { const o = info && info.outputs.find((d) => d.id === endpoint); return o ? `«${o.name}»` : 'una salida concreta'; };
+    const outName = (endpoint) => { const o = info && info.outputs.find((d) => d.id === endpoint); return o ? ui`«${o.name}»` : ui('una salida concreta'); };
     const input = mics.find((d) => d.deviceId === id);
-    lines.push(`Sonido del equipo elegido: ${!id ? 'automático (en el programa, la salida predeterminada de Windows; en el navegador, un cable virtual o compartir pantalla)'
-      : id === NATIVE ? 'la salida predeterminada de Windows (programa)'
-        : isNative(id) ? `${outName(id.slice(NATIVE.length + 1))} (programa)`
-          : id === DISPLAY ? 'compartir pantalla'
-            : input ? `la entrada «${deviceName(input.label)}»` : 'una entrada que ya no está conectada'}`);
+    lines.push(ui`Sonido del equipo elegido: ${!id ? ui('automático (en el programa, la salida predeterminada de Windows; en el navegador, un cable virtual o compartir pantalla)')
+      : id === NATIVE ? ui('la salida predeterminada de Windows (programa)')
+        : isNative(id) ? ui`${outName(id.slice(NATIVE.length + 1))} (programa)`
+          : id === DISPLAY ? ui('compartir pantalla')
+            : input ? ui`la entrada «${deviceName(input.label)}»` : ui('una entrada que ya no está conectada')}`);
   }
   if (info) {
-    lines.push('Salidas de Windows (pico de volumen durante la comprobación; 0 % = en silencio, 100 % = al máximo):');
+    lines.push(ui('Salidas de Windows (pico de volumen durante la comprobación; 0 % = en silencio, 100 % = al máximo):'));
     for (const d of info.outputs) lines.push(`  · ${d.name}${tags(d) ? ` [${tags(d)}]` : ''}: ${level(d.peak)}`);
-    lines.push('Micrófonos y entradas de Windows:');
+    lines.push(ui('Micrófonos y entradas de Windows:'));
     for (const d of info.inputs) lines.push(`  · ${d.name}${tags(d) ? ` [${tags(d)}]` : ''}`);
     const out = info.outputs.find((d) => d.def), mic = info.inputs.find((d) => d.def);
     const mode = info.lcMode;
-    lines.push(`Live Captions oye: ${mode == null ? 'su ajuste de siempre (no guardado; normalmente el sonido del equipo)' : LC_MODES[mode] || `modo ${mode}`}`
-      + `${out ? ` · salida predeterminada «${out.name}»` : ''}${mode === 2 || mode === 3 ? (mic ? ` · micrófono predeterminado «${mic.name}»` : '') : ''}`);
+    lines.push(ui`Live Captions oye: ${mode == null ? ui('su ajuste de siempre (no guardado; normalmente el sonido del equipo)') : LC_MODES[mode] || ui`modo ${mode}`}`
+      + `${out ? ui` · salida predeterminada «${out.name}»` : ''}${mode === 2 || mode === 3 ? (mic ? ui` · micrófono predeterminado «${mic.name}»` : '') : ''}`);
     // La llamada suena por una salida que Live Captions no escucha.
     const loud = info.outputs.filter((d) => !d.def && d.peak >= SOUND).sort((a, b) => b.peak - a.peak)[0];
     if (loud && (!out || out.peak < QUIET)) {
-      warnings.push(`Suena audio en «${loud.name}», pero la salida predeterminada de Windows es «${out ? out.name : 'ninguna'}»: Live Captions solo oye la salida predeterminada${s.source !== 'mic' && (!s.sysDeviceId || s.sysDeviceId === NATIVE) ? ', y el sonido del equipo de Interpreter Pro también la escucha a ella' : ''}.`);
+      warnings.push(ui`Suena audio en «${loud.name}», pero la salida predeterminada de Windows es «${out ? out.name : 'ninguna'}»: Live Captions solo oye la salida predeterminada${s.source !== 'mic' && (!s.sysDeviceId || s.sysDeviceId === NATIVE) ? ui(', y el sonido del equipo de Interpreter Pro también la escucha a ella') : ''}.`);
     }
     // Interpreter Pro escucha una salida concreta que no es la predeterminada: Live Captions oye otra distinta.
     const chosenOut = src !== 'mic' && isNative(s.sysDeviceId) && s.sysDeviceId !== NATIVE
       ? info.outputs.find((d) => d.id === s.sysDeviceId.slice(NATIVE.length + 1)) : null;
     if (chosenOut && out && chosenOut.id !== out.id && !warnings.length) {
-      warnings.push(`Interpreter Pro escucha «${chosenOut.name}» (Ajustes), pero Live Captions oye la salida predeterminada «${out.name}». Si las llamadas suenan por «${chosenOut.name}», Live Captions no las oye y el modo híbrido se queda sin su texto en vivo; para que lo oigan los dos, haga de «${chosenOut.name}» la salida predeterminada de Windows.`);
+      warnings.push(ui`Interpreter Pro escucha «${chosenOut.name}» (Ajustes), pero Live Captions oye la salida predeterminada «${out.name}». Si las llamadas suenan por «${chosenOut.name}», Live Captions no las oye y el modo híbrido se queda sin su texto en vivo; para que lo oigan los dos, haga de «${chosenOut.name}» la salida predeterminada de Windows.`);
     }
     if (s.source !== 'system' && s.micDeviceId && (mode === 2 || mode === 3)) {
       const chosen = mics.find((d) => d.deviceId === s.micDeviceId);
       if (chosen && mic && deviceName(chosen.label) && !deviceName(chosen.label).includes(mic.name) && !mic.name.includes(deviceName(chosen.label))) {
-        warnings.push(`El micrófono elegido en Ajustes («${deviceName(chosen.label)}») no es el predeterminado de Windows («${mic.name}»): Live Captions oye el predeterminado.`);
+        warnings.push(ui`El micrófono elegido en Ajustes («${deviceName(chosen.label)}») no es el predeterminado de Windows («${mic.name}»): Live Captions oye el predeterminado.`);
       }
     }
     names = [...info.outputs, ...info.inputs].map((d) => d.name);
   } else {
     const def = mics.find((d) => d.deviceId === 'default'), com = mics.find((d) => d.deviceId === 'communications');
-    if (def && def.label) lines.push(`Micrófono predeterminado de Windows: «${deviceName(def.label)}»${com && com.label ? ` · de comunicaciones: «${deviceName(com.label)}»` : ''}`);
+    if (def && def.label) lines.push(ui`Micrófono predeterminado de Windows: «${deviceName(def.label)}»${com && com.label ? ui` · de comunicaciones: «${deviceName(com.label)}»` : ''}`);
     const outs = devs.filter((d) => d.kind === 'audiooutput');
     const defOut = outs.find((d) => d.deviceId === 'default');
-    if (defOut && defOut.label) lines.push(`Salida predeterminada de Windows: «${deviceName(defOut.label)}»`);
+    if (defOut && defOut.label) lines.push(ui`Salida predeterminada de Windows: «${deviceName(defOut.label)}»`);
     names = devs.map((d) => d.label || '');
   }
   const has = (re) => names.some((n) => re.test(n || ''));
-  const extras = [has(/cable/i) && 'VB-Cable', has(/voicemeeter/i) && 'VoiceMeeter', has(/noiseclear/i) && 'NoiseClear', mics.some((d) => loopbackRank(d.label) === 2) && 'mezcla estéreo'].filter(Boolean);
-  lines.push(`Dispositivos virtuales detectados: ${extras.length ? extras.join(', ') : 'ninguno'}${info ? '' : ' (en el navegador solo se ven los nombres; abra la prueba desde el programa para Windows para ver el volumen de cada salida)'}`);
+  const extras = [has(/cable/i) && 'VB-Cable', has(/voicemeeter/i) && 'VoiceMeeter', has(/noiseclear/i) && 'NoiseClear', mics.some((d) => loopbackRank(d.label) === 2) && ui('mezcla estéreo')].filter(Boolean);
+  lines.push(ui`Dispositivos virtuales detectados: ${extras.length ? extras.join(', ') : ui('ninguno')}${info ? '' : ui(' (en el navegador solo se ven los nombres; abra la prueba desde el programa para Windows para ver el volumen de cada salida)')}`);
   return { lines, warnings, info };
 }
 

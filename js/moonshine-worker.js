@@ -5,6 +5,7 @@
 // transcribe con los dos y se conserva la versión más probable; con un solo idioma elegido, lo que se
 // diga en el otro idioma se omite (como en los subtítulos en directo de Windows).
 
+import { ui } from './i18n.js';
 import {
   AutoTokenizer,
   AutoProcessor,
@@ -54,7 +55,7 @@ async function load({ modelKey }) {
     loadMoonshine(MOONSHINE.en[size]).then((m) => { asr.en = m; }),
     loadMoonshine(MOONSHINE.es).then((m) => { asr.es = m; }),
   ]);
-  self.postMessage({ type: 'status', message: 'Preparando el modelo…' });
+  self.postMessage({ type: 'status', message: ui('Preparando el modelo…') });
   for (const k of Object.keys(asr)) await run(asr[k], new Float32Array(16000));
   self.postMessage({ type: 'ready', device: 'wasm', model: 'moonshine-' + size });
 }

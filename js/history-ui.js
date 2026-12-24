@@ -5,6 +5,7 @@
 // tiene audio grabado, al seleccionarla (o al pulsar ▶ o su hora) se puede escuchar desde ese punto, y la frase
 // que suena queda resaltada.
 
+import { ui, LOCALE } from './i18n.js';
 import { copyText } from './clipboard.js';
 import { audioPos, deleteTextSessions, hourOf, listSessions, getSession, getAudio, saveSession, deleteSession, storageInfo, fmtDuration, fmtBytes, sessionText, extOf } from './sessions.js';
 
@@ -33,7 +34,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
   let playingRow = null;
 
   const isText = (s) => !!s && s.kind === 'text';
-  const phrases = (n) => `${n} ${n === 1 ? 'frase' : 'frases'}`;
+  const phrases = (n) => `${n} ${n === 1 ? ui('frase') : ui('frases')}`;
 
   // ---------- Lista de la izquierda ----------
   async function refresh() {
@@ -44,7 +45,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     showTip();
     const info = await storageInfo();
     $('hist-storage').textContent = info.quota && sessions.length
-      ? `Registros: ${fmtBytes(sessions.reduce((n, s) => n + (s.bytes || 0), 0))}. Espacio disponible en este equipo: ${fmtBytes(Math.max(0, info.quota - info.usage))}.${info.persisted ? '' : ' Si el disco se llena, el navegador podría borrar los datos: descargue los registros importantes.'}`
+      ? ui`Registros: ${fmtBytes(sessions.reduce((n, s) => n + (s.bytes || 0), 0))}. Espacio disponible en este equipo: ${fmtBytes(Math.max(0, info.quota - info.usage))}.${info.persisted ? '' : ui(' Si el disco se llena, el navegador podría borrar los datos: descargue los registros importantes.')}`
       : '';
   }
 
@@ -75,14 +76,14 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     const list = $('hist-list');
     list.replaceChildren();
     const n = transcript.lines.length;
-    list.append(item(ALL, 'Todo el texto', n ? `${n} ${n === 1 ? 'frase' : 'frases'}` : 'Sin texto todavía'));
+    list.append(item(ALL, ui('Todo el texto'), n ? `${n} ${n === 1 ? ui('frase') : ui('frases')}` : ui('Sin texto todavía')));
     const r = active();
     if (isRecording()) {
       const li = document.createElement('li');
       const b = document.createElement('button');
       b.type = 'button'; b.id = 'hist-new'; b.className = 'tool';
-      b.textContent = '＋ Nuevo registro';
-      b.title = 'Cierra el registro actual y sigue escuchando en otro. Útil entre dos llamadas seguidas.';
+      b.textContent = ui('＋ Nuevo registro');
+      b.title = ui('Cierra el registro actual y sigue escuchando en otro. Útil entre dos llamadas seguidas.');
       b.addEventListener('click', () => { b.disabled = true; split().finally(() => { b.disabled = false; }); });
       li.append(b);
       list.append(li);
@@ -90,14 +91,14 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     if (sessions.length) {
       const h = document.createElement('li');
       h.className = 'hist-group';
-      h.textContent = 'Registro';
+      h.textContent = ui('Registro');
       list.append(h);
     }
     for (const s of sessions) {
       const live = isRecording() && r && r.id === s.id;
       const d = new Date(s.start);
-      const when = d.toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-      list.append(item(s.id, s.name, `${when} · ${isText(s) ? phrases(live ? r.lines.size : s.lines.length) : `${fmtDuration(audioPos(s, s.end))}${s.hasAudio ? '' : ' · sin audio'}`}`, { live: live && (r.text ? 'En curso' : 'Grabando') }));
+      const when = d.toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      list.append(item(s.id, s.name, `${when} · ${isText(s) ? phrases(live ? r.lines.size : s.lines.length) : `${fmtDuration(audioPos(s, s.end))}${s.hasAudio ? '' : ui(' · sin audio')}`}`, { live: live && (r.text ? ui('En curso') : ui('Grabando')) }));
     }
   }
 
@@ -124,7 +125,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
   // Un botón a la vista para borrar lo que se ve; pide un segundo clic.
   const del = $('hist-delete');
   const delText = del.querySelector('.lbl');
-  const delLabel = () => (selected === ALL ? 'Limpiar historial' : 'Borrar registro');
+  const delLabel = () => (selected === ALL ? ui('Limpiar historial') : ui('Borrar registro'));
   function renderHead() {
     const rec = selected !== ALL && session;
     $('hist-heading').hidden = !!rec;
@@ -135,7 +136,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     if (rec) {
       $('hist-name').value = session.name;
       const d = new Date(session.start);
-      $('hist-meta').textContent = `${d.toLocaleString('es', { dateStyle: 'long', timeStyle: 'short' })} · ${isText(session) ? phrases(linesOf().length) : fmtDuration(audioPos(session, session.end))}${isText(session) ? '' : session.hasAudio ? ` · ${fmtBytes(session.bytes)}` : ' · sin audio'}${session.stereo ? ' · micrófono a la izquierda y sonido del equipo a la derecha' : ''}`;
+      $('hist-meta').textContent = `${d.toLocaleString(LOCALE, { dateStyle: 'long', timeStyle: 'short' })} · ${isText(session) ? phrases(linesOf().length) : fmtDuration(audioPos(session, session.end))}${isText(session) ? '' : session.hasAudio ? ` · ${fmtBytes(session.bytes)}` : ui(' · sin audio')}${session.stereo ? ui(' · micrófono a la izquierda y sonido del equipo a la derecha') : ''}`;
     } else {
       showCount();
     }
@@ -147,25 +148,25 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     const anyAudio = sessions.some((s) => s.hasAudio);
     tip.replaceChildren();
     if (selected !== ALL && session && session.hasAudio) {
-      tip.textContent = 'Seleccione una frase, o pulse su hora, para escuchar el audio desde ese punto.';
+      tip.textContent = ui('Seleccione una frase, o pulse su hora, para escuchar el audio desde ese punto.');
     } else if (selected === ALL) {
       // Debajo de los subtítulos, solo lo útil: cómo escuchar lo grabado.
-      tip.textContent = anyAudio ? 'Las frases con ▶ tienen audio: pulse ▶, o seleccione la frase, para escucharlas.' : '';
+      tip.textContent = anyAudio ? ui('Las frases con ▶ tienen audio: pulse ▶, o seleccione la frase, para escucharlas.') : '';
     } else if (settings.historyMode !== 'manual') {
-      tip.append('Para poder escuchar el audio de cada frase, elija «El texto y el audio» en la barra superior o en ');
+      tip.append(ui('Para poder escuchar el audio de cada frase, elija «El texto y el audio» en la barra superior o en '));
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'inline-link';
-      b.textContent = 'Ajustes › Historial';
+      b.textContent = ui('Ajustes › Historial');
       b.addEventListener('click', () => openSettings && openSettings());
-      tip.append(b, ' («El texto y el audio»).');
-    } else tip.textContent = 'Este registro no contiene audio.';
+      tip.append(b, ui(' («El texto y el audio»).'));
+    } else tip.textContent = ui('Este registro no contiene audio.');
   }
 
   function showCount() {
     if (selected !== ALL) return;
     const n = transcript.lines.length;
-    $('hist-meta').textContent = n ? `${n} ${n === 1 ? 'frase' : 'frases'} guardadas en este equipo` : '';
+    $('hist-meta').textContent = n ? ui`${n} ${n === 1 ? ui('frase') : ui('frases')} guardadas en este equipo` : '';
   }
 
   // ---------- Frases ----------
@@ -230,7 +231,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     }
     row.classList.toggle('h-audio', has);
     at.disabled = !has;
-    at.title = has ? 'Escuchar desde aquí' : '';
+    at.title = has ? ui('Escuchar desde aquí') : '';
   }
 
   function markAudioRows() { for (const { row, line } of rows.values()) setRowAudio(row, line); }
@@ -253,7 +254,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     if (!lines.length) {
       const p = document.createElement('p');
       p.className = 'h-empty';
-      p.textContent = 'Este registro no contiene texto.';
+      p.textContent = ui('Este registro no contiene texto.');
       box.append(p);
     }
     applySearch();
@@ -291,7 +292,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     // «Todo el texto» lo actualiza la vista de subtítulos; aquí solo cambian los contadores.
     if (ev.type === 'add' || ev.type === 'remove' || ev.type === 'reset') {
       const first = $('hist-list').querySelector('.hist-item .hi-sub');
-      if (first) { const n = transcript.lines.length; first.textContent = n ? `${n} ${n === 1 ? 'frase' : 'frases'}` : 'Sin texto todavía'; }
+      if (first) { const n = transcript.lines.length; first.textContent = n ? `${n} ${n === 1 ? ui('frase') : ui('frases')}` : ui('Sin texto todavía'); }
       showCount();
     }
     // Con una frase sonando en «Todo el texto», la lista de lo que sigue se rehace si cambian las frases (después
@@ -314,7 +315,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
       shown = captions.filter($('hist-search').value);
       const out = $('hist-found');
       out.hidden = !query;
-      out.textContent = query ? (shown ? `${shown} ${shown === 1 ? 'frase encontrada' : 'frases encontradas'}` : 'No se encontró ninguna frase.') : '';
+      out.textContent = query ? (shown ? `${shown} ${shown === 1 ? ui('frase encontrada') : ui('frases encontradas')}` : ui('No se encontró ninguna frase.')) : '';
       return;
     }
     for (const el of box.querySelectorAll('.h-row')) {
@@ -323,7 +324,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     }
     const out = $('hist-found');
     out.hidden = !query;
-    out.textContent = query ? (shown ? `${shown} ${shown === 1 ? 'frase encontrada' : 'frases encontradas'}` : 'No se encontró ninguna frase.') : '';
+    out.textContent = query ? (shown ? `${shown} ${shown === 1 ? ui('frase encontrada') : ui('frases encontradas')}` : ui('No se encontró ninguna frase.')) : '';
   }
   $('hist-search').addEventListener('input', () => { applySearch(); hideListen(); });
 
@@ -334,7 +335,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     if (loaded && loaded.id === s.id && !(live && loaded.stale)) return;
     if (live) await r.pending; // los bloques ya grabados, guardados
     const blob = await getAudio(s);
-    if (!blob.size) throw new Error('sin audio');
+    if (!blob.size) throw new Error(ui('sin audio'));
     if (loaded) URL.revokeObjectURL(loaded.url);
     loaded = { id: s.id, url: URL.createObjectURL(blob), stale: false };
     // La grabación en curso sigue creciendo: la próxima vez se vuelve a leer.
@@ -378,7 +379,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     }
     if (!s) return;
     try { await loadAudio(s); } catch (e) {
-      $('hist-tip').textContent = 'El audio de esta frase todavía no está disponible. Inténtelo de nuevo en unos segundos.';
+      $('hist-tip').textContent = ui('El audio de esta frase todavía no está disponible. Inténtelo de nuevo en unos segundos.');
       return;
     }
     audio.currentTime = Math.max(0, offset - PREROLL);
@@ -436,8 +437,8 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
   }
   audio.addEventListener('timeupdate', () => { showTime(); highlight(); });
   audio.addEventListener('durationchange', showTime);
-  audio.addEventListener('play', () => { $('hp-play').textContent = '❚❚'; $('hp-play').setAttribute('aria-label', 'Pausa'); });
-  audio.addEventListener('pause', () => { $('hp-play').textContent = '▶'; $('hp-play').setAttribute('aria-label', 'Reproducir'); });
+  audio.addEventListener('play', () => { $('hp-play').textContent = '❚❚'; $('hp-play').setAttribute('aria-label', ui('Pausa')); });
+  audio.addEventListener('pause', () => { $('hp-play').textContent = '▶'; $('hp-play').setAttribute('aria-label', ui('Reproducir')); });
   $('hp-play').addEventListener('click', () => { if (audio.paused) audio.play().catch(() => {}); else audio.pause(); });
   $('hp-seek').addEventListener('input', () => { audio.currentTime = Number($('hp-seek').value); });
   $('hp-back').addEventListener('click', () => { audio.currentTime = Math.max(0, audio.currentTime - 5); });
@@ -532,15 +533,15 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
   const copyMsg = (msg, ms = 2500) => {
     copyLbl.textContent = msg;
     clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => { copyLbl.textContent = 'Copiar texto'; }, ms);
+    copyTimer = setTimeout(() => { copyLbl.textContent = ui('Copiar texto'); }, ms);
   };
   copyBtn.addEventListener('click', async () => {
     // Con la traducción activada, cada frase va seguida de su traducción.
     const withTr = !!(settings && settings.translate);
     const lines = linesOf().map((l) => [(l.text || '').trim(), withTr && l.tr ? l.tr : ''].filter(Boolean).join('\n')).filter(Boolean);
-    if (!lines.length) { copyMsg('No hay texto que copiar'); return; }
+    if (!lines.length) { copyMsg(ui('No hay texto que copiar')); return; }
     if (await copyText(lines.join('\n'))) {
-      copyMsg(`Copiado ✓ (${lines.length} ${lines.length === 1 ? 'frase' : 'frases'})`);
+      copyMsg(ui`Copiado ✓ (${lines.length} ${lines.length === 1 ? ui('frase') : ui('frases')})`);
       return;
     }
     // Sin acceso al portapapeles: se selecciona el texto en pantalla para copiarlo a mano.
@@ -550,7 +551,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     const sel = getSelection();
     sel.removeAllRanges();
     sel.addRange(range);
-    copyMsg(matchMedia('(pointer: coarse)').matches ? 'Texto seleccionado: pulse Copiar' : 'Pulse Ctrl+C para copiar', 5000);
+    copyMsg(matchMedia('(pointer: coarse)').matches ? ui('Texto seleccionado: pulse Copiar') : ui('Pulse Ctrl+C para copiar'), 5000);
   });
   $('hist-dl-audio').addEventListener('click', async () => session && download(`${fileBase()}.${extOf(session.mime)}`, await getAudio(session)));
 
@@ -564,7 +565,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
   del.addEventListener('click', async () => {
     if (del.dataset.confirm !== 'true') {
       del.dataset.confirm = 'true';
-      delNote('Pulse de nuevo para confirmar');
+      delNote(ui('Pulse de nuevo para confirmar'));
       return;
     }
     clearTimeout(delTimer);
@@ -586,7 +587,7 @@ export function initHistoryUI({ $, transcript, captions, download, isRecording, 
     const r = active();
     if (r && r.id === session.id) {
       if (isRecording()) {
-        delNote('Detenga el registro antes de borrarlo');
+        delNote(ui('Detenga el registro antes de borrarlo'));
         return;
       }
       // Recién detenida: deja de recibir frases para que no vuelva a guardarse después de borrarla.

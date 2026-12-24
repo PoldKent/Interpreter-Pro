@@ -8,6 +8,7 @@
 // La diferencia con la medición en calma son las palabras que cuesta usar el equipo. Los repartos de hilos también se
 // comparan con esa carga: sin ella, dos que se comportan muy distinto parecen iguales.
 
+import { ui } from './i18n.js';
 import { runLive, APP_LATE_S } from './bench-live.js';
 import { krokoThreads } from './kroko-models.js';
 import { missingWords } from './bench-score.js';
@@ -20,7 +21,7 @@ const LAG_SLACK = 1.05;         // el texto no puede llegar más de un 5 % más 
 const SKIP_S = 1;               // segundos saltados de menos que ya son una mejora
 
 const same = (a, b) => a.en === b.en && a.es === b.es;
-export const threadsText = (t) => `inglés ${t.en}, español ${t.es}`;
+export const threadsText = (t) => ui`inglés ${t.en}, español ${t.es}`;
 
 // Repartos que se comparan, sin el actual.
 export function threadOptions(current, cores, isolated) {
@@ -75,7 +76,7 @@ async function playVideo(video) {
 export async function runReal({ audio, segments, calm, translator, stage, settings, late = true, search = false, onStep, signal }) {
   const current = { en: krokoThreads('en'), es: krokoThreads('es') };
   const measure = async (x, segs, threads, label, from, to) => {
-    onStep(`${label}: preparando…`, from);
+    onStep(ui`${label}: preparando…`, from);
     let video = null, videoError = '', run;
     try {
       run = await runLive({
@@ -91,7 +92,7 @@ export async function runReal({ audio, segments, calm, translator, stage, settin
   const own = audio.length > REAL_MAX_S * SR && !segments.length;
   const clip = own ? audio.slice(0, REAL_MAX_S * SR) : audio;
   const share = search ? 0.45 : 1;
-  const r = await measure(clip, segments, current, 'Uso real: escuchando, traduciendo y con un vídeo abierto', 0, share);
+  const r = await measure(clip, segments, current, ui('Uso real: escuchando, traduciendo y con un vídeo abierto'), 0, share);
   const out = { ...r, current, translator: translator ? translator.name : '', calm: calm ? { rtf: calm.rtf, detail: calm.detail } : null, rows: [], best: null };
   if (calm && calm.lines.length) {
     const end = clip.length / SR;
@@ -107,7 +108,7 @@ export async function runReal({ audio, segments, calm, translator, stage, settin
     const plan = [{ threads: current, current: true }, ...options.map((threads) => ({ threads })), { threads: current, current: true, repeat: true }];
     for (const [i, p] of plan.entries()) {
       const at = (k) => share + (1 - share) * k / plan.length;
-      const x = await measure(audio.slice(0, Math.round(CLIP_S * SR)), [], p.threads, `Buscando el ajuste más rápido (${i + 1} de ${plan.length})`, at(i), at(i + 1));
+      const x = await measure(audio.slice(0, Math.round(CLIP_S * SR)), [], p.threads, ui`Buscando el ajuste más rápido (${i + 1} de ${plan.length})`, at(i), at(i + 1));
       out.rows.push({ ...p, rtf: x.rtf, live: x.engineLat, final: x.finalLat, maxLag: x.maxLag, skipped: x.skipped.total, incomplete: x.incomplete });
     }
     Object.assign(out, { search: decide(out.rows) });

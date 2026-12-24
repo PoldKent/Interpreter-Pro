@@ -4,6 +4,7 @@
 // primera prueba devolvía solo un número, como «374631128»), el worker se descarta entero y el siguiente intento o
 // el siguiente traductor empiezan limpios, sin memoria de la tarjeta gráfica ocupada por el anterior.
 
+import { ui } from './i18n.js';
 import { installRobustFetch } from './download.js';
 
 const TJS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
@@ -16,7 +17,7 @@ const post = (m) => self.postMessage(m);
 
 // ONNX Runtime lanza a veces un número (la dirección de la excepción en WebAssembly) en lugar de un Error.
 function describe(e) {
-  if (typeof e === 'number' || /^\d+$/.test(String(e && e.message || e))) return `error interno de ONNX Runtime (${String(e && e.message || e)}); suele ser falta de memoria o una operación que este dispositivo no admite`;
+  if (typeof e === 'number' || /^\d+$/.test(String(e && e.message || e))) return ui`error interno de ONNX Runtime (${String(e && e.message || e)}); suele ser falta de memoria o una operación que este dispositivo no admite`;
   return String((e && e.message) || e);
 }
 
@@ -95,38 +96,38 @@ async function load({ kind, id, models, device, dtype, noThink, tjs, main = 'mod
   installRobustFetch();
   if (device === 'webgpu') {
     const a = navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null);
-    if (!a) throw new Error('este equipo no ofrece WebGPU');
-    if (dtype.includes('f16') && !a.features.has('shader-f16')) throw new Error('la tarjeta gráfica no admite fp16');
+    if (!a) throw new Error(ui('este equipo no ofrece WebGPU'));
+    if (dtype.includes('f16') && !a.features.has('shader-f16')) throw new Error(ui('la tarjeta gráfica no admite fp16'));
   }
   const files = new Map();
   let lastPost = 0;
   const progress_callback = (p) => {
     if (p.status === 'progress' && p.total) files.set(p.file, [p.loaded, p.total]);
-    else if (p.status !== 'progress') { post({ type: 'tick', text: p.status === 'ready' ? 'preparando el modelo' : null }); return; }
+    else if (p.status !== 'progress') { post({ type: 'tick', text: p.status === 'ready' ? ui('preparando el modelo') : null }); return; }
     const now = Date.now();
     if (now - lastPost < 250) return;
     lastPost = now;
     let a = 0, b = 0;
     for (const [x, y] of files.values()) { a += x; b += y; }
-    post({ type: 'tick', text: `descargando ${Math.round((a / b) * 100)} % de ${Math.round(b / 1e6)} MB` });
+    post({ type: 'tick', text: ui`descargando ${Math.round((a / b) * 100)} % de ${Math.round(b / 1e6)} MB` });
   };
 
   if (kind === 'marian') {
     const make = (mid) => T.pipeline('translation', mid, { device, dtype, progress_callback });
     const p = { en: await make(models.en), es: await make(models.es) };
-    post({ type: 'tick', text: 'preparando el modelo' });
+    post({ type: 'tick', text: ui('preparando el modelo') });
     run = async (s) => (await p[s.lang](s.text, { max_new_tokens: 256 }))[0].translation_text;
     return;
   }
 
   const list = await listOnnx(id);
-  if (list && !list.some((f) => f.name === `${main}_${dtype}.onnx`)) throw new Error(`el modelo no tiene versión ${dtype}`);
+  if (list && !list.some((f) => f.name === `${main}_${dtype}.onnx`)) throw new Error(ui`el modelo no tiene versión ${dtype}`);
   const parts = tjs ? undefined : externalParts(list, `${main}_${dtype}`);
   const tok = await T.AutoTokenizer.from_pretrained(id, { progress_callback });
   const opts = { dtype, device, progress_callback };
   if (parts !== undefined) opts.use_external_data_format = parts || false;
   const model = await T.AutoModelForCausalLM.from_pretrained(id, opts);
-  post({ type: 'tick', text: 'preparando el modelo' });
+  post({ type: 'tick', text: ui('preparando el modelo') });
   run = async (s, ctx, draft) => {
     const inputs = tok.apply_chat_template(prompts(s.lang, ctx, s.text, noThink, draft), { add_generation_prompt: true, return_dict: true, enable_thinking: false });
     const n = inputs.input_ids.dims[1];

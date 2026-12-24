@@ -5,6 +5,7 @@
 // Al final dice qué conviene hacer, qué cambió desde la vez anterior y da un resumen que cabe en el chat.
 // prueba.html#traduccion (o #precision, #uso, separados por comas) abre la página con solo esas partes marcadas.
 
+import { ui, dec } from './i18n.js';
 import { machineInfo, initPrecision, runPrecision, lockChoices, loadReferenceAudio, setStatus, savedSettings, state } from './bench-run.js';
 import { runReal, threadsText } from './bench-perf.js';
 import { stallText } from './bench-stalls.js';
@@ -18,17 +19,17 @@ import { mountReportMail } from './report-mail.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m]));
-const n1 = (x, d = 1) => (x == null ? '—' : x.toFixed(d).replace('.', ','));
+const n1 = (x, d = 1) => (x == null ? '—' : dec(x.toFixed(d)));
 const secs = (x, d = 1) => (x == null ? '—' : n1(x, d) + ' s');
 const pct = (x) => n1(x * 100) + ' %';
 const per100 = (rate) => Math.max(0, Math.round(100 - rate * 100));
 const errorText = (e) => String((e && e.message) || e);
-const LEVEL = { bien: 'Bien', justo: 'Justo', mal: 'Mal' };
+const LEVEL = { bien: ui('Bien'), justo: ui('Justo'), mal: ui('Mal') };
 
 const PARTS = [
-  { id: 'precision', name: 'Subtítulos', run: runCalm },
-  { id: 'uso', name: 'Uso real', run: runUse },
-  { id: 'traduccion', name: 'Traducción', run: runMt },
+  { id: 'precision', name: ui('Subtítulos'), run: runCalm },
+  { id: 'uso', name: ui('Uso real'), run: runUse },
+  { id: 'traduccion', name: ui('Traducción'), run: runMt },
 ];
 const ALIAS = { rendimiento: 'uso' };
 const boxes = [...document.querySelectorAll('#partes input')];
@@ -73,7 +74,7 @@ async function begin() {
   if (!lock.busy) { run(); return; }
   $('ocupado').hidden = false;
   refresh();
-  setStatus('Hay otra pestaña de Interpreter Pro trabajando.');
+  setStatus(ui('Hay otra pestaña de Interpreter Pro trabajando.'));
 }
 function releaseLock() { if (lock) { lock.release(); lock = null; } }
 
@@ -95,7 +96,7 @@ async function run() {
   try { wake = await navigator.wakeLock.request('screen'); } catch (e) { /* sin permiso o sin la función */ }
   // Con batería, muchos portátiles bajan la velocidad del procesador.
   power = '';
-  try { power = (await navigator.getBattery()).charging ? 'enchufado' : 'con batería'; } catch (e) { /* no disponible */ }
+  try { power = (await navigator.getBattery()).charging ? ui('enchufado') : ui('con batería'); } catch (e) { /* no disponible */ }
   hidden = document.hidden;
   const onHide = () => { if (document.hidden) hidden = true; };
   document.addEventListener('visibilitychange', onHide);
@@ -115,11 +116,11 @@ async function run() {
     cardOf(p.id).classList.add('ahora');
     try { blocks.push(head + await p.run(signal)); }
     catch (e) {
-      if (signal.aborted) { blocks.push(`${head}Detenida antes de terminar.`); break; }
+      if (signal.aborted) { blocks.push(ui`${head}Detenida antes de terminar.`); break; }
       console.error(p.id, e);
       failed.push(p.name);
-      answer(p.id, { title: 'No se pudo medir', facts: [errorText(e)] });
-      blocks.push(`${head}No se pudo medir: ${errorText(e)}`);
+      answer(p.id, { title: ui('No se pudo medir'), facts: [errorText(e)] });
+      blocks.push(ui`${head}No se pudo medir: ${errorText(e)}`);
     } finally { cardOf(p.id).classList.remove('ahora'); }
   }
   leave(); window.removeEventListener('pagehide', leave);
@@ -138,7 +139,7 @@ async function run() {
   $('progreso').hidden = true; $('detener').hidden = true; $('empezar').hidden = false;
   for (const b of usable) b.disabled = false;
   lockChoices(false); refresh();
-  setStatus(stopped ? 'Detenido. El resumen tiene lo que dio tiempo a medir.' : failed.length ? `Terminado. No se pudo medir: ${failed.join(', ')}.` : 'Terminado.');
+  setStatus(stopped ? ui('Detenido. El resumen tiene lo que dio tiempo a medir.') : failed.length ? ui`Terminado. No se pudo medir: ${failed.join(', ')}.` : ui('Terminado.'));
 }
 
 // ---------- Subtítulos ----------
@@ -150,11 +151,11 @@ async function runCalm(signal) {
   const live = r.screenLat.p50;
   const level = best == null ? '' : best > 0.2 || live > 3 ? 'mal' : best > 0.1 || live > 2 ? 'justo' : 'bien';
   answer('precision', {
-    level, title: best == null ? `Texto a los ${secs(live)}` : `Acierta ${per100(best)} de cada 100 palabras`,
-    facts: [best != null && `El texto aparece a los ${secs(live)}`,
-      r.detail && r.detail.critical && `Cifras y negaciones: ${r.detail.criticalOk} de ${r.detail.critical}`,
-      lc && lc.words && `Live Captions: ${lc.wer ? `${per100(lc.wer.global.rate)} de cada 100, ` : ''}a los ${secs(lc.latency.p50)}`,
-      best == null && 'Pegue el texto correcto para medir la precisión'],
+    level, title: best == null ? ui`Texto a los ${secs(live)}` : ui`Acierta ${per100(best)} de cada 100 palabras`,
+    facts: [best != null && ui`El texto aparece a los ${secs(live)}`,
+      r.detail && r.detail.critical && ui`Cifras y negaciones: ${r.detail.criticalOk} de ${r.detail.critical}`,
+      lc && lc.words && ui`Live Captions: ${lc.wer ? ui`${per100(lc.wer.global.rate)} de cada 100, ` : ''}a los ${secs(lc.latency.p50)}`,
+      best == null && ui('Pegue el texto correcto para medir la precisión')],
   });
   return text;
 }
@@ -169,8 +170,8 @@ async function runUse(signal) {
   if (!state.audio) state.audio = state.audioName === 'referencia' ? await loadReferenceAudio() : state.ownAudio;
   const segments = state.refSegments();
   let translator = null, trError = '';
-  progress('Uso real: preparando la traducción…', 0);
-  try { translator = await appTranslator(saved, (t) => progress(`Uso real: traductor, ${t}`, 0)); } catch (e) { trError = errorText(e); }
+  progress(ui('Uso real: preparando la traducción…'), 0);
+  try { translator = await appTranslator(saved, (t) => progress(ui`Uso real: traductor, ${t}`, 0)); } catch (e) { trError = errorText(e); }
   signal.throwIfAborted();
   // Con la corrección de la tarjeta gráfica la aplicación no se salta nada.
   const g = state.corrected, gpu = machine.webgpu === 'sí' && !(res.calm && g && (g.error || g.noGpu || g.slow));
@@ -193,12 +194,12 @@ async function runUse(signal) {
   if (r.rows.length) showRows(r);
   const lost = Math.round(r.missing * 100), known = !!(r.calm || r.vsCalm);
   answer('uso', {
-    level: r.level, title: r.level === 'bien' ? 'Aguanta una llamada' : r.level === 'justo' ? 'Aguanta, pero va justo' : 'No aguanta: se pierde texto',
-    facts: [known && (lost ? `En calma acierta ${lost} palabras más de cada 100` : 'Acierta lo mismo que en calma'),
-      r.skipped.total >= 1 && `Se saltó ${secs(r.skipped.total, 0)} de audio`,
-      `Carga: ${Math.round(r.rtf.max * 100)} %${r.calm ? ` (en calma, ${Math.round(r.calm.rtf.max * 100)} %)` : ''}`,
-      r.videoLost > 0.1 && `El vídeo va a tirones: pierde ${Math.round(r.videoLost * 100)} de cada 100 imágenes`,
-      r.tr && r.tr.n && `La traducción aparece a los ${secs(r.tr.p50)}`],
+    level: r.level, title: r.level === 'bien' ? ui('Aguanta una llamada') : r.level === 'justo' ? ui('Aguanta, pero va justo') : ui('No aguanta: se pierde texto'),
+    facts: [known && (lost ? ui`En calma acierta ${lost} palabras más de cada 100` : ui('Acierta lo mismo que en calma')),
+      r.skipped.total >= 1 && ui`Se saltó ${secs(r.skipped.total, 0)} de audio`,
+      ui`Carga: ${Math.round(r.rtf.max * 100)} %${r.calm ? ui` (en calma, ${Math.round(r.calm.rtf.max * 100)} %)` : ''}`,
+      r.videoLost > 0.1 && ui`El vídeo va a tirones: pierde ${Math.round(r.videoLost * 100)} de cada 100 imágenes`,
+      r.tr && r.tr.n && ui`La traducción aparece a los ${secs(r.tr.p50)}`],
   });
   return useReport(r, trError, gpu);
 }
@@ -207,7 +208,7 @@ function showRows(r) {
   body.innerHTML = '';
   for (const x of r.rows) {
     const tr = body.insertRow();
-    [`${threadsText(x.threads)}${x.repeat ? ' (repetición)' : x.current ? ' (el actual)' : ''}`, n1(x.rtf.max, 2), secs(x.skipped), secs(x.live.p50, 2), secs(x.live.p90, 2)]
+    [`${threadsText(x.threads)}${x.repeat ? ui(' (repetición)') : x.current ? ui(' (el actual)') : ''}`, n1(x.rtf.max, 2), secs(x.skipped), secs(x.live.p50, 2), secs(x.live.p90, 2)]
       .forEach((t, i) => { const td = tr.insertCell(); td.textContent = t; if (i) td.className = 'num'; });
     if (x === r.best) tr.className = 'elegido';
   }
@@ -234,7 +235,7 @@ const SLOW_TR_MS = 3000; // por encima, la traducción llega tarde para una conv
 const worth = (r) => r.chrf - 1.5 * (r.data - r.kept);
 async function runMt(signal) {
   const picked = CANDIDATES.filter((c) => document.querySelector(`#cands input[value="${c.id}"]`).checked);
-  if (!picked.length) throw new Error('no se eligió ningún traductor');
+  if (!picked.length) throw new Error(ui('no se eligió ningún traductor'));
   const results = [], failed = [];
   $('frases').innerHTML = '';
   const body = $('mt-tabla').tBodies[0];
@@ -242,21 +243,21 @@ async function runMt(signal) {
   $('res-traduccion').hidden = false;
   const rows = new Map(picked.map((c) => {
     const tr = body.insertRow();
-    tr.innerHTML = `<td><b>${esc(c.name)}</b></td>${'<td class="num"></td>'.repeat(6)}<td class="tenue">en espera</td>`;
+    tr.innerHTML = `<td><b>${esc(c.name)}</b></td>${'<td class="num"></td>'.repeat(6)}<td class="tenue">${ui('en espera')}</td>`;
     return [c.id, tr];
   }));
   for (const [k, c] of picked.entries()) {
     const tr = rows.get(c.id), td = tr.cells;
-    const say = (t, f) => { td[7].textContent = t; progress(`Traducción, ${c.name}: ${t}`, (k + f) / picked.length); };
+    const say = (t, f) => { td[7].textContent = t; progress(ui`Traducción, ${c.name}: ${t}`, (k + f) / picked.length); };
     try {
       const r = await runCandidate(c, { onProgress: say, signal });
       results.push(r); r.tr_el = tr;
-      [n1(r.chrf), n1(r.chrfEnEs), n1(r.chrfEsEn), `${r.kept} de ${r.data}`, `${r.tu} de ${r.en}`, `${r.msMedian} ms`].forEach((t, i) => { td[i + 1].textContent = t; });
+      [n1(r.chrf), n1(r.chrfEnEs), n1(r.chrfEsEn), ui`${r.kept} de ${r.data}`, ui`${r.tu} de ${r.en}`, `${r.msMedian} ms`].forEach((t, i) => { td[i + 1].textContent = t; });
       td[7].textContent = 'terminado';
     } catch (e) {
       if (signal.aborted) { td[7].textContent = 'detenido'; throw e; }
       failed.push(`  ${c.name}: no se midió (${errorText(e)})`);
-      td[7].textContent = `no se midió: ${errorText(e)}`;
+      td[7].textContent = ui`no se midió: ${errorText(e)}`;
     }
   }
   const best = results.filter((r) => r.msMedian <= SLOW_TR_MS).sort((a, b) => worth(b) - worth(a))[0] || null;
@@ -267,9 +268,9 @@ async function runMt(signal) {
   if (!results.length) throw new Error(failed.map((x) => x.trim()).join('; '));
   answer('traduccion', best ? {
     level: best.kept < best.data - 2 || best.tu > best.en / 4 ? 'justo' : 'bien', title: best.name,
-    facts: [`Conserva ${best.kept} de ${best.data} datos (dosis, fechas, teléfonos)`, `Tarda ${secs(best.msMedian / 1000, best.msMedian < 100 ? 2 : 1)} por frase`,
-      best.tu ? `Tutea en ${best.tu} de ${best.en} frases` : 'Trata siempre de usted', tie.length && `Casi igual: ${tie.map((r) => r.name).join(', ')}`],
-  } : { level: 'mal', title: 'Todos tardan más de 3 s' });
+    facts: [ui`Conserva ${best.kept} de ${best.data} datos (dosis, fechas, teléfonos)`, ui`Tarda ${secs(best.msMedian / 1000, best.msMedian < 100 ? 2 : 1)} por frase`,
+      best.tu ? ui`Tutea en ${best.tu} de ${best.en} frases` : ui('Trata siempre de usted'), tie.length && ui`Casi igual: ${tie.map((r) => r.name).join(', ')}`],
+  } : { level: 'mal', title: ui('Todos tardan más de 3 s') });
   const line = (r) => `  ${r.name}: precisión ${n1(r.chrf)} (EN → ES ${n1(r.chrfEnEs)}, ES → EN ${n1(r.chrfEsEn)}) · datos ${r.kept} de ${r.data} · en «tú» ${r.tu} de ${r.en} · ${r.msMedian} ms por frase (p90 ${r.msP90}) · preparación ${n1(r.loadS)} s`;
   const phrase = (s, i) => `[${i + 1}] ${s.lang.toUpperCase()}: ${s.text}\n${results.map((r) => { const x = r.rows[i]; return `   ${r.name} (${n1(x.chrf, 0)}, ${x.ms} ms${x.lost.length ? `, FALTA ${x.lost.join(' y ')}` : ''}${x.tu ? ', TUTEA' : ''}): ${x.out}`; }).join('\n')}`;
   // Primero lo que hay que arreglar: las frases con peor resultado del mejor traductor.
@@ -281,9 +282,9 @@ FRASES TRADUCIDAS, de peor a mejor
 ${order.map((i) => phrase(MT_SENTENCES[i], i)).join('\n')}`;
 }
 function showPhrases(results) {
-  $('frases').innerHTML = `<table><thead><tr><th>#</th><th>Original</th><th>Referencia</th>${results.map((r) => `<th>${esc(r.name)}</th>`).join('')}</tr></thead><tbody>${
+  $('frases').innerHTML = `<table><thead><tr><th>#</th><th>${ui('Original')}</th><th>${ui('Referencia')}</th>${results.map((r) => `<th>${esc(r.name)}</th>`).join('')}</tr></thead><tbody>${
     MT_SENTENCES.map((s, i) => `<tr><td>${i + 1}</td><td>${s.lang.toUpperCase()} · ${esc(s.text)}</td><td class="tenue">${esc(s.ref)}</td>${
-      results.map((r) => { const x = r.rows[i]; return `<td>${esc(x.out)}<br><small>${n1(x.chrf, 0)} · ${x.ms} ms${x.lost.length ? ` · <span class="bajo">falta ${esc(x.lost.join(' y '))}</span>` : ''}${x.tu ? ' · <span class="bajo">tutea</span>' : ''}</small></td>`; }).join('')}</tr>`).join('')}</tbody></table>`;
+      results.map((r) => { const x = r.rows[i]; return `<td>${esc(x.out)}<br><small>${n1(x.chrf, 0)} · ${x.ms} ms${x.lost.length ? ` · <span class="bajo">${ui('falta')} ${esc(x.lost.join(ui(' y ')))}</span>` : ''}${x.tu ? ` · <span class="bajo">${ui('tutea')}</span>` : ''}</small></td>`; }).join('')}</tr>`).join('')}</tbody></table>`;
 }
 
 async function showChrome() {
@@ -297,23 +298,23 @@ $('chrome-prep').onclick = () => {
   // Sin ningún await antes: Chrome exige que la descarga se pida dentro del clic.
   const p = prepareChrome((t) => { $('chrome-st').textContent = t; });
   $('chrome-prep').disabled = true;
-  p.then(showChrome, (e) => { $('chrome-st').textContent = `No se pudo: ${e.message}`; $('chrome-prep').disabled = false; });
+  p.then(showChrome, (e) => { $('chrome-st').textContent = ui`No se pudo: ${e.message}`; $('chrome-prep').disabled = false; });
 };
 
 // ---------- Qué hacer, cambios y resumen ----------
 
 function advice() {
   const out = [], { use, calm, mt } = res;
-  if (use && use.best) out.push(`Cambie el reparto del trabajo entre los modelos: ${use.best.skipped < use.search.skipped - 0.5 ? `se salta ${secs(use.best.skipped)} de audio en lugar de ${secs(use.search.skipped)}` : `la carga baja un ${n1(use.search.gain * 100, 0)} %`}. Es el botón de abajo.`);
-  if (power === 'con batería') out.push('Enchufe el equipo y repita: con batería, el procesador puede ir más lento.');
+  if (use && use.best) out.push(ui`Cambie el reparto del trabajo entre los modelos: ${use.best.skipped < use.search.skipped - 0.5 ? ui`se salta ${secs(use.best.skipped)} de audio en lugar de ${secs(use.search.skipped)}` : ui`la carga baja un ${n1(use.search.gain * 100, 0)} %`}. Es el botón de abajo.`);
+  if (power === ui('con batería')) out.push(ui('Enchufe el equipo y repita: con batería, el procesador puede ir más lento.'));
   if (use && use.level !== 'bien') {
-    if (use.calm && use.calm.rtf.max < 0.7) out.push(`Mientras interpreta, baje la calidad del vídeo o ciérrelo. Sin él ni la traducción, la carga es del ${Math.round(use.calm.rtf.max * 100)} % en lugar del ${Math.round(use.rtf.max * 100)} %.`);
-    if (!use.best && !use.rows.length && use.searchable) out.push('Haga la prueba completa: busca si hay un ajuste más rápido para este equipo.');
+    if (use.calm && use.calm.rtf.max < 0.7) out.push(ui`Mientras interpreta, baje la calidad del vídeo o ciérrelo. Sin él ni la traducción, la carga es del ${Math.round(use.calm.rtf.max * 100)} % en lugar del ${Math.round(use.rtf.max * 100)} %.`);
+    if (!use.best && !use.rows.length && use.searchable) out.push(ui('Haga la prueba completa: busca si hay un ajuste más rápido para este equipo.'));
   }
-  if (calm && calm.stalls.stalls.length) out.push('El equipo se atrasó incluso en calma: cierre otros programas y repita.');
-  if (use && use.trScore != null && use.trIdeal - use.trScore > 8) out.push('Lo que más daña la traducción son los errores de los subtítulos, no el traductor.');
-  if (mt && mt.best && use && use.translator && !mt.best.name.includes(use.translator.replace(/^Traductor de | Translations$/g, ''))) out.push(`El traductor más preciso aquí es ${mt.best.name}. Se elige en Ajustes › Traducción.`);
-  if (hidden) out.push('Repita con la pestaña a la vista: estuvo oculta y el navegador la frena.');
+  if (calm && calm.stalls.stalls.length) out.push(ui('El equipo se atrasó incluso en calma: cierre otros programas y repita.'));
+  if (use && use.trScore != null && use.trIdeal - use.trScore > 8) out.push(ui('Lo que más daña la traducción son los errores de los subtítulos, no el traductor.'));
+  if (mt && mt.best && use && use.translator && !mt.best.name.includes(use.translator.replace(/^Traductor de | Translations$/g, ''))) out.push(ui`El traductor más preciso aquí es ${mt.best.name}. Se elige en Ajustes › Traducción.`);
+  if (hidden) out.push(ui('Repita con la pestaña a la vista: estuvo oculta y el navegador la frena.'));
   return out;
 }
 function showAdvice() {
@@ -325,10 +326,10 @@ function showAdvice() {
 $('perf-aplicar').onclick = () => {
   const t = res.use.best.threads, auto = { en: autoThreads('en'), es: autoThreads('es') };
   const done = saveKrokoThreads(t.en === auto.en && t.es === auto.es ? null : t);
-  $('perf-st').textContent = done ? 'Guardado. Se usará la próxima vez que abra Interpreter Pro.' : 'El navegador no permitió guardarlo.';
+  $('perf-st').textContent = done ? ui('Guardado. Se usará la próxima vez que abra Interpreter Pro.') : ui('El navegador no permitió guardarlo.');
   $('perf-aplicar').hidden = done; $('perf-auto').hidden = !savedThreads();
 };
-$('perf-auto').onclick = () => { saveKrokoThreads(null); $('perf-auto').hidden = true; $('perf-st').textContent = 'Hecho. Vuelve el ajuste automático.'; };
+$('perf-auto').onclick = () => { saveKrokoThreads(null); $('perf-auto').hidden = true; $('perf-st').textContent = ui('Hecho. Vuelve el ajuste automático.'); };
 
 const day = () => new Date().toISOString().slice(0, 10);
 const dmy = (d) => d.split('-').reverse().join('-');
@@ -346,42 +347,42 @@ function compareWithLast() {
   const prev = lastRun(id);
   if (!hidden && !shared) saveRun(id, now);
   const list = changes(prev, now);
-  if (list.length) list.from = `${prev.version || 'versión desconocida'}, ${dmy(prev.date)}`;
+  if (list.length) list.from = `${prev.version || ui('versión desconocida')}, ${dmy(prev.date)}`;
   return list;
 }
 function showChanges(list) {
-  $('cambios').innerHTML = list.map((c) => `<li><span class="${c.verdict}">${{ mejor: '▲ Mejor', peor: '▼ Peor', igual: '= Igual' }[c.verdict]}</span> · ${esc(c.text)}</li>`).join('');
+  $('cambios').innerHTML = list.map((c) => `<li><span class="${c.verdict}">${{ mejor: ui('▲ Mejor'), peor: ui('▼ Peor'), igual: ui('= Igual') }[c.verdict]}</span> · ${esc(c.text)}</li>`).join('');
   $('cambios-caja').hidden = !list.length;
 }
 
 // Todo lo necesario para decidir qué mejorar, en menos de 2000 caracteres: cabe entero en un mensaje del chat.
 function summary(diff, stopped, failed) {
   const m = machine, { calm: r, use: u, mt } = res, g = state.corrected, lc = state.lc, out = [];
-  out.push(`INTERPRETER PRO ${version} · PRUEBA ${full() ? 'COMPLETA' : 'RÁPIDA'} · ${dmy(day())}${window.chrome && window.chrome.webview ? ' · programa para Windows' : ''}`);
-  out.push(`${m.so}, ${m.navegador}, ${m.nucleos} procesadores, ${m.memoria}${power ? `, ${power}` : ''}, tarjeta gráfica: ${m.webgpu === 'sí' ? m.adaptador : 'no'}${state.audioName !== 'referencia' ? `, audio propio (${state.audioName})` : ''}`);
-  if (m.ligero) out.push('NOTA: en este celular la aplicación usa Moonshine; esta prueba mide Kroko, el modelo del ordenador.');
+  out.push(ui`INTERPRETER PRO ${version} · PRUEBA ${full() ? 'COMPLETA' : 'RÁPIDA'} · ${dmy(day())}${window.chrome && window.chrome.webview ? ui(' · programa para Windows') : ''}`);
+  out.push(ui`${m.so}, ${m.navegador}, ${m.nucleos} procesadores, ${m.memoria}${power ? `, ${power}` : ''}, tarjeta gráfica: ${m.webgpu === 'sí' ? m.adaptador : 'no'}${state.audioName !== 'referencia' ? ui`, audio propio (${state.audioName})` : ''}`);
+  if (m.ligero) out.push(ui('NOTA: en este celular la aplicación usa Moonshine; esta prueba mide Kroko, el modelo del ordenador.'));
   if (r) {
-    out.push(`SUBTÍTULOS (en calma): ${r.detail ? `error ${pct(r.detail.rate)}${r.detail.margin == null ? '' : ` ±${n1(r.detail.margin * 100)}`} (inglés ${pct(r.wer.en.rate)}, español ${pct(r.wer.es.rate)}); faltan ${r.detail.lost}, cambiadas ${r.detail.changed}, de más ${r.detail.extra}; cifras y negaciones ${r.detail.criticalOk}/${r.detail.critical}` : 'sin texto correcto'}. En vivo ${secs(r.engineLat.p50, 2)} (p90 ${secs(r.engineLat.p90, 2)}), en pantalla ${secs(r.screenLat.p50, 2)}, frase ${secs(r.finalLat.p50, 2)}. Carga ${n1(r.rtf.en, 2)}/${n1(r.rtf.es, 2)}, hilos ${r.threads.en}+${r.threads.es}, atraso máximo ${secs(r.maxLag)}.`);
-    if (g && g.wer) out.push(`CON WHISPER: error ${pct(g.wer.global.rate)}, ${secs(g.phraseMsP50 / 1000, 2)} por frase${g.slow ? ' (demasiado lento: la aplicación no lo usa)' : ''}.`);
-    if (lc && lc.words) out.push(`LIVE CAPTIONS: ${lc.wer ? `error ${pct(lc.wer.global.rate)}, ` : ''}en vivo ${secs(lc.latency.p50, 2)}.`);
+    out.push(ui`SUBTÍTULOS (en calma): ${r.detail ? ui`error ${pct(r.detail.rate)}${r.detail.margin == null ? '' : ` ±${n1(r.detail.margin * 100)}`} (inglés ${pct(r.wer.en.rate)}, español ${pct(r.wer.es.rate)}); faltan ${r.detail.lost}, cambiadas ${r.detail.changed}, de más ${r.detail.extra}; cifras y negaciones ${r.detail.criticalOk}/${r.detail.critical}` : ui('sin texto correcto')}. En vivo ${secs(r.engineLat.p50, 2)} (p90 ${secs(r.engineLat.p90, 2)}), en pantalla ${secs(r.screenLat.p50, 2)}, frase ${secs(r.finalLat.p50, 2)}. Carga ${n1(r.rtf.en, 2)}/${n1(r.rtf.es, 2)}, hilos ${r.threads.en}+${r.threads.es}, atraso máximo ${secs(r.maxLag)}.`);
+    if (g && g.wer) out.push(ui`CON WHISPER: error ${pct(g.wer.global.rate)}, ${secs(g.phraseMsP50 / 1000, 2)} por frase${g.slow ? ui(' (demasiado lento: la aplicación no lo usa)') : ''}.`);
+    if (lc && lc.words) out.push(ui`LIVE CAPTIONS: ${lc.wer ? ui`error ${pct(lc.wer.global.rate)}, ` : ''}en vivo ${secs(lc.latency.p50, 2)}.`);
   }
   if (u) {
-    out.push(`USO REAL (vídeo y ${u.translator || 'sin traducción'}): ${LEVEL[u.level].toLowerCase()}. Carga ${n1(u.rtf.en, 2)}/${n1(u.rtf.es, 2)}, hilos ${u.threads.en}+${u.threads.es}, saltado ${secs(u.skipped.total)}${u.vsCalm ? `, faltan ${u.vsCalm.lost} de ${u.vsCalm.words} palabras de la calma` : ''}${u.detail ? `, error ${pct(u.detail.rate)}` : ''}. En vivo ${secs(u.engineLat.p50, 2)} (p90 ${secs(u.engineLat.p90, 2)}), traducción ${u.tr ? secs(u.tr.p50, 2) : '—'}. Vídeo: ${u.videoLost == null ? 'sin dato' : `${pct(u.videoLost)} de fotogramas perdidos`}. Procesador alto ${n1(u.cpuHigh * 100, 0)} % del tiempo.`);
-    if (u.trScore != null) out.push(`Traducción de la llamada ${n1(u.trScore)}; con subtítulos perfectos, ${n1(u.trIdeal)}.`);
-    if (u.rows.length) out.push(`Hilos con carga (carga, saltado): ${u.rows.map((x) => `${x.threads.en}+${x.threads.es} ${n1(x.rtf.max, 2)}, ${secs(x.skipped)}`).join(' · ')}.${u.best ? ` Mejor: ${u.best.threads.en}+${u.best.threads.es}.` : ' Ninguno mejora claramente.'}`);
+    out.push(ui`USO REAL (vídeo y ${u.translator || ui('sin traducción')}): ${LEVEL[u.level].toLowerCase()}. Carga ${n1(u.rtf.en, 2)}/${n1(u.rtf.es, 2)}, hilos ${u.threads.en}+${u.threads.es}, saltado ${secs(u.skipped.total)}${u.vsCalm ? ui`, faltan ${u.vsCalm.lost} de ${u.vsCalm.words} palabras de la calma` : ''}${u.detail ? ui`, error ${pct(u.detail.rate)}` : ''}. En vivo ${secs(u.engineLat.p50, 2)} (p90 ${secs(u.engineLat.p90, 2)}), traducción ${u.tr ? secs(u.tr.p50, 2) : '—'}. Vídeo: ${u.videoLost == null ? ui('sin dato') : ui`${pct(u.videoLost)} de fotogramas perdidos`}. Procesador alto ${n1(u.cpuHigh * 100, 0)} % del tiempo.`);
+    if (u.trScore != null) out.push(ui`Traducción de la llamada ${n1(u.trScore)}; con subtítulos perfectos, ${n1(u.trIdeal)}.`);
+    if (u.rows.length) out.push(ui`Hilos con carga (carga, saltado): ${u.rows.map((x) => `${x.threads.en}+${x.threads.es} ${n1(x.rtf.max, 2)}, ${secs(x.skipped)}`).join(' · ')}.${u.best ? ui` Mejor: ${u.best.threads.en}+${u.best.threads.es}.` : ui(' Ninguno mejora claramente.')}`);
   }
-  if (mt) out.push(`TRADUCCIÓN: ${mt.results.map((x) => `${x.name} ${n1(x.chrf)}, datos ${x.kept}/${x.data}, tutea ${x.tu}, ${x.msMedian} ms`).join(' · ')}.`);
-  if (diff.length) out.push(`FRENTE A LA VEZ ANTERIOR (${diff.from}): ${diff.map((c) => `${c.verdict}: ${c.text}`).join(' · ')}.`);
-  if (shared) out.push('AVISO: había otra pestaña de Interpreter Pro trabajando; la carga y el retraso no son fiables.');
-  if (hidden) out.push('AVISO: la pestaña estuvo oculta; la carga y el retraso salen peor.');
-  if (failed.length) out.push(`NO SE PUDO MEDIR: ${failed.join(', ')}.`);
-  if (stopped) out.push('Detenida antes de terminar.');
+  if (mt) out.push(`TRADUCCIÓN: ${mt.results.map((x) => ui`${x.name} ${n1(x.chrf)}, datos ${x.kept}/${x.data}, tutea ${x.tu}, ${x.msMedian} ms`).join(' · ')}.`);
+  if (diff.length) out.push(ui`FRENTE A LA VEZ ANTERIOR (${diff.from}): ${diff.map((c) => `${c.verdict}: ${c.text}`).join(' · ')}.`);
+  if (shared) out.push(ui('AVISO: había otra pestaña de Interpreter Pro trabajando; la carga y el retraso no son fiables.'));
+  if (hidden) out.push(ui('AVISO: la pestaña estuvo oculta; la carga y el retraso salen peor.'));
+  if (failed.length) out.push(ui`NO SE PUDO MEDIR: ${failed.join(', ')}.`);
+  if (stopped) out.push(ui('Detenida antes de terminar.'));
   return out.join('\n');
 }
 
-const fileName = () => `InterpreterPro-pruebas-${day()}.txt`;
+const fileName = () => ui`InterpreterPro-pruebas-${day()}.txt`;
 $('copiar').onclick = async () => {
-  try { await navigator.clipboard.writeText($('resumen').value); $('copiar').textContent = 'Copiado'; setTimeout(() => { $('copiar').textContent = 'Copiar el resumen'; }, 1500); }
+  try { await navigator.clipboard.writeText($('resumen').value); $('copiar').textContent = ui('Copiado'); setTimeout(() => { $('copiar').textContent = ui('Copiar el resumen'); }, 1500); }
   catch (e) { $('resumen').closest('details').open = true; $('resumen').select(); }
 };
 $('descargar').onclick = () => {
@@ -390,15 +391,15 @@ $('descargar').onclick = () => {
   a.download = fileName();
   a.click();
 };
-mountReportMail($('correo'), () => ({ subject: `Interpreter Pro: resultado de las pruebas (${day()})`, text: $('informe').value, file: fileName() }));
+mountReportMail($('correo'), () => ({ subject: ui`Interpreter Pro: resultado de las pruebas (${day()})`, text: $('informe').value, file: fileName() }));
 
 // La página se cerró sola a mitad de la prueba anterior.
 function showUnfinished() {
   const u = takeUnfinished();
   if (!u || running) return;
-  const what = `La prueba anterior se cerró sola durante «${u.part}»${u.step ? ` (${u.step})` : ''}.`;
-  setStatus(`${what} ${u.text ? 'Lo medido hasta ese momento está abajo.' : 'No dio tiempo a medir nada.'} Lo más probable es que el navegador se quedara sin memoria: cierre otras pestañas y aplicaciones, y marque una sola parte cada vez.`);
-  const text = `${u.text ? `${u.text}\n` : `INTERPRETER PRO ${version}\n${machine.so}, ${machine.navegador}, ${machine.memoria}\n`}AVISO: ${what}`;
+  const what = ui`La prueba anterior se cerró sola durante «${u.part}»${u.step ? ` (${u.step})` : ''}.`;
+  setStatus(ui`${what} ${u.text ? ui('Lo medido hasta ese momento está abajo.') : ui('No dio tiempo a medir nada.')} Lo más probable es que el navegador se quedara sin memoria: cierre otras pestañas y aplicaciones, y marque una sola parte cada vez.`);
+  const text = `${u.text ? `${u.text}\n` : ui`INTERPRETER PRO ${version}\n${machine.so}, ${machine.navegador}, ${machine.memoria}\n`}AVISO: ${what}`;
   $('resumen').value = u.text ? `${u.text.split('\n\n')[0]}\nAVISO: ${what}` : text;
   $('informe').value = text;
   $('informe-caja').hidden = false;
@@ -411,30 +412,30 @@ function showUnfinished() {
   if (only.length) for (const b of boxes) b.checked = only.includes(b.value);
   for (const b of boxes) b.onchange = refresh;
   refresh();
-  setStatus('Detectando el equipo…');
+  setStatus(ui('Detectando el equipo…'));
   machine = await machineInfo();
   version = await published().catch(() => '');
-  $('equipo').textContent = `${version ? `Versión ${version} · ` : ''}${machine.so} · ${machine.navegador} · ${machine.nucleos} procesadores · ${machine.webgpu === 'sí' ? `tarjeta gráfica ${machine.adaptador}` : 'sin tarjeta gráfica útil'}`;
+  $('equipo').textContent = `${version ? ui`Versión ${version} · ` : ''}${machine.so} · ${machine.navegador} · ${ui`${machine.nucleos} procesadores`} · ${machine.webgpu === 'sí' ? ui`tarjeta gráfica ${machine.adaptador}` : ui('sin tarjeta gráfica útil')}`;
   for (const c of CANDIDATES) {
     const l = document.createElement('label');
     l.className = 'cand';
     const usable = !(c.llm && machine.webgpu !== 'sí') && !(c.base === 'chrome' && !('Translator' in self));
-    l.innerHTML = `<input type="checkbox" value="${c.id}" ${c.def && usable ? 'checked' : ''} ${usable ? '' : 'disabled'}><span>${esc(c.name)}<br><small>${usable ? esc(c.note) : `No disponible en ${machine.movil ? 'un celular' : 'este equipo'}`}</small></span>`;
+    l.innerHTML = `<input type="checkbox" value="${c.id}" ${c.def && usable ? 'checked' : ''} ${usable ? '' : 'disabled'}><span>${esc(c.name)}<br><small>${usable ? esc(c.note) : ui`No disponible en ${machine.movil ? ui('un celular') : ui('este equipo')}`}</small></span>`;
     $('cands').append(l);
   }
   $('chrome-box').hidden = !('Translator' in self);
   showChrome();
   $('empezar').onclick = begin;
-  $('detener').onclick = () => { if (running) { setStatus('Deteniendo…'); running.abort(new Error('detenida')); } };
+  $('detener').onclick = () => { if (running) { setStatus(ui('Deteniendo…')); running.abort(new Error('detenida')); } };
   $('ocupado-seguir').onclick = () => { $('ocupado').hidden = true; shared = true; run(); };
-  $('ocupado-cancelar').onclick = () => { $('ocupado').hidden = true; releaseLock(); refresh(); setStatus('Listo.'); };
-  $('descarga').textContent = `La primera vez descarga unos ${machine.webgpu === 'sí' ? '5 GB' : '275 MB'}.`;
+  $('ocupado-cancelar').onclick = () => { $('ocupado').hidden = true; releaseLock(); refresh(); setStatus(ui('Listo.')); };
+  $('descarga').textContent = ui`La primera vez descarga unos ${machine.webgpu === 'sí' ? '5 GB' : '275 MB'}.`;
   $('movil').hidden = !machine.ligero;
   await initPrecision(machine, (ok) => { audioReady = ok; refresh(); });
   try {
     const fresh = sessionStorage.getItem('ip.pruebas.nueva');
     sessionStorage.removeItem('ip.pruebas.nueva');
-    if (fresh) setStatus(`Página actualizada a la versión ${fresh}. Pulse «Empezar».`);
+    if (fresh) setStatus(ui`Página actualizada a la versión ${fresh}. Pulse «Empezar».`);
   } catch (e) { /* sin almacenamiento */ }
   showUnfinished();
 }());

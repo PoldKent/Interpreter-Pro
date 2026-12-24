@@ -2,6 +2,8 @@
 
 **Pruebas rápidas, sin modelos:** `node bench/rapidas.mjs` (menos de 2 minutos; se lanzan solas en cada pull request). La página de pruebas completa, con los modelos: `bench/pruebas/navegador.mjs`.
 
+**Interfaz en inglés:** `node bench/interfaz/claves.mjs` comprueba que todos los textos (`ui('…')` y las páginas) tengan traducción en `js/i18n-en.js` y que `help.html` tenga los mismos temas que `ayuda.html`; con `--lista` muestra los que faltan. `node bench/interfaz/navegador.mjs` recorre la aplicación en inglés y falla si queda un texto en español a la vista. Las dos van en las pruebas rápidas.
+
 Herramientas vigentes:
 
 | Carpeta o archivo | Contenido |

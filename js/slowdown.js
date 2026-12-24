@@ -1,10 +1,11 @@
+import { ui, dec } from './i18n.js';
 // Por qué se atrasa el texto: velocidad de los modelos según dónde está la ventana de Interpreter Pro y carga de todo el
 // procesador en cada atasco. Los modelos pueden ir sobrados casi toda la llamada y atascarse por tramos, y desde fuera
 // no se distingue si la culpa es de otro programa o de que Windows frena la página que está detrás de otra ventana.
 // Se muestra en Información técnica. No depende del navegador, salvo watchCpu.
-const PLACE = { front: 'delante', behind: 'detrás de otra ventana', hidden: 'oculta o minimizada' };
-export const PressureName = { nominal: 'libre', fair: 'normal', serious: 'alto', critical: 'al límite' };
-const num = (x, d) => x.toFixed(d).replace('.', ',');
+const PLACE = { front: ui('delante'), behind: ui('detrás de otra ventana'), hidden: ui('oculta o minimizada') };
+export const PressureName = { nominal: ui('libre'), fair: ui('normal'), serious: ui('alto'), critical: ui('al límite') };
+const num = (x, d) => dec(x.toFixed(d));
 
 export class Slowdown {
   constructor() { this.cpu = ''; this.reset(); }
@@ -26,8 +27,8 @@ export class Slowdown {
   text() {
     if (!this.stalls.length) return '';
     const speed = Object.keys(PLACE).filter((k) => this.speed[k]).map((k) => `${PLACE[k]} ${num(this.speed[k].ms / 1000 / this.speed[k].seconds, 2)}`);
-    const stalls = this.stalls.slice(-3).map((s) => `${new Date(s.start).toTimeString().slice(0, 5)} (ventana ${PLACE[s.place]}${s.cpu ? `, procesador del equipo ${PressureName[s.cpu] || s.cpu}` : ''})`);
-    return `Carga de los modelos según la ventana (por encima de 1 no siguen el habla): ${speed.join(', ')} · Últimos atascos: ${stalls.join('; ')}`;
+    const stalls = this.stalls.slice(-3).map((s) => ui`${new Date(s.start).toTimeString().slice(0, 5)} (ventana ${PLACE[s.place]}${s.cpu ? ui`, procesador del equipo ${PressureName[s.cpu] || s.cpu}` : ''})`);
+    return ui`Carga de los modelos según la ventana (por encima de 1 no siguen el habla): ${speed.join(', ')} · Últimos atascos: ${stalls.join('; ')}`;
   }
 }
 

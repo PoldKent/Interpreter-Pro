@@ -1,3 +1,4 @@
+import { ui, dec, LOCALE, saveLang, savedLang, UI_LANG, HELP_PAGE, workerOpts } from './i18n.js';
 import { AudioCapture, Segmenter, DISPLAY, loopbackRank, isCable, requestDisplayAudio, deviceName } from './audio.js';
 import { MOBILE, LOW_MEMORY, PHONE_KROKO, phoneTooSlow } from './device.js';
 // Celulares sin potencia suficiente para Kroko: Moonshine, más ligero.
@@ -162,9 +163,9 @@ function showTrStatus(st) {
   if (bootTrHook) bootTrHook(st);
   const el = document.getElementById('tr-status');
   if (!el) return;
-  if (st.state === 'loading') el.textContent = `Descargando el traductor (unos ${st.mb * 2} MB, solo la primera vez): ${st.pct} %`;
-  else if (st.state === 'ready') el.textContent = 'Traductor listo. Funciona sin conexión a internet.';
-  else if (st.state === 'error') el.textContent = 'No se pudo cargar el traductor.';
+  if (st.state === 'loading') el.textContent = ui`Descargando el traductor (unos ${st.mb * 2} MB, solo la primera vez): ${st.pct} %`;
+  else if (st.state === 'ready') el.textContent = ui('Traductor listo. Funciona sin conexión a internet.');
+  else if (st.state === 'error') el.textContent = ui('No se pudo cargar el traductor.');
 }
 const localMT = new LocalMT(showTrStatus);
 const translator = new LiveTranslator(transcript, () => settings, {
@@ -172,28 +173,28 @@ const translator = new LiveTranslator(transcript, () => settings, {
     const now = Date.now();
     if (kind === 'offline' || kind === 'error') { if (trNote && now - trNoteAt < 60000) return; }
     trNoteAt = now;
-    const retry = { label: 'Volver a intentar', run: () => { translator.reset(); translator.catchUp(3); hideNote(); trNote = 0; } };
+    const retry = { label: ui('Volver a intentar'), run: () => { translator.reset(); translator.catchUp(3); hideNote(); trNote = 0; } };
     if (kind === 'local') {
       showTrStatus({ state: 'error' });
       // Arreglo automático: el traductor empieza de cero con la próxima frase (descarta lo que quedó a medias).
       localMT.stop(); translator.local = localMT;
-      trNote = showNote('No se pudo cargar el traductor, así que las frases no se están traduciendo. Suele deberse a una descarga interrumpida o a poco espacio libre en el disco. Interpreter Pro lo vuelve a intentar con la siguiente frase.',
+      trNote = showNote(ui('No se pudo cargar el traductor, así que las frases no se están traduciendo. Suele deberse a una descarga interrumpida o a poco espacio libre en el disco. Interpreter Pro lo vuelve a intentar con la siguiente frase.'),
         { help: 'traduccion', actions: [retry] });
       return;
     }
     if (kind === 'key') {
-      trNote = showNote('DeepL no aceptó la clave de la traducción, así que las frases no se están traduciendo. Revise que la clave esté completa en Ajustes > Traducción; la traducción se reanuda sola al corregirla.',
-        { help: 'traduccion', actions: [{ label: 'Revisar la clave', run: openTrSettings }] });
+      trNote = showNote(ui('DeepL no aceptó la clave de la traducción, así que las frases no se están traduciendo. Revise que la clave esté completa en Ajustes > Traducción; la traducción se reanuda sola al corregirla.'),
+        { help: 'traduccion', actions: [{ label: ui('Revisar la clave'), run: openTrSettings }] });
     } else if (kind === 'quota') {
-      trNote = showNote('Se agotaron los caracteres de este mes en su cuenta de DeepL, así que las frases no se están traduciendo. Interpreter Pro lo vuelve a intentar solo cada 30 minutos; también puede ampliar el plan en DeepL.',
+      trNote = showNote(ui('Se agotaron los caracteres de este mes en su cuenta de DeepL, así que las frases no se están traduciendo. Interpreter Pro lo vuelve a intentar solo cada 30 minutos; también puede ampliar el plan en DeepL.'),
         { help: 'traduccion', actions: [retry] });
       clearTimeout(translator.quotaTimer);
       translator.quotaTimer = setTimeout(() => { translator.reset(); translator.catchUp(1); }, 30 * 60000);
     } else if (kind === 'offline') {
-      trNote = showNote('No se pudo conectar con DeepL para traducir. La transcripción sigue funcionando sin internet; la traducción se reanuda sola al volver la conexión.',
+      trNote = showNote(ui('No se pudo conectar con DeepL para traducir. La transcripción sigue funcionando sin internet; la traducción se reanuda sola al volver la conexión.'),
         { help: 'traduccion', actions: [retry] });
     } else {
-      trNote = showNote('DeepL no pudo traducir una frase. Interpreter Pro sigue intentándolo con las siguientes.', { help: 'traduccion', actions: [retry] });
+      trNote = showNote(ui('DeepL no pudo traducir una frase. Interpreter Pro sigue intentándolo con las siguientes.'), { help: 'traduccion', actions: [retry] });
     }
   },
   onOk() { if (trNote) { hideNote(trNote); trNote = 0; } },
@@ -219,7 +220,7 @@ function showRefineModel() {
   const row = document.getElementById('tr-model'), info = document.getElementById('tr-gpu-info');
   const m = REFINE_MODELS[settings.trModel] || REFINE_MODELS.gemma;
   if (row) row.hidden = !refineOn();
-  if (info) info.textContent = `${m.name} la mejora ${m.delay} después. La primera vez descarga ${m.size}.`;
+  if (info) info.textContent = ui`${m.name} la mejora ${m.delay} después. La primera vez descarga ${m.size}.`;
 }
 // Elige la traducción rápida: el traductor de Chrome si está descargado (o si se eligió y ya se pudo crear), si no
 // Firefox Translations.
@@ -241,10 +242,10 @@ function showTrBase(base) {
   if (chromeBtn) chromeBtn.hidden = !chromeMT;
   if (info) {
     info.textContent = base === chromeMT
-      ? 'Traducción rápida: traductor integrado de Chrome (funciona sin conexión).'
+      ? ui('Traducción rápida: traductor integrado de Chrome (funciona sin conexión).')
       : chromeMT && settings.trEngine !== 'local' && chromeSt && chromeSt.possible
-        ? 'Traducción rápida: Firefox Translations. El traductor de Chrome es algo más preciso; pulse «Descargar el traductor de Chrome» para usarlo.'
-        : 'Traducción rápida: Firefox Translations (libre, sin conexión).';
+        ? ui('Traducción rápida: Firefox Translations. El traductor de Chrome es algo más preciso; pulse «Descargar el traductor de Chrome» para usarlo.')
+        : ui('Traducción rápida: Firefox Translations (libre, sin conexión).');
   }
   if (prep) prep.hidden = !(chromeMT && base !== chromeMT && settings.trEngine !== 'local' && chromeSt && chromeSt.possible);
 }
@@ -326,7 +327,24 @@ function setSetting(key, val) {
   onSettingChanged(key);
 }
 
+// Idioma de la interfaz (js/i18n.js): se aplica recargando la página, nunca en medio de una sesión.
+function showUiLang() {
+  for (const b of document.querySelectorAll('[data-ui-lang]')) b.setAttribute('aria-pressed', String(b.dataset.uiLang === savedLang()));
+}
+function chooseUiLang(lang) {
+  if (lang === savedLang() || !saveLang(lang)) return;
+  showUiLang();
+  if (running || starting) { if (lang !== UI_LANG) showNote(UI_LANG_NOTE[lang]); else hideNote(); } else location.reload();
+}
+// En el idioma elegido: es para quien lo acaba de pedir.
+const UI_LANG_NOTE = {
+  en: 'The app will switch to English when you end this session and reopen or reload the page.',
+  es: 'La aplicación pasará al español cuando finalice esta sesión y vuelva a abrir o recargue la página.',
+};
+
 function bindSettings() {
+  showUiLang();
+  for (const b of document.querySelectorAll('[data-ui-lang]')) b.addEventListener('click', () => chooseUiLang(b.dataset.uiLang));
   // Botones de opción (los ajustes sencillos).
   for (const box of document.querySelectorAll('[data-choice]')) {
     const key = box.dataset.choice;
@@ -366,7 +384,7 @@ function onSettingChanged(key) {
   showCapPreview();
   if (['translate', 'deeplKey', 'trEs', 'trEngine', 'trRefine'].includes(key)) {
     translator.reset();
-    if (key === 'deeplKey') showDeeplStatus('Sin comprobar.');
+    if (key === 'deeplKey') showDeeplStatus(ui('Sin comprobar.'));
     // Al desactivar la corrección (o la traducción) se libera la tarjeta gráfica.
     if (!refineOn()) { refiner.stop(true); showRefineStatus({ text: '' }); }
     // Con la traducción desactivada, el traductor tampoco ocupa memoria.
@@ -379,13 +397,13 @@ function onSettingChanged(key) {
     refiner.setModel(settings.trModel);
     const m = refiner.model;
     refineModelSaved(settings.trModel).then((saved) => {
-      if (refiner.model === m && refiner.state === 'idle' && refineOn()) showRefineStatus({ text: saved ? `${m.name} se cargará con la próxima frase traducida.` : `${m.name} se descargará (${m.size}) con la próxima frase traducida; mientras tanto se usa la traducción rápida.` });
+      if (refiner.model === m && refiner.state === 'idle' && refineOn()) showRefineStatus({ text: saved ? ui`${m.name} se cargará con la próxima frase traducida.` : ui`${m.name} se descargará (${m.size}) con la próxima frase traducida; mientras tanto se usa la traducción rápida.` });
     });
   }
   applyFloatLook();
   if (['engine', 'mModel', 'model', 'device', 'lang'].includes(key)) asr.markStale();
   if (key === 'asrRefine' && !MOBILE && !TEST_MODE) {
-    if (running || starting) setStatus('El cambio de la corrección se aplicará la próxima vez que pulse Iniciar.');
+    if (running || starting) setStatus(ui('El cambio de la corrección se aplicará la próxima vez que pulse Iniciar.'));
     else applyAsrRefine();
   }
   if (key === 'idlePause') engines.kroko.setIdlePause(settings.idlePause);
@@ -418,14 +436,14 @@ function onSettingChanged(key) {
   if (key === 'lang') applyLang();
   if (key === 'historyMode') { syncToggle(); if (!running) setStatus(''); historyUI.refresh(); }
   if (key === 'recDays') purgeOlderThan(Number(settings.recDays)).then((n) => n && historyUI.refresh());
-  if (key === 'source' && running) setStatus('La nueva fuente de audio se aplicará en la próxima sesión.');
+  if (key === 'source' && running) setStatus(ui('La nueva fuente de audio se aplicará en la próxima sesión.'));
 }
 
 // ---------- Estado y medidores ----------
 // El estado se muestra en la portada, en la barra del modo acoplado y en la ventana flotante.
 function setStatus(msg, kind = '') {
-  if (paused && kind === 'on') { msg = 'En pausa'; kind = 'paused'; } // mientras no se escucha, nada debe decir que sí
-  if (recording && !recording.text && kind === 'on') msg = `● Grabando · ${msg}`;
+  if (paused && kind === 'on') { msg = ui('En pausa'); kind = 'paused'; } // mientras no se escucha, nada debe decir que sí
+  if (recording && !recording.text && kind === 'on') msg = ui`● Grabando · ${msg}`;
   for (const s of document.querySelectorAll('[data-status]')) {
     s.textContent = msg;
     s.dataset.kind = kind;
@@ -452,7 +470,7 @@ function renderMeters(levels, active) {
       if (box.style.getPropertyValue('--lvl') !== lvl) box.style.setProperty('--lvl', lvl);
       if (box.dataset.on === String(on)) continue;
       box.dataset.on = String(on);
-      box.title = on ? (kind === 'mic' ? 'Capturando el micrófono' : 'Capturando el sonido del equipo') : 'Inactivo';
+      box.title = on ? (kind === 'mic' ? ui('Capturando el micrófono') : ui('Capturando el sonido del equipo')) : ui('Inactivo');
     }
   }
 }
@@ -486,7 +504,7 @@ function loadMessage(kind, m) {
     // El navegador no guardó el modelo (disco lleno o almacenamiento restringido): se descargaría en cada sesión.
     if (!m.ok) {
       diag.note('modelo ' + kind, 'no se pudo guardar en el equipo');
-      showNote('El modelo de alta precisión se descargó, pero el navegador no pudo guardarlo en este equipo (suele deberse a poco espacio libre en el disco o a la navegación privada), así que se descargaría de nuevo en cada sesión. Interpreter Pro ya pidió al navegador almacenamiento permanente; libere espacio en el disco si el aviso se repite.', { help: 'descarga' });
+      showNote(ui('El modelo de alta precisión se descargó, pero el navegador no pudo guardarlo en este equipo (suele deberse a poco espacio libre en el disco o a la navegación privada), así que se descargaría de nuevo en cada sesión. Interpreter Pro ya pidió al navegador almacenamiento permanente; libere espacio en el disco si el aviso se repite.'), { help: 'descarga' });
     }
     return true;
   }
@@ -503,8 +521,8 @@ function loadMessage(kind, m) {
     const loaded = all.reduce((x, f) => x + f.loaded, 0);
     const total = all.reduce((x, f) => x + f.total, 0);
     setStatus(fromDisk[kind]
-      ? `Cargando el modelo guardado en este equipo: ${mb(loaded)} de ${mb(total)}. No se descarga de nuevo.`
-      : `Descargando los modelos: ${mb(loaded)} de ${mb(total)}. Esta descarga solo se realiza la primera vez.`, 'busy');
+      ? ui`Cargando el modelo guardado en este equipo: ${mb(loaded)} de ${mb(total)}. No se descarga de nuevo.`
+      : ui`Descargando los modelos: ${mb(loaded)} de ${mb(total)}. Esta descarga solo se realiza la primera vez.`, 'busy');
     setProgress(total ? loaded / total : 0);
     return true;
   }
@@ -520,11 +538,11 @@ function loadError(m) {
   if (m.download) e.download = { file: m.file || '', host: m.host || '', reason: m.reason || m.message };
   // Otros fallos de red sin más datos («Failed to fetch» en Chrome y Edge, «NetworkError» en Firefox,
   // «Load failed» en Safari) también son de descarga.
-  else if (/failed to fetch|network ?error|load failed/i.test(m.message || '')) e.download = { file: '', host: '', reason: 'la conexión se interrumpió' };
+  else if (/failed to fetch|network ?error|load failed/i.test(m.message || '')) e.download = { file: '', host: '', reason: ui('la conexión se interrumpió') };
   return e;
 }
 // «(archivo encoder_model_fp16.onnx de huggingface.co)», si se conoce.
-const fileNote = (d) => (d.file ? ` (archivo ${d.file}${d.host ? ` de ${d.host}` : ''})` : '');
+const fileNote = (d) => (d.file ? ui` (archivo ${d.file}${d.host ? ui` de ${d.host}` : ''})` : '');
 
 // Con más de estos segundos de audio esperando, las frases finales se transcriben en modo ligero.
 const LIGHT_BACKLOG = 2;
@@ -560,7 +578,7 @@ class Engine {
     if (this.worker) this.worker.terminate();
     this.ready = false; this.busy = false; this.queue = [];
     const file = { whisper: './asr-worker.js', moonshine: './moonshine-worker.js', parakeet: './parakeet-worker.js' }[this.kind];
-    this.worker = new Worker(new URL(file, import.meta.url), { type: 'module' });
+    this.worker = new Worker(new URL(file, import.meta.url), workerOpts());
     this.loadingKey = key;
     this.loading = new Promise((resolve, reject) => {
       this.worker.onmessage = (e) => {
@@ -570,8 +588,8 @@ class Engine {
         if (m.type === 'ready') {
           this.ready = true; this.loadedKey = key; this.loading = null; this.device = m.device; this.warmMs = m.warmMs; this.warmParts = m.warmParts || null; this.threads = m.threads;
           // En GPU se indica cuál y si admite fp16 (sin fp16, el codificador de turbo va en fp32: el doble de lento).
-          const gpu = m.device === 'webgpu' && m.gpu ? ` (${[m.gpu.name, m.gpu.f16 ? 'fp16' : 'sin fp16'].filter(Boolean).join(', ')})` : '';
-          engineInfo[this.kind] = `${labelOf(m.model)} en ${m.device === 'webgpu' ? 'GPU' : 'CPU'}${gpu}${m.threads > 1 ? ` (${m.threads} hilos)` : ''}`;
+          const gpu = m.device === 'webgpu' && m.gpu ? ` (${[m.gpu.name, m.gpu.f16 ? 'fp16' : ui('sin fp16')].filter(Boolean).join(', ')})` : '';
+          engineInfo[this.kind] = `${labelOf(m.model)} en ${m.device === 'webgpu' ? 'GPU' : 'CPU'}${gpu}${m.threads > 1 ? ui` (${m.threads} hilos)` : ''}`;
           resolve();
         } else if (m.type === 'error' && !this.ready) {
           // Error al cargar (por ejemplo, sin memoria suficiente para el modelo).
@@ -597,11 +615,11 @@ class Engine {
         // El proceso del modelo se cerró con el modelo ya cargado (por ejemplo, sin memoria): antes nadie lo notaba
         // y la corrección dejaba de llegar sin aviso. Ahora se vuelve a cargar solo.
         if (this.ready) {
-          if (this.kind === 'whisper' && gpuProfile()) corrector.restart('el proceso del modelo se cerró');
-          else transcriptionError(e.message || 'el proceso del modelo se cerró', this);
+          if (this.kind === 'whisper' && gpuProfile()) corrector.restart(ui('el proceso del modelo se cerró'));
+          else transcriptionError(e.message || ui('el proceso del modelo se cerró'), this);
           return;
         }
-        this.loading = null; reject(new Error(e.message || 'No se pudo iniciar el motor de reconocimiento.'));
+        this.loading = null; reject(new Error(e.message || ui('No se pudo iniciar el motor de reconocimiento.')));
       };
     });
     this.worker.postMessage({
@@ -689,7 +707,7 @@ class StreamEngine {
     if (this.ready) return Promise.resolve();
     if (this.loading) return this.loading;
     this.loading = Promise.all(['en', 'es'].map((lang) => new Promise((resolve, reject) => {
-      const w = new Worker(new URL('./kroko-worker.js', import.meta.url), { type: 'module' });
+      const w = new Worker(new URL('./kroko-worker.js', import.meta.url), workerOpts());
       this.workers[lang] = w;
       w.onmessage = (e) => {
         const m = e.data;
@@ -699,11 +717,11 @@ class StreamEngine {
         if (m.type === 'error') { this.fault(w, m.message); return; }
         if (m.type === 'tokens') this.onTokens(m);
       };
-      w.onerror = (e) => { if (this.ready) this.fault(w, e.message || 'el proceso del modelo se cerró'); else reject(new Error(e.message || 'No se pudo iniciar el motor de reconocimiento.')); };
+      w.onerror = (e) => { if (this.ready) this.fault(w, e.message || ui('el proceso del modelo se cerró')); else reject(new Error(e.message || ui('No se pudo iniciar el motor de reconocimiento.'))); };
       w.postMessage({ type: 'load', lang, threads: krokoThreads(lang) });
     }))).then(() => {
       this.ready = true; this.loadedKey = 'kroko'; this.loading = null; this.device = 'wasm';
-      engineInfo.kroko = 'Kroko (inglés y español en vivo) en CPU';
+      engineInfo.kroko = ui('Kroko (inglés y español en vivo) en CPU');
     }, (err) => { this.stop(); throw err; });
     return this.loading;
   }
@@ -793,7 +811,7 @@ class StreamEngine {
       // Un celular que no da abasto usa el modelo ligero la próxima vez que se abra la aplicación.
       if (PHONE_KROKO && !this.told && this.jumped > 15) {
         this.told = true; phoneTooSlow();
-        showNote('Este celular no da abasto con el modelo de máxima precisión y se están perdiendo palabras. La próxima vez que abra la aplicación se usará el modelo ligero.');
+        showNote(ui('Este celular no da abasto con el modelo de máxima precisión y se están perdiendo palabras. La próxima vez que abra la aplicación se usará el modelo ligero.'));
       }
     }
     this.dual.add(m.lang, m.toks, m.until);
@@ -886,7 +904,7 @@ const asr = {
   // Qué motor escribe el texto provisional y cuál la frase final, según el modo elegido.
   live() { return engines[streaming() ? 'kroko' : settings.engine === 'parakeet' ? 'parakeet' : settings.engine === 'whisper' ? 'whisper' : 'moonshine']; },
   final() { return engines[settings.engine === 'kroko' ? 'kroko' : settings.engine === 'parakeet' ? 'parakeet' : settings.engine === 'moonshine' ? 'moonshine' : 'whisper']; },
-  markStale() { if (this.live().stale() || this.final().stale()) setStatus('El nuevo modelo se cargará al iniciar.'); },
+  markStale() { if (this.live().stale() || this.final().stale()) setStatus(ui('El nuevo modelo se cargará al iniciar.')); },
   async load() {
     try { await this.loadNeeded(); } catch (e) {
       if (!['parakeet', 'kroko'].includes(settings.engine) && !gpuProfile()) throw e;
@@ -897,10 +915,10 @@ const asr = {
       const wanted = settings.engine;
       settings.engine = 'moonshine';
       // «Reintentar»: vuelve al modelo de máxima precisión y empieza de nuevo (lo ya descargado sigue en la caché).
-      const retry = { label: 'Reintentar con el modelo de máxima precisión', run: async () => { hideNote(); if (running) stop(); settings.engine = wanted; await start(); } };
+      const retry = { label: ui('Reintentar con el modelo de máxima precisión'), run: async () => { hideNote(); if (running) stop(); settings.engine = wanted; await start(); } };
       showNote(e.download
-        ? `No se pudo completar la descarga del modelo de reconocimiento: ${e.download.reason}${fileNote(e.download)}. Se utiliza el modelo ligero en esta sesión; la descarga se reintentará sola la próxima vez que pulse Iniciar y continuará donde quedó.`
-        : 'No se pudo cargar el modelo de máxima precisión en este equipo; se utiliza el modelo ligero en esta sesión. Detalle: ' + (e.message || e),
+        ? ui`No se pudo completar la descarga del modelo de reconocimiento: ${e.download.reason}${fileNote(e.download)}. Se utiliza el modelo ligero en esta sesión; la descarga se reintentará sola la próxima vez que pulse Iniciar y continuará donde quedó.`
+        : ui('No se pudo cargar el modelo de máxima precisión en este equipo; se utiliza el modelo ligero en esta sesión. Detalle: ') + (e.message || e),
       { help: e.download ? 'descarga' : 'error-transcripcion', actions: [retry] });
       await this.loadNeeded();
     }
@@ -937,15 +955,15 @@ function showEngineInfo() {
   const el = $('engine-info');
   if (gpuProfile()) {
     const t = corrector.stats, n = t.whisper + t.kroko + t.skipped;
-    const share = n ? `; texto final de Whisper en ${t.whisper} de ${n} frases${t.skipped ? ` (${t.skipped} sin tiempo para corregir)` : ''}` : '';
-    const c = corrector.state === 'ready' ? `corrección con ${engineInfo.whisper}${corrector.mode === 'deferred' ? `, diferida (prueba: ${secs(corrector.testMs)} s por frase; ${partsText(corrector.parts)})` : ''}${share}`
-      : corrector.state === 'loading' ? `corrección con la tarjeta gráfica: ${corrector.note || 'preparando el modelo…'}`
-      : corrector.state === 'testing' ? 'corrección con la tarjeta gráfica: repitiendo la prueba de velocidad…'
-      : `sin corrección de la tarjeta gráfica${corrector.why ? ` (${corrector.why})` : ''}`;
-    el.textContent = `Modelo ${engineInfo.kroko || 'Kroko'} · ${c}`;
+    const share = n ? ui`; texto final de Whisper en ${t.whisper} de ${n} frases${t.skipped ? ui` (${t.skipped} sin tiempo para corregir)` : ''}` : '';
+    const c = corrector.state === 'ready' ? ui`corrección con ${engineInfo.whisper}${corrector.mode === 'deferred' ? ui`, diferida (prueba: ${secs(corrector.testMs)} s por frase; ${partsText(corrector.parts)})` : ''}${share}`
+      : corrector.state === 'loading' ? ui`corrección con la tarjeta gráfica: ${corrector.note || ui('preparando el modelo…')}`
+      : corrector.state === 'testing' ? ui('corrección con la tarjeta gráfica: repitiendo la prueba de velocidad…')
+      : ui`sin corrección de la tarjeta gráfica${corrector.why ? ` (${corrector.why})` : ''}`;
+    el.textContent = ui`Modelo ${engineInfo.kroko || 'Kroko'} · ${c}`;
   } else if (settings.engine === 'hybrid') {
-    el.textContent = `En vivo: ${engineInfo[asr.live().kind]} · Frase final: ${engineInfo.whisper}`;
-  } else el.textContent = `Modelo ${engineInfo[asr.live().kind]}`;
+    el.textContent = ui`En vivo: ${engineInfo[asr.live().kind]} · Frase final: ${engineInfo.whisper}`;
+  } else el.textContent = ui`Modelo ${engineInfo[asr.live().kind]}`;
 }
 
 // ---------- Corrección con la tarjeta gráfica ----------
@@ -989,7 +1007,7 @@ const MAX_ERRORS = 3;
 const WATCHDOG_MS = 20000;
 const MAX_RESTARTS = 5;
 const GPU_KEY = 'ip.gpu.v1';
-const gpuNoteOpts = () => ({ help: 'tarjeta-grafica', actions: [{ label: 'Volver a probar la tarjeta gráfica', run: retestGpu }] });
+const gpuNoteOpts = () => ({ help: 'tarjeta-grafica', actions: [{ label: ui('Volver a probar la tarjeta gráfica'), run: retestGpu }] });
 // Desglose de una prueba de velocidad del modelo: «audio 0,3 · codificador 2,9 · texto 0,8 s».
 function partsText(p) {
   if (!p) return '';
@@ -1014,19 +1032,19 @@ const corrector = {
     if (this.state === 'off' && this.reason === 'download' && gpuRetry.state !== 'ready') return;
     if (gpuRetry.state === 'ready') gpuRetry.state = 'idle';
     const slow = rememberedSlowGpu();
-    if (slow && !TEST_MODE) { this.off('slow', `tarjeta gráfica lenta: ${secs(slow.ms)} s por frase`); return; }
+    if (slow && !TEST_MODE) { this.off('slow', ui`tarjeta gráfica lenta: ${secs(slow.ms)} s por frase`); return; }
     this.state = 'loading'; this.note = ''; this.files = {}; this.lat = []; this.errors = 0;
     showEngineInfo();
     engines.whisper.load().then(async () => {
       // Whisper large-v3-turbo sin GPU sería mucho más lento que el habla.
-      if (!TEST_MODE && engines.whisper.device !== 'webgpu') throw Object.assign(new Error('WebGPU no disponible en el proceso del modelo'), { nogpu: true });
+      if (!TEST_MODE && engines.whisper.device !== 'webgpu') throw Object.assign(new Error(ui('WebGPU no disponible en el proceso del modelo')), { nogpu: true });
       let ms = engines.whisper.warmMs || 0;
       this.parts = engines.whisper.warmParts || null;
       console.info('Prueba de velocidad de la tarjeta gráfica:', ms, 'ms por frase', this.parts);
       // Lenta pero útil: se usa ya en modo diferido (sin repetir la prueba, que dejaría la tarjeta gráfica parada).
       if (!TEST_MODE && ms > DEFERRED_GPU_MS) {
         // Se repite la prueba sola antes de descartar la tarjeta gráfica; mientras tanto, Kroko corrige.
-        this.state = 'testing'; this.note = 'repitiendo la prueba de velocidad';
+        this.state = 'testing'; this.note = ui('repitiendo la prueba de velocidad');
         showEngineInfo();
         const tries = [ms];
         let seen = document.visibilityState === 'visible';
@@ -1045,9 +1063,9 @@ const corrector = {
         if (ms > DEFERRED_GPU_MS) {
           // Solo se recuerda si la página estaba a la vista: oculta, el navegador le da menos prioridad.
           if (seen) rememberSlowGpu(ms);
-          this.off('slow', `tarjeta gráfica lenta: ${secs(ms)} s por frase`);
-          showNote(`La tarjeta gráfica tardó ${tries.map((t) => `${secs(t)} s`).join(', ')} en revisar una frase de prueba (tres intentos; el límite es ${secs(DEFERRED_GPU_MS)} s; ${partsText(this.parts)}), así que en esta sesión Kroko escribe y corrige el texto en la CPU, como en los equipos sin tarjeta gráfica.`
-            + (seen ? ' Se volverá a probar sola dentro de 7 días; si la tarjeta gráfica es potente, pulse «Volver a probar» con los demás programas cerrados.' : ' La ventana estaba oculta durante la prueba; se volverá a probar la próxima vez que pulse Iniciar.'), gpuNoteOpts());
+          this.off('slow', ui`tarjeta gráfica lenta: ${secs(ms)} s por frase`);
+          showNote(ui`La tarjeta gráfica tardó ${tries.map((t) => `${secs(t)} s`).join(', ')} en revisar una frase de prueba (tres intentos; el límite es ${secs(DEFERRED_GPU_MS)} s; ${partsText(this.parts)}), así que en esta sesión Kroko escribe y corrige el texto en la CPU, como en los equipos sin tarjeta gráfica.`
+            + (seen ? ui(' Se volverá a probar sola dentro de 7 días; si la tarjeta gráfica es potente, pulse «Volver a probar» con los demás programas cerrados.') : ui(' La ventana estaba oculta durante la prueba; se volverá a probar la próxima vez que pulse Iniciar.')), gpuNoteOpts());
           return;
         }
       }
@@ -1062,24 +1080,24 @@ const corrector = {
       if (e.download) {
         // La tarjeta gráfica ni siquiera llegó a usarse: falló la descarga de un archivo del modelo.
         const d = e.download;
-        this.off('download', 'descarga pendiente');
-        showNote(`No se pudo completar la descarga del modelo de alta precisión para la tarjeta gráfica: ${d.reason}`
-          + `${fileNote(d)}. El problema está en la descarga, no en la tarjeta gráfica.`
-          + ' Mientras tanto, Kroko escribe y corrige el texto en la CPU. La descarga continúa sola en segundo plano;'
-          + ' cuando termine, la corrección con la tarjeta gráfica se activará sola.', { help: 'descarga' });
+        this.off('download', ui('descarga pendiente'));
+        showNote(ui`No se pudo completar la descarga del modelo de alta precisión para la tarjeta gráfica: ${d.reason}`
+          + ui`${fileNote(d)}. El problema está en la descarga, no en la tarjeta gráfica.`
+          + ui(' Mientras tanto, Kroko escribe y corrige el texto en la CPU. La descarga continúa sola en segundo plano;')
+          + ui(' cuando termine, la corrección con la tarjeta gráfica se activará sola.'), { help: 'descarga' });
         retryGpuDownload();
       } else if (this.retried < 3 && !e.nogpu) {
         // Un error al iniciar (por ejemplo, la tarjeta gráfica ocupada por otro programa): se reintenta solo, hasta
         // tres veces, cada 30 s.
         this.retried++;
-        this.off('error', 'no se pudo iniciar; se reintenta en 30 s');
-        showNote('No se pudo iniciar la corrección con la tarjeta gráfica; Kroko escribe y corrige el texto en la CPU. La aplicación lo volverá a intentar sola dentro de 30 segundos. Detalle: ' + (e.message || e), { help: 'tarjeta-grafica' });
+        this.off('error', ui('no se pudo iniciar; se reintenta en 30 s'));
+        showNote(ui('No se pudo iniciar la corrección con la tarjeta gráfica; Kroko escribe y corrige el texto en la CPU. La aplicación lo volverá a intentar sola dentro de 30 segundos. Detalle: ') + (e.message || e), { help: 'tarjeta-grafica' });
         this.timer = setTimeout(() => { if (running && gpuProfile() && this.state === 'off') this.start(); }, 30000);
       } else {
-        this.off('final', 'no se pudo iniciar');
+        this.off('final', ui('no se pudo iniciar'));
         showNote(e.nogpu
-          ? 'El navegador no deja usar la tarjeta gráfica al modelo de corrección (WebGPU no está disponible en su proceso), así que Kroko escribe y corrige el texto en la CPU. Suele resolverse actualizando el navegador o el controlador de la tarjeta gráfica.'
-          : 'No se pudo iniciar la corrección con la tarjeta gráfica (cuarto intento); Kroko escribe y corrige el texto en la CPU. Detalle: ' + (e.message || e), gpuNoteOpts());
+          ? ui('El navegador no deja usar la tarjeta gráfica al modelo de corrección (WebGPU no está disponible en su proceso), así que Kroko escribe y corrige el texto en la CPU. Suele resolverse actualizando el navegador o el controlador de la tarjeta gráfica.')
+          : ui('No se pudo iniciar la corrección con la tarjeta gráfica (cuarto intento); Kroko escribe y corrige el texto en la CPU. Detalle: ') + (e.message || e), gpuNoteOpts());
       }
     });
   },
@@ -1102,8 +1120,8 @@ const corrector = {
     diag.note('corrección de la tarjeta gráfica reiniciada', why);
     console.warn('Corrección con la tarjeta gráfica: se reinicia el modelo:', why);
     if (++this.restarts > MAX_RESTARTS) {
-      this.off('final', `falló ${MAX_RESTARTS} veces: ${why}`);
-      showNote(`La corrección con la tarjeta gráfica falló ${MAX_RESTARTS} veces en esta sesión (${why}); Kroko escribe y corrige el texto en la CPU hasta que pulse Iniciar de nuevo. Suele deberse al controlador de la tarjeta gráfica: actualícelo y pulse «Volver a probar».`, gpuNoteOpts());
+      this.off('final', ui`falló ${MAX_RESTARTS} veces: ${why}`);
+      showNote(ui`La corrección con la tarjeta gráfica falló ${MAX_RESTARTS} veces en esta sesión (${why}); Kroko escribe y corrige el texto en la CPU hasta que pulse Iniciar de nuevo. Suele deberse al controlador de la tarjeta gráfica: actualícelo y pulse «Volver a probar».`, gpuNoteOpts());
       return;
     }
     engines.whisper.stop(); delete engineInfo.whisper;
@@ -1116,13 +1134,13 @@ const corrector = {
   // Resultado de una corrección: los errores seguidos reinician el modelo.
   result(ok) {
     if (ok) { this.errors = 0; return; }
-    if (++this.errors >= MAX_ERRORS) { this.errors = 0; this.restart('errores seguidos del modelo'); }
+    if (++this.errors >= MAX_ERRORS) { this.errors = 0; this.restart(ui('errores seguidos del modelo')); }
   },
   // Vigilancia: una corrección que no termina nunca bloquearía todas las siguientes sin ningún aviso.
   watch() {
     const w = engines.whisper;
     if (this.state !== 'ready' || !w.busy || !w.jobAt) return;
-    if (performance.now() - w.jobAt > Math.max(WATCHDOG_MS, 6 * this.testMs)) this.restart('el modelo dejó de responder');
+    if (performance.now() - w.jobAt > Math.max(WATCHDOG_MS, 6 * this.testMs)) this.restart(ui('el modelo dejó de responder'));
   },
   // Al detener: se cancelan las pruebas y pausas en curso (la próxima sesión empieza de cero).
   reset() {
@@ -1139,8 +1157,8 @@ const corrector = {
       const all = Object.values(this.files);
       const loaded = all.reduce((x, f) => x + f.loaded, 0), total = all.reduce((x, f) => x + f.total, 0);
       this.note = fromDisk.whisper
-        ? `cargando el modelo guardado en este equipo, ${mb(loaded)} de ${mb(total)} (no se descarga de nuevo)`
-        : `descargando ${mb(loaded)} de ${mb(total)} (solo la primera vez)`;
+        ? ui`cargando el modelo guardado en este equipo, ${mb(loaded)} de ${mb(total)} (no se descarga de nuevo)`
+        : ui`descargando ${mb(loaded)} de ${mb(total)} (solo la primera vez)`;
     }
     showEngineInfo();
   },
@@ -1187,21 +1205,21 @@ setInterval(() => corrector.watch(), 2000);
 // «Volver a probar la tarjeta gráfica» (botón de los avisos): olvida el resultado lento y repite la prueba ahora.
 function retestGpu() {
   try { localStorage.removeItem(GPU_KEY); } catch (e) { /* */ }
-  if (corrector.state === 'ready' || corrector.state === 'loading' || corrector.state === 'testing') { showNote('La tarjeta gráfica ya se está usando para corregir las frases.'); return; }
+  if (corrector.state === 'ready' || corrector.state === 'loading' || corrector.state === 'testing') { showNote(ui('La tarjeta gráfica ya se está usando para corregir las frases.')); return; }
   corrector.reset();
   corrector.state = 'off'; corrector.reason = 'retest';
   if (running && gpuProfile()) {
     corrector.start();
-    showNote('Se está repitiendo la prueba de la tarjeta gráfica. Mientras tanto, Kroko sigue escribiendo el texto.');
+    showNote(ui('Se está repitiendo la prueba de la tarjeta gráfica. Mientras tanto, Kroko sigue escribiendo el texto.'));
   } else if (!MOBILE && settings.engine === 'kroko') {
     // Se había quedado en el perfil sin tarjeta gráfica: se comprueba de nuevo si hay una útil.
     gpuCheck = null;
     capableGpu().then((ok) => {
       if (ok && !settings.asrRefine) setSetting('asrRefine', true);
       else if (ok) { settings.engine = 'hybrid'; settings.model = 'turbo'; settings.device = 'auto'; showEngine(); }
-      showNote(ok ? 'Resultado anterior olvidado: la tarjeta gráfica se probará de nuevo al pulsar Iniciar.' : 'El navegador no encuentra una tarjeta gráfica útil (WebGPU). Actualice el navegador o el controlador de la tarjeta gráfica.', { help: 'tarjeta-grafica' });
+      showNote(ok ? ui('Resultado anterior olvidado: la tarjeta gráfica se probará de nuevo al pulsar Iniciar.') : ui('El navegador no encuentra una tarjeta gráfica útil (WebGPU). Actualice el navegador o el controlador de la tarjeta gráfica.'), { help: 'tarjeta-grafica' });
     });
-  } else showNote('Resultado anterior olvidado: la tarjeta gráfica se probará de nuevo al pulsar Iniciar.');
+  } else showNote(ui('Resultado anterior olvidado: la tarjeta gráfica se probará de nuevo al pulsar Iniciar.'));
 }
 
 function rememberedSlowGpu() {
@@ -1230,7 +1248,7 @@ let GPU_RETRY_NOW = false; // «Reintentar la descarga ahora»: el primer intent
 const bgWorkers = new Set(); // descargas en segundo plano (se detienen antes de «Borrar todos los datos»)
 function downloadOnly(file, msg, onMsg = null) {
   return new Promise((resolve, reject) => {
-    const w = new Worker(new URL(file, import.meta.url), { type: 'module' });
+    const w = new Worker(new URL(file, import.meta.url), workerOpts());
     bgWorkers.add(w);
     const end = w.terminate.bind(w);
     w.terminate = () => { bgWorkers.delete(w); end(); };
@@ -1240,7 +1258,7 @@ function downloadOnly(file, msg, onMsg = null) {
       if (m.type === 'downloaded') { w.terminate(); resolve(); }
       else if (m.type === 'error') { w.terminate(); reject(loadError(m)); }
     };
-    w.onerror = (e) => { w.terminate(); reject(new Error(e.message || 'No se pudo iniciar la descarga.')); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message || ui('No se pudo iniciar la descarga.'))); };
     w.postMessage({ type: 'download', ...msg });
   });
 }
@@ -1255,15 +1273,15 @@ function retryGpuDownload() {
         await downloadOnly('./asr-worker.js', { modelKey: 'turbo', devicePref: settings.device });
         gpuRetry.state = 'ready';
         if (running && gpuProfile()) {
-          showNote('Ya se descargó el modelo de alta precisión para la tarjeta gráfica. La corrección de las frases se activará en unos segundos.');
+          showNote(ui('Ya se descargó el modelo de alta precisión para la tarjeta gráfica. La corrección de las frases se activará en unos segundos.'));
           corrector.start();
-        } else showNote('Ya se descargó el modelo de alta precisión para la tarjeta gráfica. Se utilizará al pulsar Iniciar.');
+        } else showNote(ui('Ya se descargó el modelo de alta precisión para la tarjeta gráfica. Se utilizará al pulsar Iniciar.'));
         return;
       } catch (e) { console.warn('Descarga en segundo plano sin completar:', e); }
     }
     gpuRetry.state = 'failed';
-    showNote('No fue posible descargar el modelo para la tarjeta gráfica tras varios intentos. En esta sesión, Kroko sigue escribiendo y corrigiendo el texto en la CPU; se volverá a intentar solo la próxima vez que abra la aplicación.',
-      { help: 'descarga', actions: [{ label: 'Reintentar la descarga ahora', run: () => { gpuRetry.state = 'idle'; GPU_RETRY_NOW = true; retryGpuDownload(); hideNote(); } }] });
+    showNote(ui('No fue posible descargar el modelo para la tarjeta gráfica tras varios intentos. En esta sesión, Kroko sigue escribiendo y corrigiendo el texto en la CPU; se volverá a intentar solo la próxima vez que abra la aplicación.'),
+      { help: 'descarga', actions: [{ label: ui('Reintentar la descarga ahora'), run: () => { gpuRetry.state = 'idle'; GPU_RETRY_NOW = true; retryGpuDownload(); hideNote(); } }] });
   })();
 }
 
@@ -1288,23 +1306,23 @@ let lcFrame = 0;
 function lcInfoText() {
   if (!lcBridge.available) return '';
   const i = lcBridge.info;
-  if (!i) return 'Live Captions: comprobando…';
-  if (!i.liveCaptions) return 'Texto en vivo: Interpreter Pro. Este Windows no tiene Live Captions (necesita Windows 11).';
-  if (!settings.lcLive) return 'Texto en vivo: Interpreter Pro. Live Captions está desactivado en Opciones avanzadas.';
-  if (!streaming()) return 'Texto en vivo: Interpreter Pro. Live Captions solo se usa con el modelo Kroko.';
-  if (!running) return settings.lang === 'auto' || !i.oneLang ? 'Live Captions: se abrirán dos (inglés y español) al pulsar Iniciar.' : `Live Captions: se abrirá la de ${settings.lang === 'en' ? 'inglés' : 'español'} al pulsar Iniciar. Si usted tiene abierta la suya, no se cierra.`;
+  if (!i) return ui('Live Captions: comprobando…');
+  if (!i.liveCaptions) return ui('Texto en vivo: Interpreter Pro. Este Windows no tiene Live Captions (necesita Windows 11).');
+  if (!settings.lcLive) return ui('Texto en vivo: Interpreter Pro. Live Captions está desactivado en Opciones avanzadas.');
+  if (!streaming()) return ui('Texto en vivo: Interpreter Pro. Live Captions solo se usa con el modelo Kroko.');
+  if (!running) return settings.lang === 'auto' || !i.oneLang ? ui('Live Captions: se abrirán dos (inglés y español) al pulsar Iniciar.') : ui`Live Captions: se abrirá la de ${settings.lang === 'en' ? ui('inglés') : ui('español')} al pulsar Iniciar. Si usted tiene abierta la suya, no se cierra.`;
   const st = lcBridge.state;
-  if (st === 'starting') return 'Live Captions: abriéndose (unos segundos). Mientras tanto, el texto en vivo lo escribe Interpreter Pro.';
-  if (st === 'error') return `Live Captions: no se pudieron abrir${lcBridge.detail ? ` (${lcBridge.detail})` : ''}. Texto en vivo: Interpreter Pro.`;
+  if (st === 'starting') return ui('Live Captions: abriéndose (unos segundos). Mientras tanto, el texto en vivo lo escribe Interpreter Pro.');
+  if (st === 'error') return ui`Live Captions: no se pudieron abrir${lcBridge.detail ? ` (${lcBridge.detail})` : ''}. Texto en vivo: Interpreter Pro.`;
   if (st === 'ready') {
-    if (lcActive()) return `Texto en vivo: Live Captions (${lcBridge.detail || 'inglés y español'}). La frase definitiva es de Interpreter Pro.`;
+    if (lcActive()) return ui`Texto en vivo: Live Captions (${lcBridge.detail || ui('inglés y español')}). La frase definitiva es de Interpreter Pro.`;
     // Que Live Captions no escriba durante un silencio es lo normal: solo es un problema si Interpreter Pro sí oyó
     // hablar después de lo último que escribió Live Captions.
     const last = Math.max(lcHybrid.lastChange, lcSince);
-    if (lcOurTextAt <= last + 3000) return `Live Captions listas (${lcBridge.detail || 'inglés y español'}). Esperando a que alguien hable; entonces escribirán el texto en vivo.`;
-    return `Live Captions abiertas (${lcBridge.detail || 'inglés y español'}), pero no escribieron lo último que se dijo: el texto en vivo lo escribe Interpreter Pro.${lcWarned || lcFixes ? '' : ' Si sigue así, la aplicación lo corregirá sola.'}`;
+    if (lcOurTextAt <= last + 3000) return ui`Live Captions listas (${lcBridge.detail || ui('inglés y español')}). Esperando a que alguien hable; entonces escribirán el texto en vivo.`;
+    return ui`Live Captions abiertas (${lcBridge.detail || ui('inglés y español')}), pero no escribieron lo último que se dijo: el texto en vivo lo escribe Interpreter Pro.${lcWarned || lcFixes ? '' : ui(' Si sigue así, la aplicación lo corregirá sola.')}`;
   }
-  return 'Texto en vivo: Interpreter Pro.';
+  return ui('Texto en vivo: Interpreter Pro.');
 }
 function showLcInfo() {
   const el = $('lc-info');
@@ -1369,8 +1387,8 @@ lcBridge.onStatus = (state, detail) => {
     lcRetry = setTimeout(() => { if (running && lcRunning) lcBridge.restart(); }, 3000);
     return;
   }
-  showNote(`No se pudieron abrir los subtítulos en directo de Windows (${detail || 'error desconocido'})${lcErrors > 1 ? ', ni siquiera al volver a intentarlo' : ''}. El texto en vivo lo escribe Interpreter Pro, con la misma precisión.`,
-    { help: 'live-captions', actions: [lcBridge.canFix && { label: 'Volver a intentarlo', run: () => { lcErrors = 1; lcBridge.restart(); hideNote(); } }] });
+  showNote(ui`No se pudieron abrir los subtítulos en directo de Windows (${detail || ui('error desconocido')})${lcErrors > 1 ? ui(', ni siquiera al volver a intentarlo') : ''}. El texto en vivo lo escribe Interpreter Pro, con la misma precisión.`,
+    { help: 'live-captions', actions: [lcBridge.canFix && { label: ui('Volver a intentarlo'), run: () => { lcErrors = 1; lcBridge.restart(); hideNote(); } }] });
 };
 // Programa 0.4 o posterior: la ventana flotante es una ventana propia del programa, siempre encima y con
 // transparencia real (windows/InterpreterPro/FloatWindow.cs).
@@ -1401,22 +1419,22 @@ const sysRestart = onceEvery(RESTART_EVERY);
 nativeAudio.onError = (detail) => {
   diag.note('Altavoces de Windows', detail || 'error');
   if (!running) return;
-  if (paused) { stop(); setStatus('La salida de audio cambió durante la pausa y la sesión finalizó. Pulse Iniciar para seguir.', 'error'); return; }
-  const what = `Se dejó de escuchar los altavoces de Windows${detail ? ` (${detail})` : ''}.`;
+  if (paused) { stop(); setStatus(ui('La salida de audio cambió durante la pausa y la sesión finalizó. Pulse Iniciar para seguir.'), 'error'); return; }
+  const what = ui`Se dejó de escuchar los altavoces de Windows${detail ? ` (${detail})` : ''}.`;
   if (sysRestart()) {
     stop();
     start().then(() => {
-      if (running) showNote(`${what} Interpreter Pro volvió a empezar la escucha automáticamente con la salida de audio predeterminada de Windows.`, { help: 'altavoces' });
+      if (running) showNote(ui`${what} Interpreter Pro volvió a empezar la escucha automáticamente con la salida de audio predeterminada de Windows.`, { help: 'altavoces' });
     });
     return;
   }
-  showNote(`${what} No se pudo volver a abrir la salida de audio automáticamente.`,
-    { help: 'altavoces', actions: [{ label: 'Volver a empezar la escucha', run: async () => { hideNote(); if (running) stop(); await start(); } }] });
+  showNote(ui`${what} No se pudo volver a abrir la salida de audio automáticamente.`,
+    { help: 'altavoces', actions: [{ label: ui('Volver a empezar la escucha'), run: async () => { hideNote(); if (running) stop(); await start(); } }] });
 };
 // Programa 0.7: volvió a conectar solo la salida de audio (otra salida predeterminada, auriculares, etc.).
 nativeAudio.onRecovered = (name) => {
   diag.note('Altavoces de Windows', 'reconectados');
-  if (running) showNote(`La salida de audio de Windows cambió o dejó de responder; Interpreter Pro volvió a conectarse automáticamente y sigue escuchando ${name || 'los altavoces predeterminados'}.`, { help: 'altavoces' });
+  if (running) showNote(ui`La salida de audio de Windows cambió o dejó de responder; Interpreter Pro volvió a conectarse automáticamente y sigue escuchando ${name || ui('los altavoces predeterminados')}.`, { help: 'altavoces' });
 };
 setupProgramUpdate(lcBridge, () => running || starting);
 // «Buscar actualizaciones»: en Ajustes › Versión y actualizaciones.
@@ -1448,9 +1466,9 @@ $('cap-reset').addEventListener('click', () => {
 $('tr-chrome-prep').addEventListener('click', () => {
   if (!chromeMT) return;
   const info = $('tr-base-info');
-  const p = chromeMT.prepare((pct) => { info.textContent = `Descargando el traductor de Chrome: ${pct} %`; });
+  const p = chromeMT.prepare((pct) => { info.textContent = ui`Descargando el traductor de Chrome: ${pct} %`; });
   $('tr-chrome-prep').disabled = true;
-  p.then(() => pickTrBase(), (e) => { info.textContent = `Chrome no permitió descargar su traductor (${e.message}). Se sigue usando Firefox Translations.`; })
+  p.then(() => pickTrBase(), (e) => { info.textContent = ui`Chrome no permitió descargar su traductor (${e.message}). Se sigue usando Firefox Translations.`; })
     .finally(() => { $('tr-chrome-prep').disabled = false; });
 });
 
@@ -1493,15 +1511,15 @@ function lcCheckDeaf(m) {
     // Se recuerda: las próximas veces Live Captions se abre ya oyendo el sonido del equipo y el micrófono.
     try { localStorage.setItem(LC_FIX_KEY, '1'); } catch (e) { /* */ }
     lcFixes++; lcFinals = 0; lcSince = performance.now();
-    showNote('Los subtítulos en directo de Windows (Live Captions) no estaban oyendo esta conversación. Interpreter Pro activó en Live Captions «Incluir audio del micrófono» y el sonido del equipo, y las está volviendo a abrir (unos segundos). Mientras tanto, el texto en vivo lo escribe Interpreter Pro.', { help: 'live-captions' });
+    showNote(ui('Los subtítulos en directo de Windows (Live Captions) no estaban oyendo esta conversación. Interpreter Pro activó en Live Captions «Incluir audio del micrófono» y el sonido del equipo, y las está volviendo a abrir (unos segundos). Mientras tanto, el texto en vivo lo escribe Interpreter Pro.'), { help: 'live-captions' });
     return;
   }
   lcWarned = true;
   const via = settings.source !== 'mic' && !isNative(resolveSysDevice()) ? systemVia() : '';
-  showNote((lcFixes ? 'Live Captions sigue sin oír esta conversación, aunque ya oye el sonido del equipo y el micrófono predeterminados de Windows.' : 'Los subtítulos en directo de Windows (Live Captions) no están oyendo esta conversación.')
-    + ' El texto en vivo lo escribe Interpreter Pro, con la misma precisión.'
-    + (via ? ` El sonido de la llamada llega por ${via}: para que Live Captions lo oiga, ese dispositivo debe ser el micrófono predeterminado de Windows o sonar por los altavoces predeterminados.` : ' Compruebe que el micrófono elegido en Ajustes es también el micrófono predeterminado de Windows.'),
-  { help: 'live-captions', actions: [lcBridge.canFix && { label: 'Volver a abrir Live Captions', run: () => { lcWarned = false; lcFinals = 0; lcSince = performance.now(); lcBridge.fix(); hideNote(); } }] });
+  showNote((lcFixes ? ui('Live Captions sigue sin oír esta conversación, aunque ya oye el sonido del equipo y el micrófono predeterminados de Windows.') : ui('Los subtítulos en directo de Windows (Live Captions) no están oyendo esta conversación.'))
+    + ui(' El texto en vivo lo escribe Interpreter Pro, con la misma precisión.')
+    + (via ? ui` El sonido de la llamada llega por ${via}: para que Live Captions lo oiga, ese dispositivo debe ser el micrófono predeterminado de Windows o sonar por los altavoces predeterminados.` : ui(' Compruebe que el micrófono elegido en Ajustes es también el micrófono predeterminado de Windows.')),
+  { help: 'live-captions', actions: [lcBridge.canFix && { label: ui('Volver a abrir Live Captions'), run: () => { lcWarned = false; lcFinals = 0; lcSince = performance.now(); lcBridge.fix(); hideNote(); } }] });
 }
 
 // Hace de una salida la predeterminada de Windows (programa 0.8) y vuelve a abrir Live Captions, que solo oye esa.
@@ -1510,13 +1528,13 @@ function useDefaultOutput(out, prev) {
   lcBridge.onDefault = (ok, error) => {
     lcBridge.onDefault = null;
     if (ok) { lcFinals = 0; lcSince = performance.now(); lcBridge.restart(); return; }
-    showNote(`No se pudo cambiar la salida predeterminada de Windows (${error || 'error desconocido'}). Abra Configuración de Windows › Sistema › Sonido y elija «${out.name}» en «Salida»; después pulse «Volver a abrir Live Captions».`,
-      { help: 'live-captions', actions: [lcBridge.canFix && { label: 'Volver a abrir Live Captions', run: () => { lcFinals = 0; lcSince = performance.now(); lcBridge.restart(); hideNote(); } }] });
+    showNote(ui`No se pudo cambiar la salida predeterminada de Windows (${error || ui('error desconocido')}). Abra Configuración de Windows › Sistema › Sonido y elija «${out.name}» en «Salida»; después pulse «Volver a abrir Live Captions».`,
+      { help: 'live-captions', actions: [lcBridge.canFix && { label: ui('Volver a abrir Live Captions'), run: () => { lcFinals = 0; lcSince = performance.now(); lcBridge.restart(); hideNote(); } }] });
   };
   lcBridge.setDefaultOutput(out.id);
   lcSince = performance.now();
-  showNote(`La llamada suena en «${out.name}», pero Live Captions solo oye la salida predeterminada de Windows${prev ? ` («${prev.name}»)` : ''}. Interpreter Pro hizo de «${out.name}» la salida predeterminada y está volviendo a abrir Live Captions (unos segundos). El resto de programas también sonará por «${out.name}».`,
-    { help: 'live-captions', actions: [prev && { label: `Volver a «${prev.name}»`, run: () => { lcBridge.onDefault = null; lcBridge.setDefaultOutput(prev.id); hideNote(); } }] });
+  showNote(ui`La llamada suena en «${out.name}», pero Live Captions solo oye la salida predeterminada de Windows${prev ? ui` («${prev.name}»)` : ''}. Interpreter Pro hizo de «${out.name}» la salida predeterminada y está volviendo a abrir Live Captions (unos segundos). El resto de programas también sonará por «${out.name}».`,
+    { help: 'live-captions', actions: [prev && { label: ui`Volver a «${prev.name}»`, run: () => { lcBridge.onDefault = null; lcBridge.setDefaultOutput(prev.id); hideNote(); } }] });
 }
 
 // Información técnica › Ruta del audio.
@@ -1528,17 +1546,17 @@ function showRouteInfo(r) {
 }
 async function checkRoute() {
   const btn = $('route-check');
-  if (btn) { btn.disabled = true; btn.textContent = 'Comprobando…'; }
+  if (btn) { btn.disabled = true; btn.textContent = ui('Comprobando…'); }
   try {
     const r = await audioRoute({ settings, bridge: lcBridge, ms: 1500 });
     showRouteInfo(r);
     const loud = loudOtherOutput(r.info);
     if (loud && lcBridge.usable) {
       const prev = r.info.outputs.find((d) => d.def);
-      showNote(`Suena audio en «${loud.name}», que no es la salida predeterminada de Windows${prev ? ` («${prev.name}»)` : ''}: Live Captions no lo oye.`,
-        { help: 'live-captions', actions: [{ label: `Usar «${loud.name}» como salida predeterminada`, run: () => useDefaultOutput(loud, prev) }] });
+      showNote(ui`Suena audio en «${loud.name}», que no es la salida predeterminada de Windows${prev ? ui` («${prev.name}»)` : ''}: Live Captions no lo oye.`,
+        { help: 'live-captions', actions: [{ label: ui`Usar «${loud.name}» como salida predeterminada`, run: () => useDefaultOutput(loud, prev) }] });
     }
-  } finally { if (btn) { btn.disabled = false; btn.textContent = 'Comprobar la ruta del audio'; } }
+  } finally { if (btn) { btn.disabled = false; btn.textContent = ui('Comprobar la ruta del audio'); } }
 }
 if ($('route-check')) $('route-check').onclick = checkRoute;
 
@@ -1805,9 +1823,9 @@ function commitFinal(m) {
   diag.phrase({ ms: m.ms, seconds: m.seconds, corrMs: m.corrMs, text: first.text, failed: m.failed }, m.stream ? Math.max(engines.kroko.lag.en, engines.kroko.lag.es) : 0);
   if (m.stream) {
     const lag = Math.max(engines.kroko.lag.en, engines.kroko.lag.es);
-    $('speed').textContent = `Frase final ${secs(m.ms || 0)} s después de terminar${m.corrMs ? ` (corrección de la tarjeta gráfica: ${secs(m.corrMs)} s)` : ''}`
-      + `${engines.kroko.jumped >= 1 ? ` (el equipo va más lento que el habla: se saltaron ${Math.round(engines.kroko.jumped)} s de audio en esta sesión para seguir al día; faltan palabras donde aparece «…»)` : lag > 4 ? ' (el equipo va más lento que el habla: el texto llegará con retraso)' : ''}${slowdown.text() ? ` · ${slowdown.text()}` : ''}${running ? ` · ${listeningText()}${signalText()}` : ''}`;
-  } else $('speed').textContent = `Última frase: ${secs(m.seconds * 1000)} s de audio procesados en ${secs(m.ms)} s${rtf > 1 ? ' (más lento que el habla: el texto llegará con algo de retraso)' : ''}`;
+    $('speed').textContent = ui`Frase final ${secs(m.ms || 0)} s después de terminar${m.corrMs ? ui` (corrección de la tarjeta gráfica: ${secs(m.corrMs)} s)` : ''}`
+      + `${engines.kroko.jumped >= 1 ? ui` (el equipo va más lento que el habla: se saltaron ${Math.round(engines.kroko.jumped)} s de audio en esta sesión para seguir al día; faltan palabras donde aparece «…»)` : lag > 4 ? ui(' (el equipo va más lento que el habla: el texto llegará con retraso)') : ''}${slowdown.text() ? ` · ${slowdown.text()}` : ''}${running ? ` · ${listeningText()}${signalText()}` : ''}`;
+  } else $('speed').textContent = ui`Última frase: ${secs(m.seconds * 1000)} s de audio procesados en ${secs(m.ms)} s${rtf > 1 ? ui(' (más lento que el habla: el texto llegará con algo de retraso)') : ''}`;
   return made;
 }
 
@@ -1901,7 +1919,7 @@ if (tabsChannel) {
   tabsChannel.onmessage = (e) => {
     if (!e.data || e.data.type !== 'detener' || !running) return;
     stop();
-    setStatus('Detenido desde otra pestaña de Interpreter Pro, que pidió el procesador para ella.');
+    setStatus(ui('Detenido desde otra pestaña de Interpreter Pro, que pidió el procesador para ella.'));
   };
 }
 // Bloqueo compartido con las demás pestañas de Interpreter Pro (ver js/engine-lock.js).
@@ -1926,35 +1944,35 @@ async function start() {
   engineLock = await takeEngineLock(engineLock);
   if (engineLock.busy) {
     // Se avisa sin impedir el uso: la persona decide si detiene la otra pestaña.
-    showNote('Hay otra pestaña de Interpreter Pro escuchando o haciendo la prueba de precisión. Las dos comparten el procesador y el texto puede retrasarse. Para un funcionamiento normal, detenga o cierre la otra pestaña.',
-      { help: 'otra-pestana', actions: [tabsChannel && { label: 'Detener la otra pestaña', run: () => { tabsChannel.postMessage({ type: 'detener' }); showNote('Se pidió a las demás pestañas de Interpreter Pro que se detengan. Si la otra es la prueba de precisión, deténgala o ciérrela desde esa pestaña.'); } }] });
+    showNote(ui('Hay otra pestaña de Interpreter Pro escuchando o haciendo la prueba de precisión. Las dos comparten el procesador y el texto puede retrasarse. Para un funcionamiento normal, detenga o cierre la otra pestaña.'),
+      { help: 'otra-pestana', actions: [tabsChannel && { label: ui('Detener la otra pestaña'), run: () => { tabsChannel.postMessage({ type: 'detener' }); showNote(ui('Se pidió a las demás pestañas de Interpreter Pro que se detengan. Si la otra es la prueba de precisión, deténgala o ciérrela desde esa pestaña.')); } }] });
     diag.note('otra pestaña trabajando', 'sí');
   }
   let stage = 'carga del modelo';
   try {
-    setStatus('Cargando el modelo…', 'busy');
+    setStatus(ui('Cargando el modelo…'), 'busy');
     await engineDefaultReady;
     await diag.loadStart();
     await asr.load();
     diag.loadEnd({ modelos: Object.values(engineInfo).join(' · ') });
     refreshUsage();
     stage = 'captura del audio';
-    setStatus('Solicitando acceso al audio…', 'busy');
+    setStatus(ui('Solicitando acceso al audio…'), 'busy');
     capture.onSourceEnded = (kind, label, alive) => {
       if (!running) return;
-      if (paused && !alive) { stop(); setStatus('La fuente de audio se desconectó durante la pausa y la sesión finalizó. Pulse Iniciar para seguir.', 'error'); return; }
-      const name = kind === 'mic' ? `el micrófono (${label || 'sin nombre'})` : 'el audio del sistema';
+      if (paused && !alive) { stop(); setStatus(ui('La fuente de audio se desconectó durante la pausa y la sesión finalizó. Pulse Iniciar para seguir.'), 'error'); return; }
+      const name = kind === 'mic' ? ui`el micrófono (${label || ui('sin nombre')})` : ui('el audio del sistema');
       console.warn('Fuente terminada:', kind, label);
       diag.note('fuente interrumpida', kind === 'mic' ? 'micrófono' : 'audio del sistema');
-      const again = { label: 'Volver a empezar la escucha', run: async () => { hideNote(); if (running) stop(); await start(); } };
+      const again = { label: ui('Volver a empezar la escucha'), run: async () => { hideNote(); if (running) stop(); await start(); } };
       if (alive) {
-        showNote(`Se interrumpió ${name}. La captura continúa con la otra fuente.`, { help: 'audio', actions: [!needsShare() && again] });
+        showNote(ui`Se interrumpió ${name}. La captura continúa con la otra fuente.`, { help: 'audio', actions: [!needsShare() && again] });
         setStatus(listeningText(), 'on');
       } else if (activeSource === 'mic' && micRestart()) {
         // El micrófono se desconectó: se sigue solo con el predeterminado de Windows, si hay otro.
         stop();
-        start().then(() => { if (running) showNote(`Se interrumpió ${name}. Interpreter Pro volvió a empezar la escucha automáticamente con ${capture.micLabel ? `el micrófono «${capture.micLabel}»` : 'el micrófono predeterminado'}.`, { help: 'audio' }); });
-      } else { stop(); setStatus(`Se interrumpió ${name} y no queda ninguna fuente activa. Pulse Iniciar para reanudar.`, 'error'); }
+        start().then(() => { if (running) showNote(ui`Se interrumpió ${name}. Interpreter Pro volvió a empezar la escucha automáticamente con ${capture.micLabel ? ui`el micrófono «${capture.micLabel}»` : ui('el micrófono predeterminado')}.`, { help: 'audio' }); });
+      } else { stop(); setStatus(ui`Se interrumpió ${name} y no queda ninguna fuente activa. Pulse Iniciar para reanudar.`, 'error'); }
     };
     activeSource = settings.source;
     capture.stop(); // por si quedó abierta una captura anterior
@@ -2008,7 +2026,7 @@ function pause() {
   renderMeters({}, false);
   keepAwake(false);
   showSession();
-  setStatus('En pausa', 'paused');
+  setStatus(ui('En pausa'), 'paused');
 }
 function resume() {
   if (!running || !paused) return;
@@ -2038,13 +2056,13 @@ function showFinished(rec) {
 let endedEmpty = null; // registro que finalizó sin ninguna frase: la última puede llegar unos segundos después
 function showEnded(rec) {
   endedEmpty = rec && !rec.lines.size ? rec : null;
-  setStatus(rec && !rec.text ? `Sesión finalizada. ${endedEmpty ? 'No se detectó ninguna frase; el audio queda' : 'El texto y el audio quedan'} en el Registro.`
-    : endedEmpty ? 'Sesión finalizada. No se detectó ninguna frase.' : 'Sesión finalizada. El texto queda en el Registro.');
+  setStatus(rec && !rec.text ? ui`Sesión finalizada. ${endedEmpty ? ui('No se detectó ninguna frase; el audio queda') : ui('El texto y el audio quedan')} en el Registro.`
+    : endedEmpty ? ui('Sesión finalizada. No se detectó ninguna frase.') : ui('Sesión finalizada. El texto queda en el Registro.'));
 }
 // Todo lo que cambia con el estado de la sesión: mandos, portada, ventana flotante y subtítulos vacíos.
 function showSession() {
   document.body.dataset.paused = String(paused);
-  for (const b of document.querySelectorAll('[data-action="pause"]')) b.querySelector('.lbl').textContent = paused ? 'Reanudar' : 'Pausar';
+  for (const b of document.querySelectorAll('[data-action="pause"]')) b.querySelector('.lbl').textContent = paused ? ui('Reanudar') : ui('Pausar');
   syncToggle();
   showCaptionsHint();
   showStartLabels();
@@ -2095,8 +2113,8 @@ async function startRecording(fresh = false) {
     const r = capture.recordStream();
     recording = new Recording(r && r.stream, {
       ...(r || {}),
-      onError: () => showNote('No se está pudiendo guardar el audio del registro (suele deberse a poco espacio libre en el disco o a la navegación privada). Los subtítulos y el texto continúan con normalidad.',
-        { help: 'grabaciones', actions: [{ label: 'Ver los registros guardados', run: () => { hideNote(); openHistory(); setNav(true); } }] }),
+      onError: () => showNote(ui('No se está pudiendo guardar el audio del registro (suele deberse a poco espacio libre en el disco o a la navegación privada). Los subtítulos y el texto continúan con normalidad.'),
+        { help: 'grabaciones', actions: [{ label: ui('Ver los registros guardados'), run: () => { hideNote(); openHistory(); setNav(true); } }] }),
     });
     opened(before);
     recording.save().then(() => historyUI.refresh());
@@ -2133,15 +2151,15 @@ function showStartLabels() {
   const rec = settings.historyMode === 'manual';
   document.body.dataset.rec = String(rec);
   const now = running && recording ? !recording.text : rec;
-  $('save-label').textContent = now ? 'Texto y audio' : 'Solo el texto';
+  $('save-label').textContent = now ? ui('Texto y audio') : ui('Solo el texto');
   $('save-menu').dataset.audio = String(now);
-  for (const b of document.querySelectorAll('[data-action="start"]')) b.title = rec ? 'Iniciar los subtítulos y registrar el audio' : '';
+  for (const b of document.querySelectorAll('[data-action="start"]')) b.title = rec ? ui('Iniciar los subtítulos y registrar el audio') : '';
 }
 // Indicación tenue en los subtítulos vacíos: qué hacer, o que ya se está escuchando.
 function showCaptionsHint() {
-  const live = paused ? 'En pausa. Pulse «Reanudar» para seguir.' : running ? 'Escuchando. El texto aparecerá aquí en cuanto alguien hable.'
-    : starting ? 'Preparando el reconocimiento de voz…'
-    : `Pulse Iniciar. Los subtítulos aparecerán aquí.`;
+  const live = paused ? ui('En pausa. Pulse «Reanudar» para seguir.') : running ? ui('Escuchando. El texto aparecerá aquí en cuanto alguien hable.')
+    : starting ? ui('Preparando el reconocimiento de voz…')
+    : ui`Pulse Iniciar. Los subtítulos aparecerán aquí.`;
   dockView.root.style.setProperty('--cap-ph', JSON.stringify(live));
   for (const f of floats()) for (const v of f.views) v.root.style.setProperty('--cap-ph', JSON.stringify(live));
 }
@@ -2152,12 +2170,12 @@ const needsShare = () => !MOBILE && settings.source !== 'mic' && resolveSysDevic
 function syncToggle() {
   if (!floating) return;
   const waiting = !running && needsShare();
-  floating.doc.getElementById('float-toggle').textContent = running ? 'Finalizar' : waiting ? 'Compartir el sonido del equipo' : settings.historyMode === 'manual' ? '● Iniciar' : 'Iniciar';
+  floating.doc.getElementById('float-toggle').textContent = running ? ui('Finalizar') : waiting ? ui('Compartir el sonido del equipo') : settings.historyMode === 'manual' ? ui('● Iniciar') : ui('Iniciar');
   floating.doc.body.classList.toggle('running', running);
   floating.doc.body.classList.toggle('paused', paused);
   const p = floating.doc.getElementById('float-pause');
   p.hidden = !running;
-  p.textContent = paused ? 'Reanudar' : 'Pausar';
+  p.textContent = paused ? ui('Reanudar') : ui('Pausar');
   // Mientras espera ese clic, o con la captura detenida, la barra queda siempre visible aunque la ventana sea discreta.
   floating.doc.body.classList.toggle('needs-share', waiting);
   for (const f of floats()) f.doc.body.classList.toggle('idle', !running || paused);
@@ -2166,24 +2184,24 @@ function syncToggle() {
 // Señales que explican un texto peor: eco de los altavoces y sonido del equipo muy bajo (ver js/level.js).
 function signalText() {
   const { echo, sys } = capture.signal || {}, dB = (x) => Math.round(20 * Math.log10(x));
-  return `${sys ? ` · Señal del equipo ${dB(sys.level)} dB${sys.gain > 1.5 ? `, subida ${dB(sys.gain)} dB` : ''}` : ''}${echo ? ' · El micrófono también oye los altavoces: se baja mientras suena el equipo' : ''}`;
+  return `${sys ? ui` · Señal del equipo ${dB(sys.level)} dB${sys.gain > 1.5 ? ui`, subida ${dB(sys.gain)} dB` : ''}` : ''}${echo ? ui(' · El micrófono también oye los altavoces: se baja mientras suena el equipo') : ''}`;
 }
 
 function listeningText() {
-  const mic = (capture.micLabel ? `micrófono (${capture.micLabel})` : 'micrófono') + (capture.denoised ? ' con reducción de ruido' : '');
-  const sys = (capture.sysLabel ? `sonido del equipo (${capture.sysLabel})` : 'sonido del equipo') + (capture.sysDenoised ? ' con reducción de ruido' : '');
-  const lc = lcRunning && lcBridge.state === 'ready' ? ' · texto en vivo de Live Captions' : '';
-  return { mic: `Escuchando: ${mic}`, system: `Escuchando: ${sys}`, both: `Escuchando: ${mic} y ${sys}` }[activeSource || settings.source] + lc;
+  const mic = (capture.micLabel ? ui`micrófono (${capture.micLabel})` : ui('micrófono')) + (capture.denoised ? ui(' con reducción de ruido') : '');
+  const sys = (capture.sysLabel ? ui`sonido del equipo (${capture.sysLabel})` : ui('sonido del equipo')) + (capture.sysDenoised ? ui(' con reducción de ruido') : '');
+  const lc = lcRunning && lcBridge.state === 'ready' ? ui(' · texto en vivo de Live Captions') : '';
+  return { mic: ui`Escuchando: ${mic}`, system: ui`Escuchando: ${sys}`, both: ui`Escuchando: ${mic} y ${sys}` }[activeSource || settings.source] + lc;
 }
 
 function friendlyError(err) {
   const n = err && err.name;
-  if (n === 'NotAllowedError') return 'No se concedió permiso para usar el micrófono. Pulse Iniciar de nuevo y acepte el permiso.';
+  if (n === 'NotAllowedError') return ui('No se concedió permiso para usar el micrófono. Pulse Iniciar de nuevo y acepte el permiso.');
   if (n === 'ShareError') return shareErrorText(err.reason);
-  if (n === 'NotFoundError') return 'No se encontró ningún micrófono.';
-  if (n === 'OverconstrainedError') return 'El dispositivo de audio elegido ya no está disponible. Elija otro en Ajustes › Audio y pulse Iniciar.';
-  if (n === 'NotReadableError') return 'El micrófono está en uso por otra aplicación o no está disponible.';
-  if (err && err.download) return `No se pudo descargar el modelo de reconocimiento: ${err.download.reason}${fileNote(err.download)}. Compruebe la conexión a Internet y pulse Iniciar de nuevo.`;
+  if (n === 'NotFoundError') return ui('No se encontró ningún micrófono.');
+  if (n === 'OverconstrainedError') return ui('El dispositivo de audio elegido ya no está disponible. Elija otro en Ajustes › Audio y pulse Iniciar.');
+  if (n === 'NotReadableError') return ui('El micrófono está en uso por otra aplicación o no está disponible.');
+  if (err && err.download) return ui`No se pudo descargar el modelo de reconocimiento: ${err.download.reason}${fileNote(err.download)}. Compruebe la conexión a Internet y pulse Iniciar de nuevo.`;
   return (err && err.message) || String(err);
 }
 
@@ -2212,8 +2230,8 @@ function micPhysical() {
 function micDefaultText() {
   const d = commsDev || defaultDev;
   const name = d ? deviceName(d.label) : '';
-  if (!name) return commsDev ? 'Dispositivo de comunicación predeterminado' : 'Dispositivo predeterminado';
-  return `${commsDev ? 'Comunicaciones' : 'Predeterminado'} - ${name}`;
+  if (!name) return commsDev ? ui('Dispositivo de comunicación predeterminado') : ui('Dispositivo predeterminado');
+  return `${commsDev ? ui('Comunicaciones') : ui('Predeterminado')} - ${name}`;
 }
 // Nombre del micrófono que se usará, o '' si el navegador aún no da los nombres.
 function micName() {
@@ -2247,7 +2265,7 @@ async function listDevices({ outputs = true } = {}) {
 
   for (const mic of document.querySelectorAll('select[data-mic-list]')) {
     mic.replaceChildren(new Option(micDefaultText(), ''));
-    inputs.forEach((d, i) => mic.append(new Option(deviceName(d.label) || `Entrada de audio ${i + 1}`, d.deviceId)));
+    inputs.forEach((d, i) => mic.append(new Option(deviceName(d.label) || ui`Entrada de audio ${i + 1}`, d.deviceId)));
     mic.value = inputs.some((d) => d.deviceId === settings.micDeviceId) ? settings.micDeviceId : '';
   }
 
@@ -2265,19 +2283,19 @@ async function listDevices({ outputs = true } = {}) {
     // salida predeterminada aunque cambie (por ejemplo, al conectar unos auriculares).
     const outs = nativeAudio.outputs;
     const def = nativeAudio.defaultOutput;
-    sys.replaceChildren(new Option(def ? `Predeterminado - ${def.name}` : 'Predeterminado - salida de audio de Windows', ''));
+    sys.replaceChildren(new Option(def ? ui`Predeterminado - ${def.name}` : ui('Predeterminado - salida de audio de Windows'), ''));
     const items = (outs || []).map((d) => [d.name, d.id]);
     // La salida elegida antes de que llegue la lista, o desconectada ahora: se conserva el ajuste.
-    if (keep && keep !== NATIVE && isNative(keep) && !items.some(([, v]) => v === keep)) items.push([outs ? 'Salida elegida (no conectada ahora)' : 'Salida elegida', keep]);
-    if (items.length) group('Altavoces y auriculares', items);
+    if (keep && keep !== NATIVE && isNative(keep) && !items.some(([, v]) => v === keep)) items.push([outs ? ui('Salida elegida (no conectada ahora)') : ui('Salida elegida'), keep]);
+    if (items.length) group(ui('Altavoces y auriculares'), items);
   } else {
     const best = loops[0];
-    sys.replaceChildren(new Option(best && best.label ? `Automático - ${deviceName(best.label)}` : 'Automático (recomendado)', ''));
+    sys.replaceChildren(new Option(best && best.label ? ui`Automático - ${deviceName(best.label)}` : ui('Automático (recomendado)'), ''));
   }
-  if (loops.length) group('Entradas que traen el sonido del equipo', loops.map((d) => [deviceName(d.label), d.deviceId]));
+  if (loops.length) group(ui('Entradas que traen el sonido del equipo'), loops.map((d) => [deviceName(d.label), d.deviceId]));
   // Solo se ofrecen entradas que traen el sonido del equipo: elegir aquí un micrófono mezclaría dos veces
   // la misma voz (con retraso y ruido distintos) y empeoraría la precisión.
-  const share = new Option('Compartir la pantalla con sonido (sin instalar nada)', DISPLAY);
+  const share = new Option(ui('Compartir la pantalla con sonido (sin instalar nada)'), DISPLAY);
   if (!navigator.mediaDevices.getDisplayMedia) share.disabled = true;
   sys.append(share);
   // Las salidas de Windows siguen siendo válidas fuera del programa (o antes de que responda): se resuelven en
@@ -2323,43 +2341,43 @@ function showSysChoice() {
   const dev = inputs.find((d) => d.deviceId === id);
   const named = inputs.some((d) => d.label);
   const canShare = shareKind() !== 'none';
-  const cableName = (d) => (isCable(d.label) ? 'VB-Cable' : 'una entrada que capta el sonido del equipo');
+  const cableName = (d) => (isCable(d.label) ? 'VB-Cable' : ui('una entrada que capta el sonido del equipo'));
   let state; let icon; let title; let text; let actions = [];
   if (isNative(id)) {
     state = 'cable'; icon = '✓';
     const name = sysName();
-    title = name ? `Se escucha «${name}»` : 'Se usan los altavoces de Windows';
-    text = `${id === NATIVE ? 'El programa escucha directamente lo que suena por la salida de audio predeterminada de Windows' : 'El programa escucha directamente lo que suena por esa salida de audio'}, sin compartir la pantalla. Mientras escucha un registro del Historial, ese sonido no se transcribe.`;
+    title = name ? ui`Se escucha «${name}»` : ui('Se usan los altavoces de Windows');
+    text = ui`${id === NATIVE ? ui('El programa escucha directamente lo que suena por la salida de audio predeterminada de Windows') : ui('El programa escucha directamente lo que suena por esa salida de audio')}, sin compartir la pantalla. Mientras escucha un registro del Historial, ese sonido no se transcribe.`;
   } else if (dev) {
     state = 'cable'; icon = '✓';
-    title = `Se usa ${cableName(dev)}`;
-    text = `El sonido del equipo llega por «${deviceName(dev.label)}», sin compartir la pantalla.`;
-    if (isCable(dev.label) && WIN) actions = [['Comprobar VB-Cable', 'cable:3']];
+    title = ui`Se usa ${cableName(dev)}`;
+    text = ui`El sonido del equipo llega por «${deviceName(dev.label)}», sin compartir la pantalla.`;
+    if (isCable(dev.label) && WIN) actions = [[ui('Comprobar VB-Cable'), 'cable:3']];
   } else if (settings.sysDeviceId === DISPLAY && canShare) {
     state = 'share'; icon = '🖥';
-    title = 'Se compartirá la pantalla';
-    text = 'Al pulsar Iniciar, el navegador pedirá compartir la pantalla. Solo se utiliza el sonido.';
-    actions = [['Ver cómo compartir el sonido', 'share']];
+    title = ui('Se compartirá la pantalla');
+    text = ui('Al pulsar Iniciar, el navegador pedirá compartir la pantalla. Solo se utiliza el sonido.');
+    actions = [[ui('Ver cómo compartir el sonido'), 'share']];
   } else if (!named && inputs.length) {
     state = 'names'; icon = '?';
-    title = WIN ? '¿Tiene VB-Cable instalado?' : 'Buscar una entrada del sonido del equipo';
-    text = `Para comprobarlo, el navegador debe permitir el acceso al micrófono.${canShare ? ' Si no lo tiene, al pulsar Iniciar se compartirá la pantalla para obtener el sonido.' : ''}`;
-    actions = [[WIN ? 'Buscar VB-Cable' : 'Buscar', 'scan', true]];
-    if (WIN) actions.push(['Guía de VB-Cable', 'cable:0']);
+    title = WIN ? ui('¿Tiene VB-Cable instalado?') : ui('Buscar una entrada del sonido del equipo');
+    text = ui`Para comprobarlo, el navegador debe permitir el acceso al micrófono.${canShare ? ui(' Si no lo tiene, al pulsar Iniciar se compartirá la pantalla para obtener el sonido.') : ''}`;
+    actions = [[WIN ? ui('Buscar VB-Cable') : ui('Buscar'), 'scan', true]];
+    if (WIN) actions.push([ui('Guía de VB-Cable'), 'cable:0']);
   } else if (canShare) {
     state = 'share'; icon = '🖥';
-    title = 'Se compartirá la pantalla';
+    title = ui('Se compartirá la pantalla');
     text = WIN
-      ? 'Al pulsar Iniciar, el navegador pedirá compartir la pantalla para obtener el sonido. Para no tener que hacerlo cada vez, instale VB-Cable (gratuito).'
-      : 'Al pulsar Iniciar, el navegador pedirá compartir la pantalla para obtener el sonido. Solo se utiliza el sonido.';
-    actions = [['Ver cómo compartir el sonido', 'share']];
-    if (WIN) actions.unshift(['Instalar VB-Cable (recomendado)', 'cable:0', true]);
-    if (WIN && !lcBridge.available) actions.push(['Programa para Windows (sin compartir la pantalla)', 'program']);
+      ? ui('Al pulsar Iniciar, el navegador pedirá compartir la pantalla para obtener el sonido. Para no tener que hacerlo cada vez, instale VB-Cable (gratuito).')
+      : ui('Al pulsar Iniciar, el navegador pedirá compartir la pantalla para obtener el sonido. Solo se utiliza el sonido.');
+    actions = [[ui('Ver cómo compartir el sonido'), 'share']];
+    if (WIN) actions.unshift([ui('Instalar VB-Cable (recomendado)'), 'cable:0', true]);
+    if (WIN && !lcBridge.available) actions.push([ui('Programa para Windows (sin compartir la pantalla)'), 'program']);
   } else {
     state = 'none'; icon = '!';
-    title = 'Este navegador no puede captar el sonido del equipo';
-    text = WIN ? 'Instale VB-Cable o abra Interpreter Pro en Google Chrome o Microsoft Edge.' : 'Abra Interpreter Pro en Google Chrome o Microsoft Edge, o utilice solo el micrófono.';
-    if (WIN) actions = [['Instalar VB-Cable', 'cable:0', true]];
+    title = ui('Este navegador no puede captar el sonido del equipo');
+    text = WIN ? ui('Instale VB-Cable o abra Interpreter Pro en Google Chrome o Microsoft Edge.') : ui('Abra Interpreter Pro en Google Chrome o Microsoft Edge, o utilice solo el micrófono.');
+    if (WIN) actions = [[ui('Instalar VB-Cable'), 'cable:0', true]];
   }
   box.dataset.state = state;
   box.replaceChildren();
@@ -2393,7 +2411,7 @@ function showSourceSummary() {
   if (!el) return;
   const change = $('source-change');
   if (!MOBILE && !settings.onboarded) {
-    el.textContent = 'Al pulsar Iniciar podrá elegir qué subtitular.';
+    el.textContent = ui('Al pulsar Iniciar podrá elegir qué subtitular.');
     change.hidden = true;
     return;
   }
@@ -2401,11 +2419,11 @@ function showSourceSummary() {
   // Con los nombres de Windows cuando se conocen: «Escucha Altavoces (Realtek(R) Audio) y Micrófono (Logi USB Headset).»
   const strong = (t) => Object.assign(document.createElement('strong'), { textContent: t });
   const src = MOBILE ? 'mic' : settings.source;
-  const mic = micName() || 'el micrófono';
-  const sys = src === 'mic' ? '' : sysName() || (resolveSysDevice() === DISPLAY ? 'el sonido del equipo (compartiendo la pantalla)' : 'el sonido del equipo');
-  if (src === 'mic') el.replaceChildren('Escucha ', strong(mic), '.');
-  else if (src === 'system') el.replaceChildren('Escucha ', strong(sys), '.');
-  else el.replaceChildren('Escucha ', strong(sys), ' y ', strong(mic), '.');
+  const mic = micName() || ui('el micrófono');
+  const sys = src === 'mic' ? '' : sysName() || (resolveSysDevice() === DISPLAY ? ui('el sonido del equipo (compartiendo la pantalla)') : ui('el sonido del equipo'));
+  if (src === 'mic') el.replaceChildren(ui('Escucha '), strong(mic), '.');
+  else if (src === 'system') el.replaceChildren(ui('Escucha '), strong(sys), '.');
+  else el.replaceChildren(ui('Escucha '), strong(sys), ui(' y '), strong(mic), '.');
 }
 
 async function askDeviceNames(silent = false) {
@@ -2491,19 +2509,19 @@ function showHome() {
   const state = paused ? 'paused' : live ? 'live' : 'ready';
   const willFloat = !MOBILE && settings.view === 'floating';
   $('cover').dataset.state = state;
-  $('home-title').textContent = { paused: 'En pausa', live: running ? 'Escuchando' : 'Preparando…', ready: 'Listo para escuchar' }[state];
-  const saved = recording && !recording.text ? 'El texto y el audio se guardan en el Registro.' : 'El texto se guarda en el Registro.';
-  $('home-text').textContent = state === 'paused' ? 'No se escucha ni se guarda nada. Pulse «Reanudar» para seguir en el mismo registro.'
-    : state === 'live' ? `${floating ? 'Los subtítulos están en la ventana flotante.' : 'Los subtítulos siguen en marcha.'} ${running ? saved : ''}`
-    : willFloat ? 'Los subtítulos aparecerán en la ventana flotante.' : 'Los subtítulos aparecerán en esta ventana.';
+  $('home-title').textContent = { paused: ui('En pausa'), live: running ? ui('Escuchando') : ui('Preparando…'), ready: ui('Listo para escuchar') }[state];
+  const saved = recording && !recording.text ? ui('El texto y el audio se guardan en el Registro.') : ui('El texto se guarda en el Registro.');
+  $('home-text').textContent = state === 'paused' ? ui('No se escucha ni se guarda nada. Pulse «Reanudar» para seguir en el mismo registro.')
+    : state === 'live' ? `${floating ? ui('Los subtítulos están en la ventana flotante.') : ui('Los subtítulos siguen en marcha.')} ${running ? saved : ''}`
+    : willFloat ? ui('Los subtítulos aparecerán en la ventana flotante.') : ui('Los subtítulos aparecerán en esta ventana.');
   const b = $('cover-show');
   b.hidden = !live;
-  b.textContent = floating ? 'Mostrar los subtítulos aquí' : 'Ver los subtítulos';
+  b.textContent = floating ? ui('Mostrar los subtítulos aquí') : ui('Ver los subtítulos');
   // El botón de la barra dice dónde están los subtítulos o, sin ninguna sesión, dónde aparecerán.
   const u = $('ws-undock');
   const on = !!floating || (willFloat && !live);
   u.setAttribute('aria-pressed', String(on));
-  u.title = on ? 'Los subtítulos se muestran en una ventana aparte, siempre visible. Púlselo para verlos en esta ventana.' : 'Mostrar los subtítulos en una ventana aparte, siempre visible sobre las demás aplicaciones';
+  u.title = on ? ui('Los subtítulos se muestran en una ventana aparte, siempre visible. Púlselo para verlos en esta ventana.') : ui('Mostrar los subtítulos en una ventana aparte, siempre visible sobre las demás aplicaciones');
   // Con la ventana flotante (o con la portada a la vista), el texto en vivo no se escribe también en esta página.
   dockView.setQuiet(!!floating || !isWorkspace());
 }
@@ -2522,8 +2540,8 @@ async function undock() {
   let why = '';
   try { opened = await openFloating(); } catch (e) { why = e && e.message; console.warn('Sin ventana flotante:', e); }
   if (!opened) {
-    showNote(`No se pudo abrir la ventana flotante${why ? ` (${why})` : ''}. Los subtítulos siguen en esta ventana.`,
-      { help: 'ventana-flotante', actions: [{ label: 'Abrir la ventana flotante', run: () => { hideNote(); return undock(); } }] });
+    showNote(ui`No se pudo abrir la ventana flotante${why ? ` (${why})` : ''}. Los subtítulos siguen en esta ventana.`,
+      { help: 'ventana-flotante', actions: [{ label: ui('Abrir la ventana flotante'), run: () => { hideNote(); return undock(); } }] });
     if (settings.view !== 'docked') { settings.view = 'docked'; showSetting('view'); saveSettings(); }
     return false;
   }
@@ -2550,8 +2568,8 @@ async function openFloating() {
     win = await window.documentPictureInPicture.requestWindow({ width: w, height: h });
   } else {
     win = popup('ip-subtitulos', w, h);
-    if (!win) { setStatus('El navegador bloqueó la ventana flotante. Permita las ventanas emergentes para este sitio.', 'error'); return false; }
-    if (!nativeFloat()) showNote('Este navegador no admite ventanas siempre visibles. Se abrió una ventana convencional que puede moverse y cambiar de tamaño.', { help: 'ventana-flotante' });
+    if (!win) { setStatus(ui('El navegador bloqueó la ventana flotante. Permita las ventanas emergentes para este sitio.'), 'error'); return false; }
+    if (!nativeFloat()) showNote(ui('Este navegador no admite ventanas siempre visibles. Se abrió una ventana convencional que puede moverse y cambiar de tamaño.'), { help: 'ventana-flotante' });
   }
   const state = setupFloat(win, nativeFloat());
   const { doc } = state;
@@ -2582,7 +2600,7 @@ function popup(name, w, h, place = '') {
   const win = window.open('', name, `popup=yes,width=${w},height=${h}${place}`);
   if (!win) return null;
   win.document.open();
-  win.document.write('<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Subtítulos</title></head><body></body></html>');
+  win.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Interpreter Pro</title></head><body></body></html>');
   win.document.close();
   return win;
 }
@@ -2590,8 +2608,8 @@ function popup(name, w, h, place = '') {
 // Barra, estilos y recuadro de los subtítulos en una ventana recién abierta. native: ventana propia del programa.
 function setupFloat(win, native, which = '') {
   const doc = win.document;
-  doc.title = which ? 'Subtítulos en español · Interpreter Pro' : 'Subtítulos · Interpreter Pro';
-  doc.documentElement.lang = 'es';
+  doc.title = which ? ui('Subtítulos en español · Interpreter Pro') : ui('Subtítulos · Interpreter Pro');
+  doc.documentElement.lang = UI_LANG;
   const link = doc.createElement('link');
   link.rel = 'stylesheet';
   link.href = new URL('../css/captions.css', import.meta.url).href;
@@ -2670,8 +2688,8 @@ function openSecond() {
   const state = setupFloat(win, nativeFloat() && !!lcBridge.info.twoFloats, 'es');
   state.doc.body.classList.add('float-second');
   const close = state.doc.getElementById('float-dock');
-  close.textContent = 'Cerrar';
-  close.title = 'Cerrar esta ventana: el español pasa a la primera, en una columna';
+  close.textContent = ui('Cerrar');
+  close.title = ui('Cerrar esta ventana: el español pasa a la primera, en una columna');
   close.addEventListener('click', () => win.close());
   floatingEs = state;
   setPanes(state, ['es']);
@@ -2694,8 +2712,8 @@ function closeSecond() {
 }
 function secondBlocked() {
   if (floating) floating.wantSecond = false;
-  showNote('Falta abrir la ventana en español: el navegador abre una sola ventana con cada clic. Mientras tanto, los dos idiomas se muestran en columnas en la primera.',
-    { help: 'ventana-flotante', actions: [{ label: 'Abrir la ventana en español', run: () => { if (openSecond()) hideNote(); } }] });
+  showNote(ui('Falta abrir la ventana en español: el navegador abre una sola ventana con cada clic. Mientras tanto, los dos idiomas se muestran en columnas en la primera.'),
+    { help: 'ventana-flotante', actions: [{ label: ui('Abrir la ventana en español'), run: () => { if (openSecond()) hideNote(); } }] });
 }
 
 // El fondo de la ventana sigue al color elegido, y en la ventana discreta la barra solo aparece al pasar el ratón
@@ -2728,7 +2746,7 @@ document.addEventListener('visibilitychange', () => { if (running && !paused && 
 // ---------- Utilidades ----------
 const mb = (b) => (b / 1048576).toFixed(0) + ' MB';
 // Milisegundos como segundos con un decimal y coma decimal: 1250 -> «1,3».
-const secs = (ms) => (ms / 1000).toFixed(1).replace('.', ',');
+const secs = (ms) => dec((ms / 1000).toFixed(1));
 const labelOf = (k) => ({ parakeet: 'Parakeet v3', 'moonshine-tiny': 'Moonshine tiny', 'moonshine-base': 'Moonshine base', tiny: 'Whisper tiny', base: 'Whisper base', small: 'Whisper small', turbo: 'Whisper large-v3-turbo' }[k] || k);
 
 // Error de un motor a mitad de la sesión. Se vuelve a empezar la escucha sola, como mucho una vez cada 10 minutos (los
@@ -2736,7 +2754,7 @@ const labelOf = (k) => ({ parakeet: 'Parakeet v3', 'moonshine-tiny': 'Moonshine 
 // broken: motor cuyo proceso falló; hay que cargarlo de nuevo (sin esto, la escucha seguiría «activa» sin texto).
 const engineRestart = onceEvery(RESTART_EVERY);
 function transcriptionError(message, broken = null) {
-  if (paused) { stop(); setStatus('El reconocimiento de voz falló durante la pausa y la sesión finalizó. Pulse Iniciar para seguir.', 'error'); }
+  if (paused) { stop(); setStatus(ui('El reconocimiento de voz falló durante la pausa y la sesión finalizó. Pulse Iniciar para seguir.'), 'error'); }
   if (!running) {
     if (broken) broken.stop(); // la próxima vez que se pulse Iniciar se carga de nuevo
     return;
@@ -2744,11 +2762,11 @@ function transcriptionError(message, broken = null) {
   const auto = engineRestart();
   if (auto || broken) { stop(); if (broken) broken.stop(); settlePending(); }
   if (auto) {
-    start().then(() => { if (running) showNote(`Hubo un error en el reconocimiento de voz (${message}). Interpreter Pro volvió a empezar la escucha automáticamente; el texto anterior se conserva.`, { help: 'error-transcripcion' }); });
+    start().then(() => { if (running) showNote(ui`Hubo un error en el reconocimiento de voz (${message}). Interpreter Pro volvió a empezar la escucha automáticamente; el texto anterior se conserva.`, { help: 'error-transcripcion' }); });
     return;
   }
-  showNote('Error de transcripción: ' + message + (broken ? '. La escucha se detuvo; el texto anterior se conserva.' : ''),
-    { help: 'error-transcripcion', actions: [{ label: 'Volver a empezar la escucha', run: async () => { hideNote(); if (running) stop(); await start(); } }] });
+  showNote(ui('Error de transcripción: ') + message + (broken ? ui('. La escucha se detuvo; el texto anterior se conserva.') : ''),
+    { help: 'error-transcripcion', actions: [{ label: ui('Volver a empezar la escucha'), run: async () => { hideNote(); if (running) stop(); await start(); } }] });
 }
 // Frases que esperaban a un motor que ya no va a responder: quedan con su texto provisional.
 function settlePending() {
@@ -2783,10 +2801,10 @@ function showNote(msg, opts = {}) {
       }
       if (opts.help) {
         const l = document.createElement('a');
-        l.href = `ayuda.html#${opts.help}`;
+        l.href = `${HELP_PAGE}#${opts.help}`;
         l.target = '_blank';
         l.rel = 'noopener';
-        l.textContent = 'Cómo solucionarlo';
+        l.textContent = ui('Cómo solucionarlo');
         bar.append(l);
       }
       box.append(bar);
@@ -2863,8 +2881,8 @@ async function launch() {
     if (opened) showCover();
     else {
       showWorkspace();
-      showNote('No se pudo abrir la ventana flotante (el navegador solo la abre justo después de un clic). Los subtítulos se muestran en esta ventana.',
-        { help: 'ventana-flotante', actions: [{ label: 'Abrir la ventana flotante', run: () => { hideNote(); return undock(); } }] });
+      showNote(ui('No se pudo abrir la ventana flotante (el navegador solo la abre justo después de un clic). Los subtítulos se muestran en esta ventana.'),
+        { help: 'ventana-flotante', actions: [{ label: ui('Abrir la ventana flotante'), run: () => { hideNote(); return undock(); } }] });
     }
   }
   if (!running && !starting) start();
@@ -2901,7 +2919,7 @@ function openGuide(step, err = null, pick = false) {
     const kind = shareKind();
     renderShareGuide($('guide-share-body'), kind);
     $('guide-share').hidden = kind === 'none';
-    $('guide-share').textContent = running ? 'Detener y compartir el sonido' : 'Compartir el sonido';
+    $('guide-share').textContent = running ? ui('Detener y compartir el sonido') : ui('Compartir el sonido');
     $('guide-cable').hidden = !(kind === 'system' && WIN);
     showGuideError(err);
   }
@@ -2984,7 +3002,7 @@ function showCablePage(n) {
   $('cable-check').hidden = !last;
   $('cable-recheck').hidden = !last;
   $('cable-prev').hidden = cablePage === 0;
-  $('cable-next').textContent = last ? 'Listo' : 'Siguiente';
+  $('cable-next').textContent = last ? ui('Listo') : ui('Siguiente');
   cableDlg.querySelector('.cable-intro').hidden = cablePage > 0;
   cableDlg.scrollTop = 0;
   $('cable-next').focus();
@@ -3008,7 +3026,7 @@ async function runCableCheck() {
     li.append(span);
     return li;
   };
-  list.replaceChildren(item('wait', 'Buscando VB-Cable…'));
+  list.replaceChildren(item('wait', ui('Buscando VB-Cable…')));
   $('cable-level').hidden = true;
   $('cable-mic-row').hidden = true;
   $('cable-use').hidden = true;
@@ -3020,11 +3038,11 @@ async function runCableCheck() {
   const micDev = micPhysical();
   const micIsCable = !!(micDev && isCable(micDev.label));
   const items = [];
-  if (!named) items.push(item(false, 'No se pudo consultar la lista de dispositivos.', 'Permita el acceso al micrófono cuando el navegador lo solicite y pulse «Comprobar de nuevo».'));
-  else if (!cable) items.push(item(false, 'No se encontró VB-Cable.', 'Complete el paso 1 y reinicie el equipo. Después pulse «Comprobar de nuevo».'));
-  else items.push(item(true, `VB-Cable está instalado: «${deviceName(cable.label)}».`));
-  if (named && micIsCable) items.push(item(false, 'Windows usa «CABLE Output» como micrófono.', 'Elija su micrófono real en la lista siguiente; de lo contrario, su voz no se escuchará.'));
-  else if (named && micDev) items.push(item(true, `Micrófono: «${deviceName(micDev.label)}».`));
+  if (!named) items.push(item(false, ui('No se pudo consultar la lista de dispositivos.'), ui('Permita el acceso al micrófono cuando el navegador lo solicite y pulse «Comprobar de nuevo».')));
+  else if (!cable) items.push(item(false, ui('No se encontró VB-Cable.'), ui('Complete el paso 1 y reinicie el equipo. Después pulse «Comprobar de nuevo».')));
+  else items.push(item(true, ui`VB-Cable está instalado: «${deviceName(cable.label)}».`));
+  if (named && micIsCable) items.push(item(false, 'Windows usa «CABLE Output» como micrófono.', ui('Elija su micrófono real en la lista siguiente; de lo contrario, su voz no se escuchará.')));
+  else if (named && micDev) items.push(item(true, ui`Micrófono: «${deviceName(micDev.label)}».`));
   list.replaceChildren(...items);
   $('cable-mic-row').hidden = !micIsCable;
   $('cable-use').hidden = !(cable && settings.source === 'mic');
@@ -3128,7 +3146,7 @@ function showTechBar() {
   }
   $('tech-close').addEventListener('click', () => {
     setSetting('techBar', false);
-    showNote('La información técnica se ocultó. Puede volver a mostrarla en Ajustes › Opciones avanzadas.');
+    showNote(ui('La información técnica se ocultó. Puede volver a mostrarla en Ajustes › Opciones avanzadas.'));
   });
 }
 
@@ -3176,22 +3194,22 @@ function showDeeplStatus(msg, ok) {
 }
 if ($('deepl-check')) $('deepl-check').addEventListener('click', async () => {
   const key = (settings.deeplKey || '').trim();
-  if (!key) { showDeeplStatus('Pegue primero su clave de DeepL.', false); return; }
+  if (!key) { showDeeplStatus(ui('Pegue primero su clave de DeepL.'), false); return; }
   const b = $('deepl-check');
   b.disabled = true;
-  showDeeplStatus('Comprobando…');
-  const n = (x) => Number(x || 0).toLocaleString('es');
+  showDeeplStatus(ui('Comprobando…'));
+  const n = (x) => Number(x || 0).toLocaleString(LOCALE);
   try {
     const r = await deeplUsage(key);
     if (r.status === 200 && r.data) {
       const used = r.data.character_count, lim = r.data.character_limit;
-      showDeeplStatus(lim ? `Clave válida. Este mes se usaron ${n(used)} de ${n(lim)} caracteres.` : 'Clave válida.', true);
+      showDeeplStatus(lim ? ui`Clave válida. Este mes se usaron ${n(used)} de ${n(lim)} caracteres.` : ui('Clave válida.'), true);
       translator.reset();
-    } else if (r.status === 401 || r.status === 403) showDeeplStatus('DeepL no aceptó esta clave. Cópiela de nuevo desde su cuenta de DeepL, completa.', false);
-    else if (r.status === 456) showDeeplStatus('La clave es válida, pero se agotaron los caracteres de este mes.', false);
-    else showDeeplStatus(`DeepL no respondió como se esperaba (código ${r.status}). Inténtelo de nuevo en unos minutos.`, false);
+    } else if (r.status === 401 || r.status === 403) showDeeplStatus(ui('DeepL no aceptó esta clave. Cópiela de nuevo desde su cuenta de DeepL, completa.'), false);
+    else if (r.status === 456) showDeeplStatus(ui('La clave es válida, pero se agotaron los caracteres de este mes.'), false);
+    else showDeeplStatus(ui`DeepL no respondió como se esperaba (código ${r.status}). Inténtelo de nuevo en unos minutos.`, false);
   } catch (e) {
-    showDeeplStatus('No se pudo conectar con DeepL. Compruebe la conexión a internet.', false);
+    showDeeplStatus(ui('No se pudo conectar con DeepL. Compruebe la conexión a internet.'), false);
   } finally { b.disabled = false; }
 });
 applyFloatLook();
@@ -3224,7 +3242,7 @@ showCaptionsHint();
 showSourceSummary();
 showHome();
 if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-  setStatus(window.isSecureContext ? 'Este navegador no permite capturar audio.' : 'La captura de audio requiere abrir la página con https://.', 'error');
+  setStatus(window.isSecureContext ? ui('Este navegador no permite capturar audio.') : ui('La captura de audio requiere abrir la página con https://.'), 'error');
 }
 
 // ---------- Pantalla de inicio ----------
@@ -3237,7 +3255,7 @@ if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
 // En los navegadores automatizados de las pruebas (navigator.webdriver) no aparece, salvo con ?inicio.
 const BOOT_PARAMS = new URLSearchParams(location.search);
 const BOOT_SKIP = !!navigator.webdriver && !BOOT_PARAMS.has('inicio');
-const fmtSize = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(1).replace('.', ',')} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`);
+const fmtSize = (b) => (b >= 1e9 ? `${dec((b / 1e9).toFixed(1))} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`);
 const boot = {
   rows: new Map(), // id → { el, st, loaded, total, essential }
   closed: false,
@@ -3255,7 +3273,7 @@ function bindIntro(root, body, onDone) {
     const next = root.querySelector('[data-intro-next]');
     prev.disabled = n === 0;
     prev.style.visibility = n === 0 ? 'hidden' : '';
-    next.textContent = n === INTRO_PAGES.length - 1 ? (onDone ? 'Listo' : 'Volver al principio') : 'Siguiente';
+    next.textContent = n === INTRO_PAGES.length - 1 ? (onDone ? ui('Listo') : ui('Volver al principio')) : ui('Siguiente');
   };
   root.addEventListener('click', (e) => {
     const p = e.target.closest('[data-intro-page]');
@@ -3297,7 +3315,7 @@ function bootSet(id, st, sub, size) {
   r.st = st;
   r.el.dataset.st = st;
   if (sub != null) r.el.querySelector('small').textContent = sub;
-  const sz = size != null ? size : r.total ? (st === 'ok' ? fmtSize(r.total) : `${fmtSize(r.loaded)} de ${fmtSize(r.total)}`) : r.size;
+  const sz = size != null ? size : r.total ? (st === 'ok' ? fmtSize(r.total) : ui`${fmtSize(r.loaded)} de ${fmtSize(r.total)}`) : r.size;
   r.el.querySelector('.bl-size').textContent = sz || '';
   r.el.querySelector('.bl-bar i').style.width = `${r.total ? Math.min(100, (r.loaded / r.total) * 100) : 0}%`;
   bootTotal();
@@ -3337,8 +3355,8 @@ function bootBackground() {
   line.hidden = false;
   const name = bg.el.querySelector('b').textContent;
   line.firstElementChild.textContent = bg.total
-    ? `${name}: descargando en segundo plano, ${fmtSize(bg.loaded)} de ${fmtSize(bg.total)}.`
-    : `${name}: preparando en segundo plano…`;
+    ? ui`${name}: descargando en segundo plano, ${fmtSize(bg.loaded)} de ${fmtSize(bg.total)}.`
+    : ui`${name}: preparando en segundo plano…`;
   line.querySelector('b').style.width = `${bg.total ? Math.min(100, (bg.loaded / bg.total) * 100) : 5}%`;
 }
 function bootClose() {
@@ -3369,47 +3387,47 @@ let bootRun = null;
 async function runBoot() {
   const first = !settings.introSeen;
   boot.el.dataset.state = 'loading';
-  $('boot-title').textContent = first ? 'Preparando Interpreter Pro' : 'Cargando Interpreter Pro';
-  $('boot-go').disabled = true; $('boot-go').textContent = 'Preparando…';
+  $('boot-title').textContent = first ? ui('Preparando Interpreter Pro') : ui('Cargando Interpreter Pro');
+  $('boot-go').disabled = true; $('boot-go').textContent = ui('Preparando…');
   $('boot-list').textContent = ''; boot.rows.clear();
-  bootRow('equipo', 'Comprobar este equipo', 'Procesador, memoria y tarjeta gráfica.');
+  bootRow('equipo', ui('Comprobar este equipo'), ui('Procesador, memoria y tarjeta gráfica.'));
   bootSet('equipo', 'run');
-  $('boot-sub').textContent = 'Comprobando este equipo…';
+  $('boot-sub').textContent = ui('Comprobando este equipo…');
   await engineDefaultReady;
   const gpu = gpuProfile();
   const threads = navigator.hardwareConcurrency || 0;
-  bootSet('equipo', 'ok', MOBILE ? `Teléfono o tableta: se usa el micrófono y ${LIGHT ? 'un modelo ligero' : 'el mismo modelo que en el ordenador'}.`
-    : gpu ? `Tarjeta gráfica compatible: el texto se escribe en el procesador${threads ? ` (${threads} hilos)` : ''} y se corrige con la tarjeta gráfica.`
-      : `Sin tarjeta gráfica compatible: todo funciona en el procesador${threads ? ` (${threads} hilos)` : ''}.`);
+  bootSet('equipo', 'ok', MOBILE ? ui`Teléfono o tableta: se usa el micrófono y ${LIGHT ? ui('un modelo ligero') : ui('el mismo modelo que en el ordenador')}.`
+    : gpu ? ui`Tarjeta gráfica compatible: el texto se escribe en el procesador${threads ? ui` (${threads} hilos)` : ''} y se corrige con la tarjeta gráfica.`
+      : ui`Sin tarjeta gráfica compatible: todo funciona en el procesador${threads ? ui` (${threads} hilos)` : ''}.`);
 
   // Perfil de modelos de este equipo; si ya se preparó entero antes, todo se lee del disco.
   const profile = LIGHT ? 'moonshine' : gpu ? 'kroko+turbo' : 'kroko';
   const cached = settings.modelsReady === profile || (profile === 'kroko' && settings.modelsReady === 'kroko+turbo');
-  const verb = cached ? 'Cargando desde este equipo' : 'Descarga única; después funciona sin conexión';
+  const verb = cached ? ui('Cargando desde este equipo') : ui('Descarga única; después funciona sin conexión');
   const essentialId = LIGHT ? 'moonshine' : 'kroko';
-  bootRow(essentialId, 'Reconocimiento de voz en inglés y español', `${LIGHT ? 'Moonshine' : 'Kroko'}: escribe el texto mientras se habla. ${verb}.`,
-    { essential: true, size: LIGHT ? 'unos 130 MB' : 'unos 225 MB' });
+  bootRow(essentialId, ui('Reconocimiento de voz en inglés y español'), ui`${LIGHT ? 'Moonshine' : 'Kroko'}: escribe el texto mientras se habla. ${verb}.`,
+    { essential: true, size: LIGHT ? ui('unos 130 MB') : ui('unos 225 MB') });
   if (!LIGHT) boot.rows.get('kroko').minTotal = Object.values(KROKO_MODELS).reduce((t, m) => t + Object.values(m.sizes).reduce((a, b) => a + b, 0), 0);
-  if (gpu) bootRow('whisper', 'Corrección de alta precisión', `Whisper large-v3-turbo, en la tarjeta gráfica. ${cached ? 'Guardado en este equipo' : 'Puede seguir descargándose en segundo plano'}.`, { size: 'unos 1,3 GB' });
-  if (settings.translate) bootRow('traductor', 'Traducción de cada frase', 'Traductor sin conexión (inglés ↔ español).');
+  if (gpu) bootRow('whisper', ui('Corrección de alta precisión'), ui`Whisper large-v3-turbo, en la tarjeta gráfica. ${cached ? ui('Guardado en este equipo') : ui('Puede seguir descargándose en segundo plano')}.`, { size: ui('unos 1,3 GB') });
+  if (settings.translate) bootRow('traductor', ui('Traducción de cada frase'), ui('Traductor sin conexión (inglés ↔ español).'));
   await refineGpuReady;
-  if (refineOn()) bootRow('refine', 'Corrección de la traducción', `${refiner.model.name}, en la tarjeta gráfica. Se prepara en segundo plano.`, { size: refiner.model.size });
+  if (refineOn()) bootRow('refine', ui('Corrección de la traducción'), ui`${refiner.model.name}, en la tarjeta gráfica. Se prepara en segundo plano.`, { size: refiner.model.size });
   // Primera vez (o modelos borrados): se espera a que la persona pulse Iniciar antes de descargar nada.
   if (!cached && !boot.started) {
     boot.el.dataset.state = 'waiting';
-    $('boot-title').textContent = 'Bienvenido a Interpreter Pro';
-    $('boot-sub').textContent = 'Lea los primeros pasos y pulse «Descargar y continuar» para obtener los modelos que usará este equipo. La descarga solo se realiza la primera vez; después la aplicación funciona sin conexión.';
-    $('boot-go').disabled = false; $('boot-go').textContent = 'Descargar y continuar';
+    $('boot-title').textContent = ui('Bienvenido a Interpreter Pro');
+    $('boot-sub').textContent = ui('Lea los primeros pasos y pulse «Descargar y continuar» para obtener los modelos que usará este equipo. La descarga solo se realiza la primera vez; después la aplicación funciona sin conexión.');
+    $('boot-go').disabled = false; $('boot-go').textContent = ui('Descargar y continuar');
     await new Promise((resolve) => { boot.waiting = resolve; });
     $('boot-intro').open = false;
-    $('boot-title').textContent = 'Preparando Interpreter Pro';
+    $('boot-title').textContent = ui('Preparando Interpreter Pro');
     boot.el.dataset.state = 'loading';
-    $('boot-go').disabled = true; $('boot-go').textContent = 'Descargando…';
+    $('boot-go').disabled = true; $('boot-go').textContent = ui('Descargando…');
   }
   const clicked = !cached;
   boot.started = true;
-  $('boot-sub').textContent = cached ? 'Cargando los modelos guardados en este equipo…'
-    : 'Descargando los modelos que usará este equipo. Solo ocurre la primera vez: después la aplicación funciona sin conexión.';
+  $('boot-sub').textContent = cached ? ui('Cargando los modelos guardados en este equipo…')
+    : ui('Descargando los modelos que usará este equipo. Solo ocurre la primera vez: después la aplicación funciona sin conexión.');
 
   // Progreso de los motores (loadMessage).
   bootHook = (kind, m) => {
@@ -3434,10 +3452,10 @@ async function runBoot() {
     bootSet('whisper', 'run');
     bootGpuDownload = downloadOnly('./asr-worker.js', { modelKey: 'turbo', devicePref: settings.device }, (m) => {
       if (m.type === 'progress') bootFile('whisper', m.file, m.loaded, m.total);
-      else if (m.type === 'cache' && m.cached) bootSet('whisper', boot.rows.get('whisper').st, 'Whisper large-v3-turbo, en la tarjeta gráfica. Guardado en este equipo.', '');
-    }).then(() => { bootSet('whisper', 'ok', 'Whisper large-v3-turbo, en la tarjeta gráfica. Listo: se usará al pulsar Iniciar.'); return true; },
+      else if (m.type === 'cache' && m.cached) bootSet('whisper', boot.rows.get('whisper').st, ui('Whisper large-v3-turbo, en la tarjeta gráfica. Guardado en este equipo.'), '');
+    }).then(() => { bootSet('whisper', 'ok', ui('Whisper large-v3-turbo, en la tarjeta gráfica. Listo: se usará al pulsar Iniciar.')); return true; },
       (e) => {
-        bootSet('whisper', 'err', `No se pudo descargar (${(e.download && e.download.reason) || e.message || e}). Se volverá a intentar al pulsar Iniciar; mientras tanto, Kroko escribe y corrige el texto.`);
+        bootSet('whisper', 'err', ui`No se pudo descargar (${(e.download && e.download.reason) || e.message || e}). Se volverá a intentar al pulsar Iniciar; mientras tanto, Kroko escribe y corrige el texto.`);
         bootGpuDownload = null;
         return false;
       });
@@ -3450,18 +3468,18 @@ async function runBoot() {
     };
     optional.push((async () => {
       await pickTrBase();
-      if (translator.local === localMT && (await Promise.all([localMT.preload('en', 'es'), localMT.preload('es', 'en')])).includes(false)) throw new Error('la descarga se interrumpió');
-      bootSet('traductor', 'ok', translator.local === localMT ? 'Firefox Translations, sin conexión. Listo.' : 'Traductor integrado de Chrome, sin conexión. Listo.');
-    })().catch((e) => bootSet('traductor', 'err', `No se pudo preparar (${e.message || e}). Se volverá a intentar con la primera frase.`)).finally(() => { bootTrHook = null; }));
+      if (translator.local === localMT && (await Promise.all([localMT.preload('en', 'es'), localMT.preload('es', 'en')])).includes(false)) throw new Error(ui('la descarga se interrumpió'));
+      bootSet('traductor', 'ok', translator.local === localMT ? ui('Firefox Translations, sin conexión. Listo.') : ui('Traductor integrado de Chrome, sin conexión. Listo.'));
+    })().catch((e) => bootSet('traductor', 'err', ui`No se pudo preparar (${e.message || e}). Se volverá a intentar con la primera frase.`)).finally(() => { bootTrHook = null; }));
   }
   // Con el equipo ya preparado y sin este modelo (por ejemplo, al pasar de Qwen3 4B a Gemma 4 E2B), no se descarga al
   // abrir la página: se hará con la primera frase traducida.
   if (refineOn() && cached && !(await refineModelSaved(settings.trModel))) {
-    bootSet('refine', 'skip', `${refiner.model.name}: se descargará al traducir la primera frase. Mientras tanto se usa la traducción rápida.`);
+    bootSet('refine', 'skip', ui`${refiner.model.name}: se descargará al traducir la primera frase. Mientras tanto se usa la traducción rápida.`);
   } else if (refineOn()) {
     bootSet('refine', 'run');
     bootRefineHook = (st) => {
-      if (st.state === 'ready') { bootRefineHook = null; bootSet('refine', 'ok', `${refiner.model.name}, en la tarjeta gráfica. Listo.`, ''); }
+      if (st.state === 'ready') { bootRefineHook = null; bootSet('refine', 'ok', ui`${refiner.model.name}, en la tarjeta gráfica. Listo.`, ''); }
       else if (st.state === 'error') { bootRefineHook = null; bootSet('refine', 'err', st.text); }
       else if (st.text) bootSet('refine', boot.rows.get('refine').st, st.text);
     };
@@ -3471,37 +3489,37 @@ async function runBoot() {
   try {
     await essential;
     bootHook = null;
-    bootSet(essentialId, 'ok', `${LIGHT ? 'Moonshine' : 'Kroko'}: escribe el texto mientras se habla. Listo.`);
+    bootSet(essentialId, 'ok', ui`${LIGHT ? 'Moonshine' : 'Kroko'}: escribe el texto mientras se habla. Listo.`);
     // Con el reconocimiento de voz ya en el equipo, las próximas visitas lo cargan del disco sin esperar al botón.
     if (settings.modelsReady !== 'kroko+turbo') { settings.modelsReady = profile; saveSettings(); }
   } catch (e) {
     bootHook = null;
     console.warn('Pantalla de inicio: el modelo no se pudo preparar.', e);
-    bootSet(essentialId, 'err', friendlyError(e).replace(' y pulse Iniciar de nuevo', ''));
+    bootSet(essentialId, 'err', friendlyError(e).replace(ui(' y pulse Iniciar de nuevo'), ''));
     boot.el.dataset.state = 'error';
-    $('boot-sub').textContent = 'No se pudo preparar el reconocimiento de voz.';
+    $('boot-sub').textContent = ui('No se pudo preparar el reconocimiento de voz.');
     $('boot-error').hidden = false;
     $('boot-error').textContent = e.download
-      ? 'La descarga se interrumpió. Lo ya descargado queda guardado: pulse «Reintentar» para continuar donde quedó, o «Continuar» para intentarlo de nuevo al pulsar Iniciar.'
-      : 'Pulse «Reintentar», o «Continuar» para usar la aplicación (al pulsar Iniciar se usará el modelo ligero si el principal no carga).';
+      ? ui('La descarga se interrumpió. Lo ya descargado queda guardado: pulse «Reintentar» para continuar donde quedó, o «Continuar» para intentarlo de nuevo al pulsar Iniciar.')
+      : ui('Pulse «Reintentar», o «Continuar» para usar la aplicación (al pulsar Iniciar se usará el modelo ligero si el principal no carga).');
     $('boot-retry').hidden = false;
-    $('boot-go').disabled = false; $('boot-go').textContent = 'Continuar';
+    $('boot-go').disabled = false; $('boot-go').textContent = ui('Continuar');
     return;
   }
   const pending = [...boot.rows.values()].some((r) => r.st === 'run');
   boot.el.dataset.state = pending ? 'loading' : 'ready';
-  $('boot-title').textContent = 'Interpreter Pro está listo';
+  $('boot-title').textContent = ui('Interpreter Pro está listo');
   $('boot-sub').textContent = pending
-    ? 'Ya puede usarlo. Lo que falta se sigue descargando en segundo plano y se usará en cuanto termine.'
-    : 'Todo está preparado en este equipo.';
+    ? ui('Ya puede usarlo. Lo que falta se sigue descargando en segundo plano y se usará en cuanto termine.')
+    : ui('Todo está preparado en este equipo.');
   $('boot-go').disabled = false;
-  $('boot-go').textContent = first && !clicked ? 'Abrir Interpreter Pro' : 'Continuar';
+  $('boot-go').textContent = first && !clicked ? ui('Abrir Interpreter Pro') : ui('Continuar');
   // Después de pulsar Iniciar, y las siguientes veces, la pantalla se cierra sola (con lo que falte en segundo plano).
   if (!first || clicked) setTimeout(bootClose, 350);
   Promise.all(optional).then(() => {
     if (![...boot.rows.values()].some((r) => r.st === 'run' || r.st === 'bg')) {
       boot.el.dataset.state = 'ready';
-      if (!boot.closed) $('boot-sub').textContent = 'Todo está preparado en este equipo.';
+      if (!boot.closed) $('boot-sub').textContent = ui('Todo está preparado en este equipo.');
     }
     bootBackground();
   });
@@ -3520,14 +3538,14 @@ if (BOOT_SKIP) {
   // Mientras tanto solo se muestra «Cargando…»; si la recarga no llega en 5 s, se prepara todo igualmente.
   const go = () => { if (!bootRun) bootRun = runBoot(); };
   if (window.ipCoiReloadPending) {
-    $('boot-sub').textContent = 'Cargando…';
+    $('boot-sub').textContent = ui('Cargando…');
     const t0 = Date.now();
     const wait = setInterval(() => { if (!window.ipCoiReloadPending || Date.now() - t0 > 5000) { clearInterval(wait); setTimeout(go, window.ipCoiReloadPending ? 0 : 1500); } }, 250);
   } else go();
 }
 
 // ---------- Privacidad y datos ----------
-// Cómo llega el audio del sistema, sin el nombre del dispositivo.
+// Cómo llega el audio del sistema, sin el nombre del dispositivo. Siempre en español: va en el informe técnico.
 function systemVia() {
   const id = resolveSysDevice();
   if (id === DISPLAY) return 'compartir pantalla';

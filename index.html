@@ -6,6 +6,11 @@
 <meta name="theme-color" content="#0b1220">
 <title>Interpreter Pro · Subtítulos en vivo</title>
 <meta name="description" content="Subtítulos en vivo en inglés y español, directamente en el navegador. El audio no sale del equipo. Texto seleccionable y copiable, en la misma ventana o en una ventana flotante.">
+<script>
+// Interfaz en inglés: la página se oculta hasta que js/i18n.js la traduce (como mucho 4 s, por si no llega a cargar).
+try { if (localStorage.getItem('ip.ui.lang') === 'en') { document.documentElement.lang = 'en'; document.documentElement.classList.add('ui-wait'); setTimeout(function () { document.documentElement.classList.remove('ui-wait'); }, 4000); } } catch (e) { /* sin almacenamiento */ }
+</script>
+<style>.ui-wait body { visibility: hidden; }</style>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 rx=%273%27 fill=%27%232f7cf6%27/%3E%3Crect x=%273%27 y=%279%27 width=%2710%27 height=%272%27 fill=%27white%27/%3E%3Crect x=%273%27 y=%275%27 width=%277%27 height=%272%27 fill=%27white%27/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/captions.css">
 <link rel="stylesheet" href="css/app.css">
@@ -47,6 +52,7 @@
         <h1 id="boot-title">Preparando Interpreter Pro</h1>
         <p id="boot-sub" class="muted">Cargando…</p>
       </div>
+      <div class="seg ui-lang sm" role="group" aria-label="Idioma de la aplicación · App language" translate="no"><button type="button" data-ui-lang="es" lang="es">Español</button><button type="button" data-ui-lang="en" lang="en">English</button></div>
     </header>
 
     <div class="boot-card">
@@ -158,10 +164,11 @@
       <button type="button" class="foot-link" id="open-intro">Instrucciones</button>
       <button type="button" class="foot-link win-only" id="open-program">Programa para Windows</button>
       <a href="ayuda.html" target="_blank" rel="noopener">Ayuda</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro#readme" target="_blank" rel="noopener">Guía de uso</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro#readme" data-href-en="https://github.com/PoldKent/Interpreter-Pro/blob/main/README.en.md" target="_blank" rel="noopener">Guía de uso</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.26.0</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.27.0</a>
     </nav>
+    <div class="seg ui-lang sm" role="group" aria-label="Idioma de la aplicación · App language" translate="no"><button type="button" data-ui-lang="es" lang="es">Español</button><button type="button" data-ui-lang="en" lang="en">English</button></div>
   </footer>
 </main>
 
@@ -480,6 +487,12 @@
     <!-- Lo que se consulta pocas veces, plegado. -->
     <section class="set-sec set-sec-more" aria-label="Más opciones">
       <div class="set-group">
+        <!-- Idioma de los menús, avisos y ayuda (js/i18n.js), en los dos idiomas para que se encuentre siempre. -->
+        <div class="set-row stack">
+          <span class="set-label"><span translate="no">Idioma de la aplicación · App language</span></span>
+          <div class="seg ui-lang" role="group" aria-label="Idioma de la aplicación · App language" translate="no"><button type="button" data-ui-lang="es" lang="es">Español</button><button type="button" data-ui-lang="en" lang="en">English</button></div>
+          <p class="hint">Menús, avisos y ayuda. No cambia el idioma que se transcribe.</p>
+        </div>
         <!-- Privacidad y datos (js/privacy-ui.js): información técnica opcional y borrado de todo lo guardado. -->
         <details id="privacy-section" class="set-more privacy">
           <summary><span>Privacidad y datos</span></summary>
@@ -578,7 +591,7 @@
             </div>
 
             <h4>Créditos de los modelos</h4>
-            <p class="hint">Ordenador: modelos <a href="https://huggingface.co/Banafo/Kroko-ASR" target="_blank" rel="noopener">Kroko ASR</a> de Banafo (inglés y español), licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0</a>, en la exportación ONNX de <a href="https://github.com/k2-fsa/sherpa-onnx" target="_blank" rel="noopener">sherpa-onnx</a>; la aplicación no los modifica.</p>
+            <p class="hint">Ordenador: modelos <a href="https://huggingface.co/Banafo/Kroko-ASR" target="_blank" rel="noopener">Kroko ASR</a> de Banafo (inglés y español), licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" data-href-en="https://creativecommons.org/licenses/by-sa/4.0/deed.en" target="_blank" rel="noopener">CC BY-SA 4.0</a>, en la exportación ONNX de <a href="https://github.com/k2-fsa/sherpa-onnx" target="_blank" rel="noopener">sherpa-onnx</a>; la aplicación no los modifica.</p>
             <p class="hint">Con tarjeta gráfica, además: <a href="https://huggingface.co/openai/whisper-large-v3-turbo" target="_blank" rel="noopener">Whisper large-v3-turbo</a> de OpenAI (MIT). Modo de pruebas: <a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3" target="_blank" rel="noopener">Parakeet TDT 0.6B v3</a> de NVIDIA (CC BY 4.0). Teléfono: <a href="https://github.com/moonshine-ai/moonshine" target="_blank" rel="noopener">Moonshine</a>. Todos se ejecutan con <a href="https://onnxruntime.ai/" target="_blank" rel="noopener">ONNX Runtime</a>. Reducción de ruido: <a href="https://jmvalin.ca/demo/rnnoise/" target="_blank" rel="noopener">RNNoise</a>.</p>
             <p class="hint"><a href="https://github.com/PoldKent/Interpreter-Pro" target="_blank" rel="noopener">Código fuente en GitHub</a></p>
           </div>

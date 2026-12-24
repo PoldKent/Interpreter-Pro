@@ -10,12 +10,13 @@
 // traducida con la sesión en marcha) en un worker propio (js/mt-llm-worker.js). Si no carga, la aplicación sigue con
 // la traducción rápida y lo vuelve a intentar en la siguiente sesión.
 
+import { ui, workerOpts } from './i18n.js';
 import { polish } from './formal-es.js';
 
 // tjs y main: ver load() en js/mt-llm-worker.js.
 export const REFINE_MODELS = {
-  gemma: { name: 'Gemma 4 E2B', size: 'unos 3,1 GB', delay: 'alrededor de 1 s', id: 'onnx-community/gemma-4-E2B-it-ONNX', dtype: 'q4f16', tjs: '4.3.2', main: 'decoder_model_merged' },
-  qwen: { name: 'Qwen3 4B', size: 'unos 2,8 GB', delay: 'unos 2 s', id: 'onnx-community/Qwen3-4B-ONNX', dtype: 'q4f16', main: 'model' },
+  gemma: { name: 'Gemma 4 E2B', size: ui('unos 3,1 GB'), delay: ui('alrededor de 1 s'), id: 'onnx-community/gemma-4-E2B-it-ONNX', dtype: 'q4f16', tjs: '4.3.2', main: 'decoder_model_merged' },
+  qwen: { name: 'Qwen3 4B', size: ui('unos 2,8 GB'), delay: ui('unos 2 s'), id: 'onnx-community/Qwen3-4B-ONNX', dtype: 'q4f16', main: 'model' },
 };
 // ¿Están ya los pesos del modelo en este equipo? (caché de Transformers.js). Al abrir la página no se descarga nada.
 export async function refineModelSaved(key) {
@@ -74,18 +75,18 @@ export class TrRefiner {
   start() {
     if (this.state !== 'idle') return;
     this.state = 'loading';
-    this.onStatus({ state: 'loading', text: 'Preparando la corrección con la tarjeta gráfica…' });
-    const w = this.w = new Worker(new URL('./mt-llm-worker.js', import.meta.url), { type: 'module' });
-    this.w.onerror = (e) => this.fail(e.message || 'el proceso se cerró');
+    this.onStatus({ state: 'loading', text: ui('Preparando la corrección con la tarjeta gráfica…') });
+    const w = this.w = new Worker(new URL('./mt-llm-worker.js', import.meta.url), workerOpts());
+    this.w.onerror = (e) => this.fail(e.message || ui('el proceso se cerró'));
     this.w.onmessage = (ev) => {
       const m = ev.data;
-      if (m.type === 'tick') { if (m.text && this.state === 'loading') this.onStatus({ state: 'loading', text: `Corrección con la tarjeta gráfica: ${m.text}` }); }
+      if (m.type === 'tick') { if (m.text && this.state === 'loading') this.onStatus({ state: 'loading', text: ui`Corrección con la tarjeta gráfica: ${m.text}` }); }
       else if (m.type === 'ready') {
         // Primera frase de calentamiento: compila los sombreadores antes de la primera frase real.
         this.call({ lang: 'en', text: 'Good morning.' }, '', undefined, WARM_MS).catch(() => {}).finally(() => {
           if (this.w !== w || this.state !== 'loading') return;
           this.state = 'ready';
-          this.onStatus({ state: 'ready', text: `Corrección con la tarjeta gráfica activa (${this.model.name}).` });
+          this.onStatus({ state: 'ready', text: ui`Corrección con la tarjeta gráfica activa (${this.model.name}).` });
           this.pump();
         });
       } else if (m.type === 'error') this.fail(m.message);
@@ -100,7 +101,7 @@ export class TrRefiner {
     console.warn('Corrección de la traducción:', msg);
     this.stop();
     this.state = 'off';
-    this.onStatus({ state: 'error', text: `No se pudo cargar la corrección con la tarjeta gráfica (${msg}). Se usa la traducción rápida; se volverá a intentar en la próxima sesión. También puede elegir otro modelo en Ajustes › Traducción.` });
+    this.onStatus({ state: 'error', text: ui`No se pudo cargar la corrección con la tarjeta gráfica (${msg}). Se usa la traducción rápida; se volverá a intentar en la próxima sesión. También puede elegir otro modelo en Ajustes › Traducción.` });
   }
 
   // El proceso falla varias veces seguidas o no responde (por ejemplo, la tarjeta gráfica se reinició): se vuelve a
@@ -129,7 +130,7 @@ export class TrRefiner {
   call(s, ctx, draft, limit = ANSWER_MS) {
     const n = ++this.n;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { if (this.wait.has(n)) this.restart('no responde'); }, limit);
+      const timer = setTimeout(() => { if (this.wait.has(n)) this.restart(ui('no responde')); }, limit);
       this.wait.set(n, (m) => { clearTimeout(timer); if (m.error) reject(new Error(m.error)); else resolve(m.text); });
       this.w.postMessage({ type: 'tr', n, s, ctx, draft });
     });
@@ -167,7 +168,7 @@ export class TrRefiner {
     } catch (e) {
       if (this.w === w && this.state === 'ready') {
         console.warn('Corrección de la traducción:', e);
-        if (++this.errors >= MAX_ERRORS) this.restart(e.message || 'errores seguidos');
+        if (++this.errors >= MAX_ERRORS) this.restart(e.message || ui('errores seguidos'));
       }
     } finally {
       // Si el proceso se cambió mientras tanto, la frase en curso ya no es de este.

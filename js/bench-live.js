@@ -5,6 +5,7 @@
 // mide con el reloj: desde que se pronuncia cada palabra hasta que el motor la entrega a la pantalla, incluido el
 // tiempo de cálculo de ESTE equipo. Se estima además cuándo la ve el usuario con el efecto palabra a palabra de la
 // ventana de subtítulos (js/captions-view.js), que reparte cada bloque de texto en el tiempo.
+import { ui, workerOpts } from './i18n.js';
 import { analyze } from './bench-stalls.js';
 import { watchCpu } from './slowdown.js';
 import { Segmenter } from './audio.js';
@@ -115,7 +116,7 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
   // 1. Carga de los dos modelos, cada uno en su Worker (igual que StreamEngine.load en main.js).
   try {
     await Promise.all(['en', 'es'].map((lang) => new Promise((resolve, reject) => {
-      const w = new Worker(new URL('./kroko-worker.js', import.meta.url), { type: 'module' });
+      const w = new Worker(new URL('./kroko-worker.js', import.meta.url), workerOpts());
       workers[lang] = w;
       w.onmessage = (e) => {
         const m = e.data;
@@ -124,7 +125,7 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
         else if (m.type === 'tokens') { if (onTokens) onTokens(m); }
         else if (onLoad) onLoad(m);
       };
-      w.onerror = (ev) => reject(new Error(ev.message || 'no se pudo iniciar el motor de reconocimiento'));
+      w.onerror = (ev) => reject(new Error(ev.message || ui('no se pudo iniciar el motor de reconocimiento')));
       w.postMessage({ type: 'load', lang, threads: useThreads ? useThreads[lang] : krokoThreads(lang) });
       if (signal) signal.addEventListener('abort', () => reject(signal.reason), { once: true });
     })));

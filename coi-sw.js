@@ -15,7 +15,7 @@ const SKIP = /\.(gz|wav|zip)$/i;
 self.addEventListener('install', (e) => {
   self.skipWaiting();
   // La ayuda se guarda desde el principio: los avisos enlazan a ella y puede hacer falta justo sin conexión.
-  e.waitUntil(caches.open(CACHE).then((c) => c.add('ayuda.html')).catch(() => {}));
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all([c.add('ayuda.html'), c.add('help.html')])).catch(() => {}));
 });
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 

@@ -8,6 +8,7 @@
 //   - Velocidad: cada palabra de Live Captions se empareja con la misma palabra del modelo Kroko del mismo idioma, que
 //     marca en qué momento del audio se dijo; el retraso es cuándo apareció en Live Captions menos ese momento. Es la
 //     misma referencia de tiempo con la que se mide el texto en vivo de nuestro motor.
+import { ui } from './i18n.js';
 import { LcBridge } from './lc-bridge.js';
 import { LcStream } from './lc-hybrid.js';
 import { EN_WORDS, ES_WORDS, wordsIn } from './kroko.js';
@@ -68,10 +69,10 @@ export class LcCapture {
   // Abre (si hace falta) las dos Live Captions y espera a que estén listas. Devuelve '' o el motivo del fallo.
   start(timeout = 60000) {
     return new Promise((resolve) => {
-      const t = setTimeout(() => resolve('Live Captions no estuvo lista a tiempo'), timeout);
+      const t = setTimeout(() => resolve(ui('Live Captions no estuvo lista a tiempo')), timeout);
       this.onStatus = (state, detail) => {
         if (state === 'ready') { clearTimeout(t); this.detail = detail; setTimeout(() => resolve(''), 1500); }
-        else if (state === 'error') { clearTimeout(t); resolve(detail || 'error desconocido'); }
+        else if (state === 'error') { clearTimeout(t); resolve(detail || ui('error desconocido')); }
       };
       // Ya abiertas en una medición anterior: el programa 0.1 no repite el aviso de «lista». Solo si siguen listas:
       // si se cerraron por estar sin usar (o fallaron), hay que esperar a que se abran de nuevo.

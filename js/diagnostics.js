@@ -9,6 +9,7 @@
 // Cada informe lleva un número aleatorio propio, distinto en cada envío, solo para no guardarlo dos veces.
 // La persona puede ver el informe exacto antes de enviarlo, copiarlo o descargarlo.
 
+import { ui } from './i18n.js';
 import { modelBytes } from './data-reset.js';
 
 // Destino de los informes: tabla «informes» del proyecto Supabase «PolKent Projects» (antes Arena Live; plan gratuito,
@@ -372,7 +373,7 @@ export const diag = {
   // Vista previa con los datos de este equipo, para mostrar qué se comparte antes de activar la opción.
   async preview() {
     if (state.report) return state.report;
-    return buildReport('ejemplo', { nota: 'Ejemplo con los datos de este equipo. Tras usar la aplicación se añaden los tiempos de carga y de respuesta.' });
+    return buildReport('ejemplo', { nota: ui('Ejemplo con los datos de este equipo. Tras usar la aplicación se añaden los tiempos de carga y de respuesta.') });
   },
   clearLocal() { writeQueue([]); try { localStorage.removeItem(OPEN_KEY); } catch (e) { /* */ } state.report = null; saveState(); changed(); },
 };

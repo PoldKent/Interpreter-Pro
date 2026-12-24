@@ -6,6 +6,7 @@
 // - Linux: solo el sonido de una pestaña.
 // - Firefox y Safari: no comparten sonido.
 
+import { ui } from './i18n.js';
 const UA = navigator.userAgent;
 const CHROMIUM = /Chrome\/|Chromium\//.test(UA) && !/Firefox\//.test(UA);
 const EDGE = /Edg\//.test(UA);
@@ -29,7 +30,7 @@ export function pickerLabels() {
 }
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const q = (t) => `«${esc(t)}»`;
+const q = (t) => ui`«${esc(t)}»`;
 
 // Dibujo simplificado del selector del navegador, con los pasos numerados en el lugar donde hay que pulsar.
 function pickerMock(kind, L) {
@@ -58,31 +59,31 @@ function pickerMock(kind, L) {
 export function renderShareGuide(root, kind = shareKind()) {
   const L = pickerLabels();
   if (kind === 'none') {
-    root.innerHTML = `<p class="guide-lead">Este navegador no permite compartir el sonido del equipo.</p>
-      <p>Abra Interpreter Pro en <strong>Google Chrome</strong> o <strong>Microsoft Edge</strong>, o utilice solo el micrófono.</p>`;
+    root.innerHTML = `<p class="guide-lead">${ui`Este navegador no permite compartir el sonido del equipo.`}</p>
+      <p>${ui`Abra Interpreter Pro en <strong>Google Chrome</strong> o <strong>Microsoft Edge</strong>, o utilice solo el micrófono.`}</p>`;
     return;
   }
   const steps = kind === 'tab'
     ? [
-      'Pulse <strong>Compartir el sonido</strong> (botón inferior).',
-      `En la ventana del navegador, elija ${q(L.tab)} y, en la lista, la pestaña donde se oye la llamada o el vídeo.`,
-      `Compruebe que ${q(L.tabAudio)} esté activado.`,
-      `Pulse ${q(L.share)}.`,
+      ui('Pulse <strong>Compartir el sonido</strong> (botón inferior).'),
+      ui`En la ventana del navegador, elija ${q(L.tab)} y, en la lista, la pestaña donde se oye la llamada o el vídeo.`,
+      ui`Compruebe que ${q(L.tabAudio)} esté activado.`,
+      ui`Pulse ${q(L.share)}.`,
     ]
     : [
-      'Pulse <strong>Compartir el sonido</strong> (botón inferior).',
-      `En la ventana del navegador, elija ${q(L.screen)} y haga clic en la imagen de su pantalla.`,
-      `Active ${q(L.sysAudio)}. <span class="muted">Viene desactivado: sin este paso no se recibe ningún sonido.</span>`,
-      `Pulse ${q(L.share)}.`,
+      ui('Pulse <strong>Compartir el sonido</strong> (botón inferior).'),
+      ui`En la ventana del navegador, elija ${q(L.screen)} y haga clic en la imagen de su pantalla.`,
+      ui`Active ${q(L.sysAudio)}. <span class="muted">Viene desactivado: sin este paso no se recibe ningún sonido.</span>`,
+      ui`Pulse ${q(L.share)}.`,
     ];
   const notes = [];
   if (kind === 'mac') {
-    notes.push(`Requiere macOS 14.2 o posterior y Chrome 142 o posterior. La primera vez, macOS solicita permiso para la grabación de pantalla y el audio del sistema: concédalo y, si se le indica, vuelva a abrir Chrome. En versiones anteriores, elija ${q(L.tab)} para compartir el sonido de una pestaña, por ejemplo una reunión abierta en el navegador.`);
+    notes.push(ui`Requiere macOS 14.2 o posterior y Chrome 142 o posterior. La primera vez, macOS solicita permiso para la grabación de pantalla y el audio del sistema: concédalo y, si se le indica, vuelva a abrir Chrome. En versiones anteriores, elija ${q(L.tab)} para compartir el sonido de una pestaña, por ejemplo una reunión abierta en el navegador.`);
   }
   if (kind === 'tab') {
-    notes.push('En este sistema, el navegador solo comparte el sonido de una pestaña. Para el sonido de otras aplicaciones, seleccione en Ajustes una entrada «Monitor» o un cable virtual.');
+    notes.push(ui('En este sistema, el navegador solo comparte el sonido de una pestaña. Para el sonido de otras aplicaciones, seleccione en Ajustes una entrada «Monitor» o un cable virtual.'));
   }
-  notes.push('Solo se utiliza el sonido: la imagen de la pantalla no se graba ni sale del equipo. Mientras se comparte, el navegador muestra un aviso que puede ocultar; para terminar, pulse Finalizar.');
+  notes.push(ui('Solo se utiliza el sonido: la imagen de la pantalla no se graba ni sale del equipo. Mientras se comparte, el navegador muestra un aviso que puede ocultar; para terminar, pulse Finalizar.'));
   root.innerHTML = `${pickerMock(kind, L)}
     <ol class="guide-steps">${steps.map((s, i) => `<li data-step-n="${i + 1}"><span>${s}</span></li>`).join('')}</ol>
     ${notes.map((n) => `<p class="hint">${n}</p>`).join('')}`;
@@ -93,23 +94,23 @@ export function shareErrorText(reason, kind = shareKind()) {
   const L = pickerLabels();
   const tabOnly = kind === 'tab';
   switch (reason) {
-    case 'cancel': return 'No se compartió nada. Pulse «Compartir el sonido» para intentarlo de nuevo.';
+    case 'cancel': return ui('No se compartió nada. Pulse «Compartir el sonido» para intentarlo de nuevo.');
     case 'window': return tabOnly
-      ? `Se eligió una ventana, que no incluye el sonido. Elija ${q(L.tab)} (paso 2).`
-      : `Se eligió una ventana, que no incluye el sonido. Elija ${q(L.screen)} (paso 2) y active ${q(L.sysAudio)} (paso 3).`;
+      ? ui`Se eligió una ventana, que no incluye el sonido. Elija ${q(L.tab)} (paso 2).`
+      : ui`Se eligió una ventana, que no incluye el sonido. Elija ${q(L.screen)} (paso 2) y active ${q(L.sysAudio)} (paso 3).`;
     case 'tab': return tabOnly
-      ? `La pestaña se compartió sin sonido. Active ${q(L.tabAudio)} (paso 3) antes de pulsar ${q(L.share)}.`
-      : `Se eligió una pestaña sin sonido. Para el sonido de todo el equipo, elija ${q(L.screen)} (paso 2) y active ${q(L.sysAudio)} (paso 3).`;
+      ? ui`La pestaña se compartió sin sonido. Active ${q(L.tabAudio)} (paso 3) antes de pulsar ${q(L.share)}.`
+      : ui`Se eligió una pestaña sin sonido. Para el sonido de todo el equipo, elija ${q(L.screen)} (paso 2) y active ${q(L.sysAudio)} (paso 3).`;
     case 'noaudio': return tabOnly
-      ? `Falta el sonido: elija ${q(L.tab)} y active ${q(L.tabAudio)} (paso 3).`
-      : `Falta el sonido: active ${q(L.sysAudio)} (paso 3) antes de pulsar ${q(L.share)}.`;
+      ? ui`Falta el sonido: elija ${q(L.tab)} y active ${q(L.tabAudio)} (paso 3).`
+      : ui`Falta el sonido: active ${q(L.sysAudio)} (paso 3) antes de pulsar ${q(L.share)}.`;
     case 'blocked': return MAC
-      ? 'macOS no permitió la captura. Abra Ajustes del Sistema → Privacidad y seguridad → Grabación de pantalla y audio del sistema, active Google Chrome y vuelva a abrir Chrome.'
-      : 'El sistema operativo no permitió compartir la pantalla. Revise los permisos de privacidad del sistema.';
-    case 'gesture': return 'El navegador no abrió la ventana para compartir. Pulse «Compartir el sonido» de nuevo.';
-    case 'ended': return 'Se dejó de compartir la pantalla antes de empezar. Pulse «Compartir el sonido» para compartirla de nuevo.';
-    case 'unsupported': return 'Este navegador no permite compartir el sonido del equipo. Utilice Google Chrome o Microsoft Edge.';
-    default: return 'No se pudo compartir el sonido del equipo. Pulse «Compartir el sonido» para intentarlo de nuevo.';
+      ? ui('macOS no permitió la captura. Abra Ajustes del Sistema → Privacidad y seguridad → Grabación de pantalla y audio del sistema, active Google Chrome y vuelva a abrir Chrome.')
+      : ui('El sistema operativo no permitió compartir la pantalla. Revise los permisos de privacidad del sistema.');
+    case 'gesture': return ui('El navegador no abrió la ventana para compartir. Pulse «Compartir el sonido» de nuevo.');
+    case 'ended': return ui('Se dejó de compartir la pantalla antes de empezar. Pulse «Compartir el sonido» para compartirla de nuevo.');
+    case 'unsupported': return ui('Este navegador no permite compartir el sonido del equipo. Utilice Google Chrome o Microsoft Edge.');
+    default: return ui('No se pudo compartir el sonido del equipo. Pulse «Compartir el sonido» para intentarlo de nuevo.');
   }
 }
 

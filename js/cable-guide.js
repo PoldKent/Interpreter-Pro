@@ -4,6 +4,7 @@
 // Configuración: «CABLE Input» como dispositivo de reproducción predeterminado (todo el sonido va al cable),
 // «Escuchar este dispositivo» en «CABLE Output» para seguir oyéndolo, y la aplicación capta «CABLE Output».
 
+import { ui } from './i18n.js';
 // Los nombres de las ventanas aparecen en el idioma de Windows; se usa el del navegador como aproximación.
 const EN_UI = /^en\b/i.test(navigator.language || '');
 
@@ -31,7 +32,7 @@ export const CABLE_URL = 'https://vb-audio.com/Cable/';
 export const CABLE_PAGES = 4;
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const q = (t) => `«${esc(t)}»`;
+const q = (t) => ui`«${esc(t)}»`;
 const mk = (n, cls = '') => `<b class="mk${cls ? ' ' + cls : ''}">${n}</b>`;
 const steps = (list) => `<ol class="guide-steps">${list.map((s, i) => `<li data-step-n="${i + 1}"><span>${s}</span></li>`).join('')}</ol>`;
 
@@ -62,18 +63,18 @@ function pageInstall(L) {
     <div class="win-btns"><span class="win-btn pri">Install Driver${mk(4)}</span><span class="win-btn">Remove Driver</span></div>
   </div>`;
   return `<section class="cable-page">
-    <h3>Instalar VB-Cable</h3>
-    <p class="muted">Descargue el programa desde la página oficial de VB-Audio. Es gratuito.</p>
-    <a class="dl-btn" href="${CABLE_URL}" target="_blank" rel="noopener">⬇ Abrir la página de descarga de VB-Cable</a>
+    <h3>${ui`Instalar VB-Cable`}</h3>
+    <p class="muted">${ui`Descargue el programa desde la página oficial de VB-Audio. Es gratuito.`}</p>
+    <a class="dl-btn" href="${CABLE_URL}" target="_blank" rel="noopener">${ui`⬇ Abrir la página de descarga de VB-Cable`}</a>
     <div class="mocks">${explorer}${installer}</div>
     ${steps([
-    'En la página de VB-Audio, pulse el botón de descarga de <strong>VB-CABLE Driver</strong>. Se descarga un archivo ZIP.',
-    `Haga clic derecho en el archivo descargado, elija ${q(L.extract)} y pulse ${q(L.extractBtn)}.`,
-    `En la carpeta que se abre, haga clic derecho en <strong>VBCABLE_Setup_x64</strong> y elija ${q(L.runAdmin)}. Acepte el aviso de Windows.`,
-    'Pulse <strong>«Install Driver»</strong> y espere el mensaje de instalación completada.',
-    '<strong>Reinicie el equipo.</strong> VB-Cable no funciona hasta reiniciar.',
+    ui('En la página de VB-Audio, pulse el botón de descarga de <strong>VB-CABLE Driver</strong>. Se descarga un archivo ZIP.'),
+    ui`Haga clic derecho en el archivo descargado, elija ${q(L.extract)} y pulse ${q(L.extractBtn)}.`,
+    ui`En la carpeta que se abre, haga clic derecho en <strong>VBCABLE_Setup_x64</strong> y elija ${q(L.runAdmin)}. Acepte el aviso de Windows.`,
+    ui('Pulse <strong>«Install Driver»</strong> y espere el mensaje de instalación completada.'),
+    ui('<strong>Reinicie el equipo.</strong> VB-Cable no funciona hasta reiniciar.'),
   ])}
-    <p class="hint">En Windows de 32 bits, utilice «VBCABLE_Setup» en lugar de «VBCABLE_Setup_x64».</p>
+    <p class="hint">${ui`En Windows de 32 bits, utilice «VBCABLE_Setup» en lugar de «VBCABLE_Setup_x64».`}</p>
   </section>`;
 }
 
@@ -89,15 +90,15 @@ function pageSend(L) {
     + dev('🔈', 'CABLE Input', 'VB-Audio Virtual Cable', L.ready, { on: true, n: 2 }),
     `<span class="win-btn">${esc(L.configure)}</span><span class="win-btn split pri">${esc(L.setDefault)}${mk(3)}</span><span class="win-btn">${esc(L.props)}</span>`);
   return `<section class="cable-page">
-    <h3>Enviar el sonido del equipo a VB-Cable</h3>
-    <p class="muted">Así, Interpreter Pro recibe todo lo que suena en el equipo: llamadas, reuniones y vídeos.</p>
+    <h3>${ui`Enviar el sonido del equipo a VB-Cable`}</h3>
+    <p class="muted">${ui`Así, Interpreter Pro recibe todo lo que suena en el equipo: llamadas, reuniones y vídeos.`}</p>
     <div class="mocks">${run}${playback}</div>
     ${steps([
-    'Pulse las teclas <kbd>Windows</kbd> + <kbd>R</kbd>, escriba <code>mmsys.cpl</code> y pulse ' + q(L.ok) + '. Se abre la ventana ' + q(L.sound) + '.',
-    `En la pestaña ${q(L.playback)}, haga clic en <strong>CABLE Input</strong>.`,
-    `Pulse ${q(L.setDefault)}.`,
+    ui`Pulse las teclas <kbd>Windows</kbd> + <kbd>R</kbd>, escriba <code>mmsys.cpl</code> y pulse ${q(L.ok)}. Se abre la ventana ${q(L.sound)}.`,
+    ui`En la pestaña ${q(L.playback)}, haga clic en <strong>CABLE Input</strong>.`,
+    ui`Pulse ${q(L.setDefault)}.`,
   ])}
-    <p class="warn">Desde este momento dejará de oír el sonido del equipo. Es normal: el paso siguiente lo devuelve a sus auriculares o altavoces. No cierre la ventana ${q(L.sound)}.</p>
+    <p class="warn">${ui`Desde este momento dejará de oír el sonido del equipo. Es normal: el paso siguiente lo devuelve a sus auriculares o altavoces. No cierre la ventana ${q(L.sound)}.`}</p>
   </section>`;
 }
 
@@ -118,24 +119,24 @@ function pageListen(L) {
     <div class="win-btns"><span class="win-btn pri">${esc(L.ok)}${mk(5)}</span><span class="win-btn">${esc(L.cancel)}</span><span class="win-btn">${esc(L.apply)}</span></div>
   </div>`;
   return `<section class="cable-page">
-    <h3>Seguir oyendo el sonido</h3>
-    <p class="muted">VB-Cable envía el sonido a Interpreter Pro y, a la vez, a sus auriculares o altavoces.</p>
+    <h3>${ui`Seguir oyendo el sonido`}</h3>
+    <p class="muted">${ui`VB-Cable envía el sonido a Interpreter Pro y, a la vez, a sus auriculares o altavoces.`}</p>
     <div class="mocks">${recording}${props}</div>
     ${steps([
-    `En la misma ventana ${q(L.sound)}, abra la segunda pestaña, ${q(L.recording)}, y haga doble clic en <strong>CABLE Output</strong>.`,
-    `En la ventana que se abre, pulse la pestaña ${q(L.listen)}.`,
-    `Marque ${q(L.listenThis)}.`,
-    'En la lista que está justo debajo, elija sus auriculares o altavoces.',
-    `Pulse ${q(L.ok)}. Vuelve a oír el sonido del equipo.`,
+    ui`En la misma ventana ${q(L.sound)}, abra la segunda pestaña, ${q(L.recording)}, y haga doble clic en <strong>CABLE Output</strong>.`,
+    ui`En la ventana que se abre, pulse la pestaña ${q(L.listen)}.`,
+    ui`Marque ${q(L.listenThis)}.`,
+    ui('En la lista que está justo debajo, elija sus auriculares o altavoces.'),
+    ui`Pulse ${q(L.ok)}. Vuelve a oír el sonido del equipo.`,
   ])}
-    <p class="hint">Su micrófono debe seguir siendo el dispositivo predeterminado de la pestaña ${q(L.recording)}, no «CABLE Output». En el paso siguiente, Interpreter Pro lo comprueba.</p>
+    <p class="hint">${ui`Su micrófono debe seguir siendo el dispositivo predeterminado de la pestaña ${q(L.recording)}, no «CABLE Output». En el paso siguiente, Interpreter Pro lo comprueba.`}</p>
   </section>`;
 }
 
 function pageCheck() {
   return `<section class="cable-page">
-    <h3>Comprobar la configuración</h3>
-    <p class="muted">Interpreter Pro busca VB-Cable y comprueba que el sonido llegue. Si el navegador solicita permiso para usar el micrófono, acéptelo: es necesario para ver la lista de dispositivos.</p>
+    <h3>${ui`Comprobar la configuración`}</h3>
+    <p class="muted">${ui`Interpreter Pro busca VB-Cable y comprueba que el sonido llegue. Si el navegador solicita permiso para usar el micrófono, acéptelo: es necesario para ver la lista de dispositivos.`}</p>
   </section>`;
 }
 

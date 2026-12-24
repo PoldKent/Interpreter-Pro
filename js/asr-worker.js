@@ -3,6 +3,7 @@
 // Frase final: dos motores en paralelo sobre el mismo codificador, uno forzado a inglés y otro a español;
 // se conserva la versión más probable. Con un solo idioma elegido, lo que se diga en el otro se omite.
 
+import { ui } from './i18n.js';
 import {
   AutoTokenizer,
   AutoProcessor,
@@ -51,7 +52,7 @@ async function pickDevice(pref) {
       }
     } catch (e) { /* sin WebGPU */ }
   }
-  if (pref === 'webgpu') self.postMessage({ type: 'warn', message: 'WebGPU no está disponible en este navegador; se utilizará WebAssembly (CPU).' });
+  if (pref === 'webgpu') self.postMessage({ type: 'warn', message: ui('WebGPU no está disponible en este navegador; se utilizará WebAssembly (CPU).') });
   return 'wasm';
 }
 
@@ -143,10 +144,10 @@ async function load({ modelKey, devicePref }) {
   const device = await pickDevice(devicePref);
   // large-v3-turbo en fp32 pesa ~2,5 GB, así que en GPU solo se usa en fp16.
   if (device === 'webgpu' && modelKey === 'turbo' && !hasF16) {
-    self.postMessage({ type: 'warn', message: 'La tarjeta gráfica no admite fp16; el modelo large-v3-turbo será muy exigente. Se recomienda la opción «Alta».' });
+    self.postMessage({ type: 'warn', message: ui('La tarjeta gráfica no admite fp16; el modelo large-v3-turbo será muy exigente. Se recomienda la opción «Alta».') });
   }
   if (device === 'wasm' && modelKey === 'turbo') {
-    self.postMessage({ type: 'warn', message: 'Sin tarjeta gráfica, el modelo large-v3-turbo será muy lento. En CPU se recomiendan las opciones «Básica» o «Media».' });
+    self.postMessage({ type: 'warn', message: ui('Sin tarjeta gráfica, el modelo large-v3-turbo será muy lento. En CPU se recomiendan las opciones «Básica» o «Media».') });
   }
   const dtype = dtypeFor(modelKey, device);
 
@@ -195,7 +196,7 @@ async function load({ modelKey, devicePref }) {
   // Calentamiento: la primera ejecución compila los kernels y tarda más. Se calientan los dos caminos que usa una
   // frase real: con el idioma fijado y con detección de idioma («auto»). Antes solo se calentaba el primero y la
   // prueba de velocidad incluía la compilación del segundo, así que una tarjeta gráfica potente podía salir «lenta».
-  self.postMessage({ type: 'status', message: 'Preparando el modelo…' });
+  self.postMessage({ type: 'status', message: ui('Preparando el modelo…') });
   await transcribe({ audio: new Float32Array(16000), lang: 'en', kind: 'live' });
   await transcribe({ audio: new Float32Array(16000), lang: 'auto', kind: 'live' });
   await speedTest();

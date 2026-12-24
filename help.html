@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interpreter Pro · Help</title>
+<!-- Versión en inglés de ayuda.html: los mismos temas y anclas. -->
+<!-- Cada aviso de la aplicación enlaza aquí («Cómo solucionarlo») con el ancla de su sección (ayuda.html#descarga…).
+     Cada tema está plegado: a la vista, solo lo esencial (qué pasa, qué hace la aplicación sola, qué puede hacer
+     usted); los detalles técnicos, en «Más detalles». El ancla abre su tema; el buscador filtra los temas. -->
+<style>
+  /* Mismos colores que la aplicación (css/app.css). */
+  :root { color-scheme: dark; --acento: #8ab4ff; --linea: #243048; --suave: #93a1b5; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.55; max-width: 760px; margin: 0 auto; padding: 24px 18px 40px; background: #0a0f19; color: #e7ecf3; }
+  h1 { font-size: 1.5rem; margin: 0 0 .2em; }
+  h2 { font-size: .8rem; margin: 1.8em 6px .5em; text-transform: uppercase; letter-spacing: .07em; color: var(--suave); }
+  p.intro { color: var(--suave); margin: 0 0 16px; }
+  input[type="search"] { width: 100%; box-sizing: border-box; padding: 11px 14px; font: inherit; color: inherit; background: #111827; border: 1px solid var(--linea); border-radius: 12px; }
+  input[type="search"]:focus { outline: 2px solid var(--acento); outline-offset: 1px; }
+  details.tema { border: 1px solid var(--linea); background: #111827; border-radius: 14px; margin: 8px 0; scroll-margin-top: 16px; }
+  details.tema > summary { cursor: pointer; padding: 13px 16px; font-weight: 600; list-style: none; display: flex; gap: 10px; align-items: center; }
+  details.tema > summary::-webkit-details-marker { display: none; }
+  details.tema > summary::after { content: ""; margin-left: auto; flex: none; width: 8px; height: 8px; border: solid var(--suave); border-width: 0 1.8px 1.8px 0; transform: rotate(-45deg); transition: transform .15s; }
+  details.tema[open] > summary::after { transform: rotate(45deg); }
+  details.tema:target, details.tema.destacado { border-color: var(--acento); box-shadow: 0 0 0 3px rgba(59, 130, 246, .3); }
+  .cuerpo { padding: 0 16px 14px; }
+  .cuerpo > p:first-child { margin-top: 0; }
+  h3 { font-size: .95rem; margin: 1em 0 .2em; }
+  .auto { border-left: 4px solid #4ade80; padding: 6px 12px 6px 2em; background: rgba(74, 222, 128, .08); border-radius: 0 8px 8px 0; margin: .3em 0; }
+  ol, ul { padding-left: 1.3em; margin: .3em 0; }
+  li { margin: .2em 0; }
+  details.mas { margin-top: 10px; }
+  details.mas > summary { cursor: pointer; color: var(--acento); font-size: .92rem; }
+  details.mas[open] > summary { margin-bottom: .4em; }
+  details.mas, details.mas li, details.mas p { font-size: .93rem; color: #c9d3e0; }
+  kbd { font: inherit; font-size: .9em; padding: 1px 6px; border: 1px solid rgba(128,128,128,.5); border-radius: 4px; }
+  code { font-size: .9em; }
+  .vacio { color: var(--suave); margin: 14px 6px; }
+  .pie { font-size: .9rem; color: var(--suave); margin-top: 2em; }
+  a { color: var(--acento); }
+</style>
+</head>
+<body>
+<h1>Help</h1>
+<p class="intro">Press a topic to see it. The app's notices lead straight here. · <a href="ayuda.html" lang="es" hreflang="es" id="otro-idioma">Español</a></p>
+<input id="buscar" type="search" placeholder="Search the help (for example: graphics card, VB-Cable, translation)" aria-label="Search the help">
+
+<h2 data-grupo>Use</h2>
+
+<details class="tema" id="audio">
+  <summary>What audio it listens to and how to choose it</summary>
+  <div class="cuerpo">
+    <p>In <strong>Settings › Audio</strong>, choose the microphone, the computer sound (calls, meetings, videos) or both.</p>
+    <ul>
+      <li><strong>Windows program:</strong> listens to the speakers directly.</li>
+      <li><strong>Browser:</strong> the computer sound arrives through VB-Cable (CABLE Output) or by sharing the screen with “Share the sound”.</li>
+      <li><strong>Phones and tablets:</strong> only the microphone.</li>
+    </ul>
+    <details class="mas"><summary>More details</summary>
+      <ul>
+        <li>If you do not choose a device, the Windows communications devices are used.</li>
+        <li>Noise reduction removes constant noise (fan, air conditioning, hum) and lowers instrumental music somewhat. Music with singing is heard as a voice. It uses a little more processing power.</li>
+        <li>If the devices appear without a name, press “Show device names” in Settings › Audio.</li>
+      </ul>
+    </details>
+  </div>
+</details>
+
+<details class="tema" id="tarjeta-grafica">
+  <summary>Correction with the graphics card</summary>
+  <div class="cuerpo">
+    <p>Kroko writes the text while people speak, on the processor. With a compatible graphics card, <strong>Whisper</strong> also checks each phrase so that it has fewer errors.</p>
+    <p>It is turned on or off in <strong>Settings › Transcription › Correct each phrase with the graphics card</strong>. Without it, everything keeps working on the processor. The change applies when you press Start.</p>
+    <h3>If it is reported as slow or is not used</h3>
+    <ol>
+      <li>Close the programs that use the graphics card (games, video editors, other Interpreter Pro tabs) and press “Test the graphics card again” in the notice.</li>
+      <li>Update the graphics card driver and the browser.</li>
+      <li>On a laptop, plug it in.</li>
+    </ol>
+    <details class="mas"><summary>More details</summary>
+      <p>Before using it, the app measures how long it takes to check a 3-second test phrase:</p>
+      <ul>
+        <li><strong>Up to 1.5 s:</strong> normal correction; the phrase usually appears already corrected.</li>
+        <li><strong>From 1.5 to 8 s:</strong> deferred correction: the phrase appears immediately and is corrected in place a few seconds later.</li>
+        <li><strong>More than 8 s:</strong> only Kroko is used. The test repeats by itself after 8 and 30 seconds; only if all three are slow is the result remembered for 7 days.</li>
+      </ul>
+      <p>The app handles this by itself:</p>
+      <ul class="auto">
+        <li>If the graphics card falls behind, it switches to deferred correction and returns to normal when it recovers.</li>
+        <li>If the model fails, it is loaded again from the saved copy, without downloading anything.</li>
+        <li>If Whisper writes nothing valid for a phrase (a noise, a translation or an omitted part), Kroko's version stays.</li>
+        <li>Transcription never stops.</li>
+      </ul>
+      <p>The test result and its breakdown are in Settings › Advanced options › Technical information. In Chrome or Edge, <code>chrome://gpu</code> shows whether WebGPU is hardware accelerated. Model: Whisper large-v3-turbo (about 1.3 GB the first time).</p>
+    </details>
+  </div>
+</details>
+
+<details class="tema" id="dictado">
+  <summary>Email addresses, phone numbers and street addresses</summary>
+  <div class="cuerpo">
+    <p>When someone dictates a piece of data, it appears in its usual form: <strong>name@yahoo.com</strong>, <strong>305-555-0198</strong> or <strong>7079 Park Road</strong>. There is nothing to turn on.</p>
+    <ul>
+      <li>If a phone number is missing a digit, it appears without hyphens: ask for it to be repeated.</li>
+      <li>If an email address was not heard clearly, the words are left as heard.</li>
+      <li>Always confirm the data with the person: speech recognition can confuse letters and names.</li>
+    </ul>
+  </div>
+</details>
+
+<details class="tema" id="traduccion">
+  <summary>Translation</summary>
+  <div class="cuerpo">
+    <p>With <strong>Settings › Translation › Translate each phrase</strong>, English is translated into Spanish and Spanish into English when each phrase ends. Everything is done on this computer.</p>
+    <ul>
+      <li><strong>“Automatic” translator:</strong> Chrome's, if it is downloaded (slightly more accurate); otherwise, Firefox Translations. Choose “Firefox Translations” to always use the open source translator.</li>
+      <li><strong>Correct the translation with the graphics card:</strong> Gemma 4 E2B improves it about 1 second later and uses the formal “usted” in Spanish. Turn it off if the computer is slow. Under “Model that corrects it” you can choose Qwen3 4B, the one from earlier versions.</li>
+    </ul>
+    <h3>If it does not translate</h3>
+    <ol>
+      <li>“The translator could not be loaded”: check the free disk space and that you are not browsing privately, and press “Try again”.</li>
+      <li>If “Download Chrome's translator” appears, press it once (Chrome requires it); in the meantime, Firefox Translations is used.</li>
+    </ol>
+    <details class="mas"><summary>More details</summary>
+      <ul class="auto">
+        <li>The first time, it downloads the translator (about 50 MB); afterwards it works offline.</li>
+        <li>Translations into Spanish use the formal “usted” on every computer, also without a graphics card, and the app checks that phone numbers, long numbers and email addresses do not change.</li>
+        <li>If the translator fails, it is prepared again by itself with the next phrase.</li>
+        <li>The correction model is downloaded only once: when you press “Download and continue” on the opening screen or, if the app was already prepared, with the first translated phrase.</li>
+        <li>If the correction does not load, the fast translation continues. If phrases pile up, the oldest ones are left uncorrected so as not to delay the new ones.</li>
+        <li>When a phrase is corrected later, it is translated again; in the meantime, the previous translation is shown dimmed.</li>
+      </ul>
+      <p>In a test with 64 phrases on a computer with a graphics card, Firefox + Gemma 4 E2B scored 78.6 points out of 100 (1.0 s per phrase), Firefox + Qwen3 4B 75.0 (1.8 s) and Firefox alone 72.5. In an earlier test with 48 phrases, Chrome's translator scored 70.9 and Firefox alone 69.2. Chrome's translator does not exist inside the Windows program. You can compare them on your computer in Settings › Advanced options › Tests for this computer.</p>
+    </details>
+  </div>
+</details>
+
+<details class="tema" id="actualizaciones">
+  <summary>Updates</summary>
+  <div class="cuerpo">
+    <p>The page updates by itself when it opens. The Windows program looks for new versions when it opens and every 6 hours, and updates when it restarts.</p>
+    <p>To check now: <strong>Settings › Version and updates › Check for updates</strong>.</p>
+    <details class="mas"><summary>More details</summary>
+      <p>“Update now” never reloads in the middle of a transcription. The program keeps the “datos” folder when it updates.</p>
+      <p><a href="https://github.com/PoldKent/Interpreter-Pro/releases" target="_blank" rel="noopener">All versions</a> · <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener">List of changes (in Spanish)</a></p>
+    </details>
+  </div>
+</details>
+
+<h2 data-grupo>Notices and solutions</h2>
+
+<details class="tema" id="descarga">
+  <summary>A model could not be downloaded</summary>
+  <div class="cuerpo">
+    <p>The first time, the models are downloaded (about 225 MB, plus 1.3 GB with a graphics card). If the connection is interrupted, the download does not finish.</p>
+    <ul class="auto">
+      <li>The app retries each file and continues where it left off. In the meantime, it uses a lighter model.</li>
+    </ul>
+    <ol>
+      <li>Check the connection and press “Retry”.</li>
+      <li>On a company network or with a VPN, try another network: some block <code>huggingface.co</code>.</li>
+      <li>Leave at least 3 GB of free disk space.</li>
+    </ol>
+    <details class="mas"><summary>More details</summary>
+      <ul>
+        <li>Each model is downloaded only once and stays saved. When you press Start, the app checks that the copy is complete; if it is damaged, it is downloaded again once.</li>
+        <li>If the browser could not save it (low disk space or private browsing), the app tells you, because it would be downloaded in every session.</li>
+      </ul>
+    </details>
+  </div>
+</details>
+
+<details class="tema" id="grabaciones">
+  <summary>The audio of the record is not being saved</summary>
+  <div class="cuerpo">
+    <p>With “Text and audio” chosen, the record is saved on this computer while the app listens (about 14 MB per hour). If there is no space, the browser refuses to save it.</p>
+    <ul class="auto">
+      <li>Captions and text continue as normal, and the audio saved up to that point is kept.</li>
+    </ul>
+    <ol>
+      <li>Free up disk space or delete old records in “Records”.</li>
+      <li>Do not use an incognito or private browsing window: space is very limited there.</li>
+      <li>Press End and then Start to create a new record.</li>
+    </ol>
+  </div>
+</details>
+
+<details class="tema" id="live-captions">
+  <summary>Live Captions cannot hear the conversation</summary>
+  <div class="cuerpo">
+    <p>Only in the Windows 11 program. Live Captions only hears the <strong>Windows default output</strong> and <strong>default microphone</strong>.</p>
+    <ul class="auto">
+      <li>When you press Start, the app sets up Live Captions to hear the same as the app does, and fixes it by itself if it stops hearing.</li>
+      <li>In the meantime, Interpreter Pro writes the live text: transcription does not stop.</li>
+    </ul>
+    <ol>
+      <li>In Windows Settings › System › Sound, set the call's output and the microphone you use as the default ones (with VB-Cable, <strong>CABLE Output</strong>).</li>
+      <li>Press “Reopen Live Captions” in the notice.</li>
+    </ol>
+    <details class="mas"><summary>More details</summary>
+      <ul>
+        <li>If the call plays through an output that is not the default one, the app makes it the default and reopens Live Captions. The notice lets you go back to the previous one.</li>
+        <li>With a single language chosen in the top bar or in Settings, your own Live Captions window stays open (open it before pressing Start). With “English and Spanish”, it is closed and reopened at the end.</li>
+        <li>If that is not enough, the app turns on “Include microphone audio” in Live Captions and remembers it. If Live Captions does not open, it tries again.</li>
+        <li>“Check the audio route” (Settings › Advanced options › Technical information) shows what each device hears during a call.</li>
+        <li>By hand: <kbd>Win</kbd> + <kbd>Ctrl</kbd> + <kbd>L</kbd> › gear icon › Preferences › “Include microphone audio”.</li>
+      </ul>
+    </details>
+  </div>
+</details>
+
+<details class="tema" id="altavoces">
+  <summary>The speakers can no longer be heard</summary>
+  <div class="cuerpo">
+    <p>Only in the Windows program: the audio output disappeared (for example, headphones were unplugged).</p>
+    <ul class="auto">
+      <li>The app switches by itself to the new default output or reopens the previous one, without ending the session.</li>
+    </ul>
+    <ol>
+      <li>Check that there is an active audio output in the taskbar.</li>
+      <li>In Settings › Audio › Computer sound, choose “Default” to always follow the output in use.</li>
+      <li>Press “Start listening again” in the notice.</li>
+    </ol>
+  </div>
+</details>
+
+<details class="tema" id="error-transcripcion">
+  <summary>Transcription error</summary>
+  <div class="cuerpo">
+    <p>Speech recognition failed, usually due to lack of memory. The app starts again by itself once and keeps the text.</p>
+    <ol>
+      <li>Close the tabs and programs you do not need and press “Start listening again”.</li>
+      <li>If it happens again, turn on “Share technical information” in Settings › Privacy and data: it helps to fix it.</li>
+    </ol>
+  </div>
+</details>
+
+<details class="tema" id="ventana-flotante">
+  <summary>The floating window could not be opened</summary>
+  <div class="cuerpo">
+    <p>The browser only opens it right after a click. In the meantime, the captions are shown in the main window.</p>
+    <ol>
+      <li>Press “Open the floating window” in the notice.</li>
+      <li>Use an up-to-date Chrome or Edge: in Firefox and Safari it cannot stay always visible.</li>
+      <li>If the pop-up window was blocked, allow it from the address bar.</li>
+    </ol>
+    <p><b>With two windows (English and Spanish):</b> press “Open the Spanish window” in the first one. The browser keeps only one of the two always visible; the Windows program, both.</p>
+  </div>
+</details>
+
+<details class="tema" id="otra-pestana">
+  <summary>Another tab is listening</summary>
+  <div class="cuerpo">
+    <p>Two tabs at once share the processor, and the text is delayed.</p>
+    <ol>
+      <li>Press “Stop the other tab” in the notice.</li>
+      <li>If the other one is the test page, press “Stop” in that tab.</li>
+    </ol>
+  </div>
+</details>
+
+<p id="vacio" class="vacio" hidden>No topics contain those words.</p>
+<p class="pie"><a href="./">Back to Interpreter Pro</a></p>
+
+<script>
+  // El ancla (#tarjeta-grafica…) abre su tema; el buscador muestra solo los temas que contienen todas las palabras.
+  const temas = [...document.querySelectorAll('details.tema')];
+  function abrirAncla() {
+    const t = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (t && t.matches('details.tema')) { t.open = true; t.scrollIntoView({ block: 'start' }); }
+  }
+  // El enlace al otro idioma lleva al mismo tema.
+  const otro = document.getElementById('otro-idioma');
+  otro.addEventListener('click', () => { otro.hash = location.hash; });
+  addEventListener('hashchange', abrirAncla);
+  abrirAncla();
+  const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  document.getElementById('buscar').addEventListener('input', (e) => {
+    const palabras = norm(e.target.value).split(/\s+/).filter(Boolean);
+    let n = 0;
+    for (const t of temas) {
+      const si = palabras.every((p) => norm(t.textContent).includes(p));
+      t.hidden = !si;
+      t.classList.toggle('destacado', si && palabras.length > 0);
+      if (si) n++;
+      if (palabras.length) t.open = si;
+      for (const m of t.querySelectorAll('details.mas')) m.open = si && palabras.length > 0 && palabras.some((p) => norm(m.textContent).includes(p));
+    }
+    for (const h of document.querySelectorAll('h2[data-grupo]')) h.hidden = palabras.length > 0;
+    document.getElementById('vacio').hidden = n > 0;
+  });
+</script>
+</body>
+</html>

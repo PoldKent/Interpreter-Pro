@@ -6,7 +6,7 @@
 
 Sin costo, sin anuncios y sin registro. El reconocimiento de voz se realiza en su propio equipo.
 
-**Versión 1.5.0** · [Cambios](CHANGELOG.md) · Programa para Windows 0.8 · [Ayuda y soluciones](https://poldkent.github.io/Interpreter-Pro/ayuda.html)
+**Versión 1.5.0** · [Cambios](CHANGELOG.md) · Programa para Windows 0.8 · [Ayuda y soluciones](https://poldkent.github.io/Interpreter-Pro/ayuda.html) · [English](README.en.md)
 
 [**▶ Abrir Interpreter Pro**](https://poldkent.github.io/Interpreter-Pro/) · [**⬇ Programa para Windows**](https://github.com/PoldKent/Interpreter-Pro/releases/latest) · [**♥ Apoyar el proyecto**](SUPPORT.md) · [Reportar un problema](https://github.com/PoldKent/Interpreter-Pro/issues)
 
@@ -32,6 +32,7 @@ El botón «Copiar texto» copia todo el texto de una vez, sin etiquetas ni hora
 | 🔒 **Privacidad** | El audio, el texto y los registros no salen del equipo. Compartir información técnica para el desarrollo es opcional y anónimo, y todo lo guardado se borra con un botón. |
 | 🖥️ **Programa para Windows (opcional)** | Portable, sin instalar: escucha los altavoces sin compartir la pantalla ni instalar VB-Cable y, en Windows 11, usa Live Captions para que el texto en vivo aparezca antes. Se actualiza solo. |
 | 🎯 **Prueba de precisión** | Mide la precisión y la velocidad en su propio equipo, con un audio de prueba o con el suyo, y la compara con Live Captions dentro del programa para Windows 11. |
+| 🗣️ **En español o en inglés** | Los menús, los avisos y la ayuda pueden verse en español o en inglés (en la pantalla de inicio, en la portada o al final de Ajustes). No cambia el idioma que se transcribe. |
 | 📱 **Teléfonos y tabletas** | Subtítulos a pantalla completa, con los ajustes a mano, usando el micrófono en Chrome para Android y Safari para iPhone y iPad. |
 
 ## Requisitos
@@ -204,6 +205,7 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 | Archivo | Qué hace |
 | --- | --- |
 | `index.html` | Portada, modo acoplado (subtítulos e historial con los ajustes al lado, también en teléfonos), Ajustes, guías y plantilla de la ventana flotante |
+| `js/i18n.js`, `js/i18n-en.js` | Idioma de la interfaz: los textos se escriben en español con `ui('…')` y su traducción al inglés va en `i18n-en.js`. La ayuda está en `ayuda.html` y `help.html`. Lo comprueba `bench/interfaz/claves.mjs` |
 | `js/main.js` | Ajustes, dispositivos, inicio y detención, motores, modo acoplado y ventana flotante, guías y modo Manual |
 | `prueba.html`, `js/bench-page.js` | Página única de pruebas: subtítulos, uso real y traducción, con un resumen para el chat y un informe completo |
 | `js/bench-perf.js` | Prueba de uso real: subtítulos, traducción y un vídeo a la vez, y comparación de repartos de hilos con esa carga |

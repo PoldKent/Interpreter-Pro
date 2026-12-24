@@ -4,6 +4,7 @@
 // Nunca se reinicia en medio de una sesión: mientras se transcribe, el botón no aparece y la versión nueva se
 // instala al cerrar el programa.
 
+import { ui } from './i18n.js';
 export const PROGRAM_PAGE = 'https://github.com/PoldKent/Interpreter-Pro/releases/latest';
 
 export function setupProgramUpdate(bridge, busy) {
@@ -18,7 +19,7 @@ export function setupProgramUpdate(bridge, busy) {
       bar = document.createElement('div');
       bar.className = 'upd-bar';
       bar.setAttribute('role', 'status');
-      bar.innerHTML = '<span></span><button type="button" class="primary small-btn" data-upd="go"></button><button type="button" class="ghost small-btn" data-upd="later">Más tarde</button>';
+      bar.innerHTML = `<span></span><button type="button" class="primary small-btn" data-upd="go"></button><button type="button" class="ghost small-btn" data-upd="later">${ui`Más tarde`}</button>`;
       bar.addEventListener('click', (e) => {
         const b = e.target.closest('[data-upd]');
         if (!b) return;
@@ -26,22 +27,22 @@ export function setupProgramUpdate(bridge, busy) {
         const cur = bridge.update;
         if (!cur) return;
         if (cur.state === 'manual') window.open(cur.url || PROGRAM_PAGE, '_blank', 'noopener');
-        else if (!busy()) { b.disabled = true; b.textContent = 'Reiniciando…'; bridge.send({ type: 'upd-apply' }); }
+        else if (!busy()) { b.disabled = true; b.textContent = ui('Reiniciando…'); bridge.send({ type: 'upd-apply' }); }
       });
       document.body.append(bar);
     }
     const v = u.version ? ` (${u.version})` : '';
     const go = bar.querySelector('[data-upd="go"]');
     if (u.state === 'manual') {
-      bar.firstElementChild.textContent = `Hay una versión nueva del programa para Windows${v}. Esta carpeta no permite actualizarlo automáticamente: descárguelo de nuevo y conserve la carpeta «datos».`;
-      go.textContent = 'Descargar';
+      bar.firstElementChild.textContent = ui`Hay una versión nueva del programa para Windows${v}. Esta carpeta no permite actualizarlo automáticamente: descárguelo de nuevo y conserve la carpeta «datos».`;
+      go.textContent = ui('Descargar');
       go.hidden = false;
     } else {
       const now = busy();
       bar.firstElementChild.textContent = now
-        ? `Hay una versión nueva del programa para Windows${v}. Se instalará al cerrar el programa o al detener la transcripción.`
-        : `Hay una versión nueva del programa para Windows${v}. Se instalará al cerrar el programa.`;
-      go.textContent = 'Reiniciar y actualizar';
+        ? ui`Hay una versión nueva del programa para Windows${v}. Se instalará al cerrar el programa o al detener la transcripción.`
+        : ui`Hay una versión nueva del programa para Windows${v}. Se instalará al cerrar el programa.`;
+      go.textContent = ui('Reiniciar y actualizar');
       go.hidden = now;
     }
     bar.hidden = false;

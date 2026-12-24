@@ -166,7 +166,7 @@ try { if (localStorage.getItem('ip.ui.lang') === 'en') { document.documentElemen
       <a href="ayuda.html" target="_blank" rel="noopener">Ayuda</a>
       <a href="https://github.com/PoldKent/Interpreter-Pro#readme" data-href-en="https://github.com/PoldKent/Interpreter-Pro/blob/main/README.en.md" target="_blank" rel="noopener">Guía de uso</a>
       <a class="support-link" href="https://github.com/PoldKent/Interpreter-Pro/blob/main/SUPPORT.md" target="_blank" rel="noopener">♥ Apoyar el proyecto</a>
-      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.27.0</a>
+      <a href="https://github.com/PoldKent/Interpreter-Pro/blob/main/CHANGELOG.md" target="_blank" rel="noopener" class="version" id="app-version">v1.28.0</a>
     </nav>
     <div class="seg ui-lang sm" role="group" aria-label="Idioma de la aplicación · App language" translate="no"><button type="button" data-ui-lang="es" lang="es">Español</button><button type="button" data-ui-lang="en" lang="en">English</button></div>
   </footer>
@@ -493,24 +493,10 @@ try { if (localStorage.getItem('ip.ui.lang') === 'en') { document.documentElemen
           <div class="seg ui-lang" role="group" aria-label="Idioma de la aplicación · App language" translate="no"><button type="button" data-ui-lang="es" lang="es">Español</button><button type="button" data-ui-lang="en" lang="en">English</button></div>
           <p class="hint">Menús, avisos y ayuda. No cambia el idioma que se transcribe.</p>
         </div>
-        <!-- Privacidad y datos (js/privacy-ui.js): información técnica opcional y borrado de todo lo guardado. -->
+        <!-- Privacidad y datos (js/privacy-ui.js): espacio ocupado y borrado de todo lo guardado. -->
         <details id="privacy-section" class="set-more privacy">
           <summary><span>Privacidad y datos</span></summary>
           <div class="set-more-body">
-            <label class="set-row switch"><span id="diag-optin-text" class="set-label">Compartir información técnica para mejorar la aplicación</span><input type="checkbox" role="switch" id="diag-optin"></label>
-            <p id="diag-hint" class="hint">Opcional y desactivado de forma predeterminada. Al detener los subtítulos se envía un informe anónimo con el tipo de equipo, el navegador, el modelo de reconocimiento y los tiempos de carga y de respuesta. Nunca se envía audio, texto transcrito, nombres de dispositivos ni datos personales.</p>
-            <label id="diag-model-row" class="set-row stack" hidden><span class="set-label">Modelo del equipo (opcional)</span>
-              <input id="diag-model" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Por ejemplo: Asus Zenbook UX32VD">
-            </label>
-            <p id="diag-status" class="hint" role="status" hidden></p>
-            <details id="diag-details" class="diag-details">
-              <summary>Ver la información que se comparte</summary>
-              <pre id="diag-json" class="diag-json" tabindex="0"></pre>
-              <div class="row">
-                <button id="diag-copy" type="button" class="secondary small-btn">Copiar</button>
-                <button id="diag-download" type="button" class="secondary small-btn">Descargar (.json)</button>
-              </div>
-            </details>
             <div class="data-box">
               <p class="data-title">Datos guardados en este navegador</p>
               <p id="storage-usage" class="hint">Calculando el espacio ocupado…</p>

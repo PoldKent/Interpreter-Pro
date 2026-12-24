@@ -2,6 +2,13 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.28.0] - 2026-12-24
+
+### Sin la opción de compartir información técnica
+- **Se retiró «Compartir información técnica para mejorar la aplicación»** de Ajustes › Privacidad y datos. La aplicación ya no prepara ni envía informes técnicos en segundo plano, y los que estuvieran pendientes en el navegador se descartan.
+- Los comentarios se reciben como hasta ahora: haciendo una prueba en la página de pruebas y eligiendo enviar el informe por correo.
+- «Borrar todos los datos de la aplicación» y el apartado Información técnica de las Opciones avanzadas siguen igual.
+
 ## [1.27.0] - 2026-12-24
 
 ### Interpreter Pro también en inglés

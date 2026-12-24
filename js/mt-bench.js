@@ -5,6 +5,7 @@
 //   trato: frases en inglés que quedaron en «tú» en lugar de «usted»;
 //   velocidad: mediana y p90 por frase, ya cargado el modelo.
 
+import { ui, workerOpts } from './i18n.js';
 import { BIG_MODELS } from './device.js';
 import { MT_SENTENCES, keeps, usesTu } from './mt-bench-data.js';
 import { LocalMT } from './local-mt.js';
@@ -18,11 +19,11 @@ import { plausible, REFINE_MODELS } from './tr-refiner.js';
 // ahora, Gemma 4 E2B (78,6) superó a Qwen3 4B (75,0) y es el predeterminado desde la v1.19.0.
 const { gemma: GEMMA, qwen: QWEN } = REFINE_MODELS;
 export const CANDIDATES = [
-  { id: 'firefox', name: 'Firefox Translations', note: 'Libre · procesador · 50 MB', base: 'firefox', def: true },
-  { id: 'chrome', name: 'Traductor de Chrome', note: 'No es libre · procesador · solo en Chrome 138 o posterior', base: 'chrome', def: true },
-  { id: 'firefox+gemma4', name: 'Firefox + Gemma 4 E2B', note: 'Libre · tarjeta gráfica · 3,1 GB (los mismos que usa la aplicación)', base: 'firefox', llm: GEMMA, def: true },
-  { id: 'chrome+gemma4', name: 'Chrome + Gemma 4 E2B', note: 'Tarjeta gráfica · lo que usa la aplicación en Chrome', base: 'chrome', llm: GEMMA, def: true },
-  { id: 'firefox+qwen3', name: 'Firefox + Qwen3 4B', note: 'Libre · tarjeta gráfica · 2,8 GB · la otra opción de Ajustes', base: 'firefox', llm: QWEN, def: false },
+  { id: 'firefox', name: 'Firefox Translations', note: ui('Libre · procesador · 50 MB'), base: 'firefox', def: true },
+  { id: 'chrome', name: ui('Traductor de Chrome'), note: ui('No es libre · procesador · solo en Chrome 138 o posterior'), base: 'chrome', def: true },
+  { id: 'firefox+gemma4', name: ui('Firefox + Gemma 4 E2B'), note: ui('Libre · tarjeta gráfica · 3,1 GB (los mismos que usa la aplicación)'), base: 'firefox', llm: GEMMA, def: true },
+  { id: 'chrome+gemma4', name: ui('Chrome + Gemma 4 E2B'), note: ui('Tarjeta gráfica · lo que usa la aplicación en Chrome'), base: 'chrome', llm: GEMMA, def: true },
+  { id: 'firefox+qwen3', name: ui('Firefox + Qwen3 4B'), note: ui('Libre · tarjeta gráfica · 2,8 GB · la otra opción de Ajustes'), base: 'firefox', llm: QWEN, def: false },
 ];
 
 // ---------- chrF (caracteres, n = 1..6, beta = 2), como sacrebleu sin espacios ----------
@@ -59,24 +60,24 @@ const quantile = (xs, q) => { const s = [...xs].sort((a, b) => a - b); return s.
 const CHROME_DIRS = [['en', 'es'], ['es', 'en']];
 const chromeTr = {};
 export async function chromeState() {
-  if (!('Translator' in self)) return { ok: false, text: 'Este navegador no tiene el traductor integrado (necesita Chrome 138 o posterior en el ordenador).' };
+  if (!('Translator' in self)) return { ok: false, text: ui('Este navegador no tiene el traductor integrado (necesita Chrome 138 o posterior en el ordenador).') };
   const st = {};
   for (const [a, b] of CHROME_DIRS) {
     // availability() a veces no responde (por ejemplo, sin el componente de traducción): máximo 8 s.
     try { st[a] = chromeTr[a] ? 'available' : await Promise.race([self.Translator.availability({ sourceLanguage: a, targetLanguage: b }), new Promise((r) => setTimeout(() => r('sin respuesta'), 8000))]); } catch (e) { st[a] = 'error'; }
   }
-  const name = { available: 'listo', downloadable: 'sin descargar', downloading: 'descargando', unavailable: 'no disponible', error: 'error', 'sin respuesta': 'Chrome no responde' };
-  return { ok: st.en === 'available' && st.es === 'available', st, text: `Inglés → español: ${name[st.en] || st.en}. Español → inglés: ${name[st.es] || st.es}.` };
+  const name = { available: ui('listo'), downloadable: ui('sin descargar'), downloading: ui('descargando'), unavailable: ui('no disponible'), error: 'error', 'sin respuesta': ui('Chrome no responde') };
+  return { ok: st.en === 'available' && st.es === 'available', st, text: ui`Inglés → español: ${name[st.en] || st.en}. Español → inglés: ${name[st.es] || st.es}.` };
 }
 // Llamar directamente desde el manejador del clic, sin ningún await antes.
 export function prepareChrome(onProgress = () => {}) {
-  if (!('Translator' in self)) return Promise.reject(new Error('Este navegador no tiene el traductor integrado.'));
+  if (!('Translator' in self)) return Promise.reject(new Error(ui('Este navegador no tiene el traductor integrado.')));
   const next = CHROME_DIRS.find(([a]) => !chromeTr[a]);
   if (!next) return Promise.resolve();
   const [a, b] = next;
   return self.Translator.create({
     sourceLanguage: a, targetLanguage: b,
-    monitor: (m) => m.addEventListener('downloadprogress', (e) => onProgress(`${a.toUpperCase()} → ${b.toUpperCase()}: descargando ${Math.round(e.loaded * 100)} %`)),
+    monitor: (m) => m.addEventListener('downloadprogress', (e) => onProgress(ui`${a.toUpperCase()} → ${b.toUpperCase()}: descargando ${Math.round(e.loaded * 100)} %`)),
   }).then((t) => { chromeTr[a] = t; });
 }
 
@@ -84,10 +85,10 @@ export function prepareChrome(onProgress = () => {}) {
 class WorkerEngine {
   constructor(c, a) { this.c = c; this.a = a; this.w = null; this.n = 0; this.wait = new Map(); }
   load(onTick) {
-    this.w = new Worker(new URL('./mt-llm-worker.js', import.meta.url), { type: 'module' });
+    this.w = new Worker(new URL('./mt-llm-worker.js', import.meta.url), workerOpts());
     return new Promise((resolve, reject) => {
       this.cancel = reject;
-      this.w.onerror = (e) => reject(new Error(e.message || 'el worker se cerró'));
+      this.w.onerror = (e) => reject(new Error(e.message || ui('el worker se cerró')));
       this.w.onmessage = (ev) => {
         const m = ev.data;
         if (m.type === 'tick') onTick(m.text);
@@ -117,7 +118,7 @@ class WorkerEngine {
 let firefoxShared = null;
 async function firefoxEngine(onProgress) {
   if (!firefoxShared) {
-    const mt = new LocalMT((st) => { if (st.state === 'loading') onProgress(`descargando ${st.pct} %`); });
+    const mt = new LocalMT((st) => { if (st.state === 'loading') onProgress(ui`descargando ${st.pct} %`); });
     firefoxShared = (async () => {
       await mt.translate('Hello.', 'en', 'es'); await mt.translate('Hola.', 'es', 'en');
       return { device: 'procesador', translate: (s) => mt.translate(s.text, s.lang, s.lang === 'en' ? 'es' : 'en') };
@@ -134,8 +135,8 @@ export function closeEngines() { if (llm) llm.eng.close(); llm = null; }
 async function llmEngine(m, tick) {
   if (llm && llm.key === m.id) return llm.ready;
   closeEngines();
-  if (!BIG_MODELS) throw new Error('no cabe en la memoria de este equipo');
-  if (!(navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null))) throw new Error('necesita una tarjeta gráfica con WebGPU');
+  if (!BIG_MODELS) throw new Error(ui('no cabe en la memoria de este equipo'));
+  if (!(navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null))) throw new Error(ui('necesita una tarjeta gráfica con WebGPU'));
   const eng = new WorkerEngine(m, { id: m.id, dtype: m.dtype, device: 'webgpu' });
   const mine = { key: m.id, eng, ready: eng.load(tick).then(() => eng) };
   llm = mine;
@@ -143,7 +144,7 @@ async function llmEngine(m, tick) {
 }
 async function chromeEngine() {
   const st = await chromeState();
-  if (!st.ok) throw new Error('Translator' in self ? 'pulse antes «Preparar el traductor de Chrome» hasta que los dos sentidos digan «listo»' : 'este navegador no lo tiene');
+  if (!st.ok) throw new Error('Translator' in self ? ui('pulse antes «Preparar el traductor de Chrome» hasta que los dos sentidos digan «listo»') : ui('este navegador no lo tiene'));
   for (const [a, b] of CHROME_DIRS) if (!chromeTr[a]) chromeTr[a] = await self.Translator.create({ sourceLanguage: a, targetLanguage: b });
   return { device: 'procesador', translate: (s) => chromeTr[s.lang].translate(s.text) };
 }
@@ -156,7 +157,7 @@ async function makeEngine(c, tick) {
   if (!c.llm) return base;
   const eng = await llmEngine(c.llm, tick);
   return {
-    device: 'tarjeta gráfica',
+    device: ui('tarjeta gráfica'),
     translate: async (s, ctx) => {
       const draft = await base.translate(s);
       let fix = '';
@@ -172,7 +173,7 @@ export async function appTranslator(settings, onProgress = () => {}) {
   const chrome = settings.trEngine !== 'local' && (await chromeState()).ok;
   const eng = await makeEngine({ base: chrome ? 'chrome' : 'firefox' }, onProgress);
   for (const [lang, text] of [['en', 'Good morning.'], ['es', 'Buenos días.']]) await eng.translate({ lang, text });
-  return { name: chrome ? 'Traductor de Chrome' : 'Firefox Translations', translate: (line) => eng.translate(line) };
+  return { name: chrome ? ui('Traductor de Chrome') : 'Firefox Translations', translate: (line) => eng.translate(line) };
 }
 
 const avg = (xs) => Math.round((xs.reduce((n, x) => n + x, 0) / (xs.length || 1)) * 10) / 10;
@@ -185,7 +186,7 @@ export async function runCandidate(c, { onProgress, signal }) {
   const tick = (t) => { last = Date.now(); if (t) onProgress(t, 0); };
   let timer, stop;
   const halted = new Promise((_, reject) => {
-    timer = setInterval(() => { if (Date.now() - last > 600000) reject(new Error('la carga se detuvo (10 minutos sin avance)')); }, 5000);
+    timer = setInterval(() => { if (Date.now() - last > 600000) reject(new Error(ui('la carga se detuvo (10 minutos sin avance)'))); }, 5000);
     stop = () => { reject(signal.reason); closeEngines(); };
     if (signal) { if (signal.aborted) stop(); else signal.addEventListener('abort', stop, { once: true }); }
   });
@@ -203,7 +204,7 @@ export async function runCandidate(c, { onProgress, signal }) {
       if (signal) signal.throwIfAborted();
       const s = MT_SENTENCES[i];
       const ctx = MT_SENTENCES.slice(Math.max(0, i - 2), i).map((x) => x.text).join('\n');
-      onProgress(`frase ${i + 1} de ${MT_SENTENCES.length}`, i / MT_SENTENCES.length);
+      onProgress(ui`frase ${i + 1} de ${MT_SENTENCES.length}`, i / MT_SENTENCES.length);
       const a = performance.now();
       let out = '';
       try { out = String(await Promise.race([eng.translate(s, ctx), halted]) || '').trim(); }

@@ -6,6 +6,7 @@
 // En la ventana principal (enableHistory) es además el historial: todo lo anterior queda encima, separado por días,
 // se puede buscar y, si hay audio grabado, escuchar desde cualquier frase (js/history-ui.js).
 
+import { ui, LOCALE } from './i18n.js';
 // Frases dibujadas a la vez. Con miles de frases en la página, cada palabra nueva obligaba al navegador a repasarlas
 // todas: en un portátil de 2 núcleos eso le quitaba a los modelos el procesador que necesitan y el texto se retrasaba
 // cada vez más. Las anteriores se dibujan al subir, al buscar y al pulsar Ctrl+A o Ctrl+F.
@@ -18,9 +19,9 @@ export function dayLabel(t) {
   const today = new Date();
   // El día anterior por calendario (restar 24 h falla los días de cambio de hora).
   const y = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-  if (dayKey(d) === dayKey(today)) return 'Hoy';
-  if (dayKey(d) === dayKey(y)) return 'Ayer';
-  const s = d.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  if (dayKey(d) === dayKey(today)) return ui('Hoy');
+  if (dayKey(d) === dayKey(y)) return ui('Ayer');
+  const s = d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
@@ -46,12 +47,12 @@ export class CaptionsView {
     this.scroller.append(this.list, this.liveEl);
     this.jump = this.el('button', 'cap-jump');
     this.jump.type = 'button';
-    this.jump.textContent = 'Texto nuevo ↓';
+    this.jump.textContent = ui('Texto nuevo ↓');
     this.jump.hidden = true;
     this.jump.addEventListener('click', () => { this.follow = true; this.toBottom(); this.jump.hidden = true; });
     if (only) {
       const head = this.el('div', 'cap-head');
-      head.textContent = only === 'en' ? 'Inglés' : 'Español';
+      head.textContent = only === 'en' ? ui('Inglés') : ui('Español');
       root.append(head);
     }
     root.append(this.scroller, this.jump);
@@ -222,8 +223,8 @@ export class CaptionsView {
       play.type = 'button';
       play.tabIndex = -1;
       play.textContent = '▶';
-      play.title = 'Escuchar desde aquí';
-      play.setAttribute('aria-label', 'Escuchar desde aquí');
+      play.title = ui('Escuchar desde aquí');
+      play.setAttribute('aria-label', ui('Escuchar desde aquí'));
       row.append(play, src, tr);
       this.setAudio(row, l);
     } else row.append(src, tr);

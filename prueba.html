@@ -19,6 +19,11 @@
   }).catch(function () { /* sin service worker: solo se mide Kroko en la CPU */ });
 }());
 </script>
+<script>
+// Interfaz en inglés: la página se oculta hasta que js/i18n.js la traduce (como mucho 4 s, por si no llega a cargar).
+try { if (localStorage.getItem('ip.ui.lang') === 'en') { document.documentElement.lang = 'en'; document.documentElement.classList.add('ui-wait'); setTimeout(function () { document.documentElement.classList.remove('ui-wait'); }, 4000); } } catch (e) { /* sin almacenamiento */ }
+</script>
+<style>.ui-wait body { visibility: hidden; }</style>
 <link rel="stylesheet" href="css/captions.css">
 <style>
   /* Mismos colores que la aplicación (css/app.css). */

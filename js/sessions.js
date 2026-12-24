@@ -6,6 +6,7 @@
 // fuente. Es la mejor relación calidad/tamaño para voz: unos 14 MB por hora. El audio se guarda en bloques
 // de 10 s mientras se graba, para no perderlo si se cierra la pestaña.
 
+import { ui, dec, UI_LANG } from './i18n.js';
 export const DB_NAME = 'interpreter-pro';
 const DB_VERSION = 1;
 let dbp = null;
@@ -236,7 +237,7 @@ export class Recording {
 function defaultName(t) {
   const d = new Date(t);
   const p = (n) => String(n).padStart(2, '0');
-  return `Registro ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return ui`Registro ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 export function fmtDuration(sec) {
@@ -249,12 +250,12 @@ export function fmtDuration(sec) {
 // Tamaño con coma decimal, como el resto de la interfaz: «216,4 MB».
 export function fmtBytes(b) {
   if (b < 1024 * 1024) return `${Math.max(1, Math.round(b / 1024))} KB`;
-  if (b < 1024 * 1024 * 1024) return `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
-  return `${(b / 1024 / 1024 / 1024).toFixed(2).replace('.', ',')} GB`;
+  if (b < 1024 * 1024 * 1024) return `${dec((b / 1024 / 1024).toFixed(1))} MB`;
+  return `${dec((b / 1024 / 1024 / 1024).toFixed(2))} GB`;
 }
 
 // Momento de una frase: con audio, su posición en él; con solo texto, la hora (un registro puede continuar otro día).
-export const hourOf = (t) => new Date(t).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', hour12: false });
+export const hourOf = (t) => new Date(t).toLocaleTimeString(UI_LANG === 'en' ? 'en-GB' : 'es', { hour: '2-digit', minute: '2-digit', hour12: false });
 export function sessionText(s, { text = false, withTr = false } = {}) {
   return s.lines.map((l) => `[${text ? hourOf(l.t) : fmtDuration(l.offset)}] ${l.text}${withTr && l.tr ? `\n${l.tr}` : ''}`).join('\n');
 }

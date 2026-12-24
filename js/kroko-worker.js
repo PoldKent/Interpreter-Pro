@@ -2,6 +2,7 @@
 // La aplicación abre dos, uno por idioma, para que cada uno use su propio núcleo de la CPU.
 // Recibe el audio sin cortes (bloques de 0,1 s) y devuelve las piezas de texto a medida que las reconoce.
 
+import { ui } from './i18n.js';
 import * as ort from 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.mjs';
 import { createKroko, KrokoStream } from './kroko.js';
 import { KROKO_MODELS } from './kroko-models.js';
@@ -33,7 +34,7 @@ async function load(msg) {
   const get = async (k) => new Uint8Array(await fetchCached(CACHE, cfg.repo + FILES[k], cfg.sizes[k], (loaded, total, status) => self.postMessage({ type: 'progress', file: label(k), loaded, total, status }), 2e6));
   const files = { tokens: new TextDecoder().decode(await get('tokens')) };
   for (const k of ['decoder', 'joiner', 'encoder']) files[k] = await get(k);
-  self.postMessage({ type: 'status', message: 'Preparando el modelo…' });
+  self.postMessage({ type: 'status', message: ui('Preparando el modelo…') });
   // Con varios hilos, los auxiliares esperan dormidos en vez de girar: en un portátil de 2 núcleos, girar le quitaría
   // CPU al otro modelo.
   const sessionOptions = threads > 1 ? { extra: { session: { intra_op: { allow_spinning: '0' } } } } : {};

@@ -745,3 +745,11 @@ body:not([data-boot="true"]) .boot { display: none; }
 .win-files.tall.zip { padding-bottom: 110px; }
 .intro-steps button { line-height: 1.25; }
 .boot[data-state="waiting"] .boot-total { display: none; }
+
+/* Idioma de la interfaz (Español / English), también en la pantalla de inicio y en el pie de la portada. */
+.seg.ui-lang.sm { display: inline-flex; flex: none; padding: 3px; border-radius: 10px; }
+.seg.ui-lang.sm button { flex: none; min-height: 30px; padding: 3px 12px; font-size: 13px; }
+.boot-head .ui-lang { margin-left: auto; align-self: flex-start; }
+.cover-foot .ui-lang { margin: 10px auto 0; }
+.cover-foot { text-align: center; }
+@media (max-width: 560px) { .boot-head { flex-wrap: wrap; } .boot-head .boot-logo { order: -2; } .boot-head .ui-lang { order: -1; align-self: center; } }

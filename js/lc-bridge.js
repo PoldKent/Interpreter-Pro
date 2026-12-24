@@ -34,6 +34,8 @@
 //   { type: 'lc', lang: 'en'|'es', text, baseline }               texto completo de una ventana, cuando cambia;
 //                                                                 baseline: el que ya tenía al empezar la sesión
 
+import { uiParts } from './i18n.js';
+
 export class LcBridge {
   constructor() {
     this.view = (typeof window !== 'undefined' && window.chrome && window.chrome.webview) || null;
@@ -61,7 +63,7 @@ export class LcBridge {
     if (m.type === 'sys-pcm') {
       if (this.onPcm) this.onPcm(m.d);
     } else if (m.type === 'sys-status') {
-      if (this.onSys) this.onSys(m.state, m.detail || '');
+      if (this.onSys) this.onSys(m.state, uiParts(m.detail));
     } else if (m.type === 'sys-devices') {
       if (this.onOutputs) this.onOutputs(m.devices);
     } else if (m.type === 'audio-info') {
@@ -72,7 +74,7 @@ export class LcBridge {
     } else if (m.type === 'float-closed') {
       if (this.onFloatClosed) this.onFloatClosed(m.win || '');
     } else if (m.type === 'upd') {
-      const u = { state: m.state, version: m.version || '', url: m.url || '', detail: m.detail || '' };
+      const u = { state: m.state, version: m.version || '', url: m.url || '', detail: uiParts(m.detail) };
       // Solo «ready» y «manual» son avisos de versión nueva; los demás son el progreso de «Buscar actualizaciones».
       if (u.state === 'ready' || u.state === 'manual') this.update = u;
       if (this.onUpdate) this.onUpdate(this.update);
@@ -80,7 +82,7 @@ export class LcBridge {
     } else if (m.type === 'lc' && (m.lang === 'en' || m.lang === 'es')) {
       if (this.onText) this.onText(m.lang, String(m.text || ''), performance.now(), !!m.baseline);
     } else if (m.type === 'lc-status') {
-      this.state = m.state; this.detail = m.detail || '';
+      this.state = m.state; this.detail = uiParts(m.detail);
       if (this.onStatus) this.onStatus(this.state, this.detail);
     } else if (m.type === 'lc-hello') {
       this.info = { version: m.version || '', liveCaptions: !!m.liveCaptions, loopback: !!m.loopback, floating: !!m.floating, outputs: !!m.outputs, audioInfo: !!m.audioInfo, oneLang: !!m.oneLang, twoFloats: !!m.twoFloats };

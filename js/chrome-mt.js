@@ -7,6 +7,7 @@
 // desde un botón y, mientras los dos sentidos no estén descargados, la aplicación sigue con Firefox Translations.
 // Misma interfaz que LocalMT (js/local-mt.js): translate(texto, de, a).
 
+import { ui } from './i18n.js';
 const DIRS = [['en', 'es'], ['es', 'en']];
 const has = () => typeof self !== 'undefined' && 'Translator' in self;
 
@@ -31,7 +32,7 @@ export class ChromeMT {
   // Llamar directamente desde el manejador del clic, sin ningún await antes. Pide los dos sentidos a la vez; si
   // Chrome solo acepta uno, el botón queda visible para el segundo.
   prepare(onProgress = () => {}) {
-    if (!has()) return Promise.reject(new Error('Este navegador no tiene el traductor integrado.'));
+    if (!has()) return Promise.reject(new Error(ui('Este navegador no tiene el traductor integrado.')));
     const jobs = DIRS.filter(([a]) => !this.tr[a]).map(([a, b]) => self.Translator.create({
       sourceLanguage: a, targetLanguage: b,
       monitor: (m) => m.addEventListener('downloadprogress', (e) => onProgress(Math.round(e.loaded * 100))),

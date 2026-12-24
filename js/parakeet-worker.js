@@ -3,6 +3,7 @@
 // En la llamada real de prueba cometió la mitad de errores que Moonshine y que Whisper small.
 // Con aislamiento de origen (ver coi-sw.js) usa varios núcleos de la CPU.
 
+import { ui } from './i18n.js';
 import * as ort from 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.mjs';
 import { createParakeet, transcribePhrase } from './parakeet.js';
 import { fetchCached, downloadToCache, downloadInfo } from './download.js';
@@ -29,7 +30,7 @@ async function load({ threads }) {
   const get = async (k) => new Uint8Array(await fetchFile(k));
   const files = { tokens: new TextDecoder().decode(await get('tokens')) };
   for (const k of ['decoder', 'joiner', 'encoder']) files[k] = await get(k);
-  self.postMessage({ type: 'status', message: 'Preparando el modelo…' });
+  self.postMessage({ type: 'status', message: ui('Preparando el modelo…') });
   model = await createParakeet(ort, files);
   files.encoder = files.decoder = files.joiner = null; // ONNX Runtime ya tiene su propia copia
   await model.transcribe(new Float32Array(16000));

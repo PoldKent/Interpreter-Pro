@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Interpreter Pro · Ayuda</title>
+<!-- Versión en inglés: help.html (los mismos temas y anclas). -->
 <!-- Cada aviso de la aplicación enlaza aquí («Cómo solucionarlo») con el ancla de su sección (ayuda.html#descarga…).
      Cada tema está plegado: a la vista, solo lo esencial (qué pasa, qué hace la aplicación sola, qué puede hacer
      usted); los detalles técnicos, en «Más detalles». El ancla abre su tema; el buscador filtra los temas. -->
@@ -41,7 +42,7 @@
 </head>
 <body>
 <h1>Ayuda</h1>
-<p class="intro">Pulse un tema para verlo. Los avisos de la aplicación traen aquí directamente.</p>
+<p class="intro">Pulse un tema para verlo. Los avisos de la aplicación traen aquí directamente. · <a href="help.html" lang="en" hreflang="en" id="otro-idioma">English</a></p>
 <input id="buscar" type="search" placeholder="Buscar en la ayuda (por ejemplo: tarjeta gráfica, VB-Cable, traducción)" aria-label="Buscar en la ayuda">
 
 <h2 data-grupo>Uso</h2>
@@ -268,6 +269,9 @@
     const t = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
     if (t && t.matches('details.tema')) { t.open = true; t.scrollIntoView({ block: 'start' }); }
   }
+  // El enlace al otro idioma lleva al mismo tema.
+  const otro = document.getElementById('otro-idioma');
+  otro.addEventListener('click', () => { otro.hash = location.hash; });
   addEventListener('hashchange', abrirAncla);
   abrirAncla();
   const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');

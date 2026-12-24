@@ -1,8 +1,9 @@
 // Cuándo y por qué se atrasa el motor durante una prueba larga (prueba.html). La carga media no lo muestra: un equipo
 // puede ir desahogado diez minutos y quedarse 7 s atrás en un solo momento. Sin navegador, para poder probarlo.
+import { dec } from './i18n.js';
 import { PressureName } from './slowdown.js';
 
-const num = (x, d) => x.toFixed(d).replace('.', ',');
+const num = (x, d) => dec(x.toFixed(d));
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
 const BLOCK_S = 1.28;

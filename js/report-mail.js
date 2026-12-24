@@ -6,13 +6,14 @@
 //      porque los enlaces mailto: largos fallan en algunos programas de correo).
 // Además se ofrece abrirlo en Gmail, para quien usa el correo en el navegador y no tiene un programa de correo.
 
+import { ui } from './i18n.js';
 export const REPORT_EMAIL = 'pol.d.kent@gmail.com';
 const MAX_BODY = 1800; // caracteres del informe dentro del enlace
 
 function bodyOf(text, file) {
-  const intro = 'Hola:\n\nAdjunto el informe de la prueba de Interpreter Pro.\n\n';
+  const intro = ui('Hola:\n\nAdjunto el informe de la prueba de Interpreter Pro.\n\n');
   if (text.length <= MAX_BODY) return intro + text;
-  return intro + `El informe completo se descargó en el archivo «${file}» y se copió al portapapeles: adjunte el archivo o pegue el informe aquí (Ctrl + V).\n\nInicio del informe:\n\n${text.slice(0, MAX_BODY)}\n…`;
+  return intro + ui`El informe completo se descargó en el archivo «${file}» y se copió al portapapeles: adjunte el archivo o pegue el informe aquí (Ctrl + V).\n\nInicio del informe:\n\n${text.slice(0, MAX_BODY)}\n…`;
 }
 
 export function mailtoUrl(subject, text, file) {
@@ -40,19 +41,19 @@ export async function sendReport({ subject, text, file, type = 'text/plain', gma
   saveFile(file, text, type);
   let copied = false;
   try {
-    await Promise.race([navigator.clipboard.writeText(text), new Promise((_, no) => setTimeout(() => no(new Error('sin respuesta')), 1500))]);
+    await Promise.race([navigator.clipboard.writeText(text), new Promise((_, no) => setTimeout(() => no(new Error(ui('sin respuesta'))), 1500))]);
     copied = true;
   } catch (e) { /* sin permiso para el portapapeles */ }
-  return `Se abrió un correo nuevo para ${REPORT_EMAIL}. Adjunte el archivo «${file}» (está en la carpeta Descargas)${copied ? ' o pegue el informe, que ya está copiado' : ''} y pulse Enviar.`
-    + (gmail ? '' : ' Si no se abrió ningún programa de correo, pulse «Abrir en Gmail».');
+  return ui`Se abrió un correo nuevo para ${REPORT_EMAIL}. Adjunte el archivo «${file}» (está en la carpeta Descargas)${copied ? ui(' o pegue el informe, que ya está copiado') : ''} y pulse Enviar.`
+    + (gmail ? '' : ui(' Si no se abrió ningún programa de correo, pulse «Abrir en Gmail».'));
 }
 
 // Botones «Enviar por correo» y «Abrir en Gmail» con su aviso, dentro de `box`. `get()` devuelve
 // { subject, text, file, type } en el momento del clic.
 export function mountReportMail(box, get) {
   box.classList.add('mail-box');
-  box.innerHTML = `<button type="button" data-mail="app">Enviar por correo</button>
-    <button type="button" data-mail="gmail">Abrir en Gmail</button>
+  box.innerHTML = `<button type="button" data-mail="app">${ui`Enviar por correo`}</button>
+    <button type="button" data-mail="gmail">${ui`Abrir en Gmail`}</button>
     <p class="nota mail-st" role="status" hidden></p>`;
   const st = box.querySelector('.mail-st');
   box.addEventListener('click', async (e) => {
@@ -60,7 +61,7 @@ export function mountReportMail(box, get) {
     if (!b) return;
     const r = get();
     st.hidden = false;
-    if (!r || !r.text) { st.textContent = 'Todavía no hay ningún informe. Termine primero la prueba.'; return; }
+    if (!r || !r.text) { st.textContent = ui('Todavía no hay ningún informe. Termine primero la prueba.'); return; }
     st.textContent = await sendReport({ ...r, gmail: b.dataset.mail === 'gmail' });
   });
 }

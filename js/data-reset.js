@@ -11,6 +11,7 @@
 // - El service worker de esta carpeta (coi-sw.js); se vuelve a instalar al abrir la página.
 // La caché HTTP general del navegador no es accesible desde una página web: se vacía desde el propio navegador.
 
+import { ui } from './i18n.js';
 import { DB_NAME, listSessions } from './sessions.js';
 
 const OWN_CACHE = /^interpreter-pro/;
@@ -103,7 +104,7 @@ function deleteDatabase(name) {
 // Borra todo. Devuelve { ok, problems: [texto] }. `onStep(texto)` informa del progreso.
 export async function wipeAppData(onStep = () => {}) {
   const problems = [];
-  onStep('Borrando los modelos descargados…');
+  onStep(ui('Borrando los modelos descargados…'));
   try {
     const entries = await ownCacheEntries();
     const whole = new Set(entries.filter((e) => OWN_CACHE.test(e.name)).map((e) => e.name));
@@ -118,14 +119,14 @@ export async function wipeAppData(onStep = () => {}) {
     }
   } catch (e) {
     console.warn('No se pudieron borrar los modelos:', e);
-    problems.push('los modelos descargados');
+    problems.push(ui('los modelos descargados'));
   }
 
-  onStep('Borrando el historial y los registros…');
-  if (!await deleteDatabase(DB_NAME)) problems.push('los registros (cierre las demás pestañas de la aplicación e inténtelo de nuevo)');
+  onStep(ui('Borrando el historial y los registros…'));
+  if (!await deleteDatabase(DB_NAME)) problems.push(ui('los registros (cierre las demás pestañas de la aplicación e inténtelo de nuevo)'));
 
-  onStep('Borrando los ajustes…');
-  try { for (const k of ownKeys(localStorage)) localStorage.removeItem(k); } catch (e) { problems.push('los ajustes'); }
+  onStep(ui('Borrando los ajustes…'));
+  try { for (const k of ownKeys(localStorage)) localStorage.removeItem(k); } catch (e) { problems.push(ui('los ajustes')); }
   try {
     for (const k of ownKeys(sessionStorage)) sessionStorage.removeItem(k);
     // Permite que la página vuelva a instalar su service worker y se recargue una vez (ver index.html).

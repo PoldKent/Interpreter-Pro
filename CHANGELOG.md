@@ -2,6 +2,15 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.27.0] - 2026-12-24
+
+### Interpreter Pro también en inglés
+- **Nuevo selector «Español | English»** en la pantalla de inicio, al pie de la portada y al final de Ajustes. Cambia los menús, los avisos, las guías, la ayuda y la página de pruebas. La elección se recuerda.
+- El español sigue siendo el idioma predeterminado, y el selector **no cambia el idioma que se transcribe**: eso se elige, como antes, con ES, EN o Ambos en la barra superior.
+- Si se cambia durante una sesión, no la interrumpe: se aplica al volver a abrir la página.
+- Ayuda en inglés (`help.html`), con los mismos temas, y guía de uso en inglés (`README.en.md`).
+- El informe técnico completo de la página de pruebas sigue en español.
+
 ## [1.26.0] - 2026-12-23
 
 ### Al finalizar se ve solo la sesión que acaba de terminar

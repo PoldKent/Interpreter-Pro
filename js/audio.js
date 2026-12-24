@@ -1,5 +1,6 @@
 // Captura de audio (micrófono, sistema o pestaña) a 16 kHz y corte en frases con un detector de voz por energía.
 
+import { ui } from './i18n.js';
 import { NATIVE, isNative } from './native-audio.js';
 import { Leveler } from './level.js';
 
@@ -43,7 +44,7 @@ async function rnnoiseWasm() {
   if (!nsWasm) {
     const simd = WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]));
     nsWasm = fetch(new URL(simd ? 'rnnoise_simd.wasm' : 'rnnoise.wasm', NS_BASE)).then((r) => {
-      if (!r.ok) throw new Error('No se pudo cargar la reducción de ruido.');
+      if (!r.ok) throw new Error(ui('No se pudo cargar la reducción de ruido.'));
       return r.arrayBuffer();
     }).catch((e) => { nsWasm = null; throw e; });
   }
@@ -76,7 +77,7 @@ export async function denoiseSamples(samples) {
   let eIn = 0, eOut = 0;
   for (let i = 0; i < samples.length; i++) eIn += samples[i] * samples[i];
   for (let i = 0; i < out48.length; i += 3) eOut += out48[i] * out48[i];
-  if (eIn > 0 && eOut < eIn * 1e-6) throw new Error('el filtro de ruido no llegó a cargarse');
+  if (eIn > 0 && eOut < eIn * 1e-6) throw new Error(ui('el filtro de ruido no llegó a cargarse'));
   const back = new OfflineAudioContext(1, samples.length, SR);
   const b48 = back.createBuffer(1, out48.length, 48000);
   b48.copyToChannel(out48, 0);
@@ -139,7 +140,7 @@ registerProcessor('tap', Tap);
 // cancel (se cerró el selector), window/tab/noaudio (se compartió sin sonido), blocked (el sistema lo impidió),
 // gesture (el navegador no abrió el selector), unsupported (el navegador no lo permite).
 export function shareFail(reason, cause) {
-  const e = new Error('No se compartió el audio del sistema.');
+  const e = new Error(ui('No se compartió el audio del sistema.'));
   e.name = 'ShareError';
   e.reason = reason;
   if (cause) e.cause = cause;
@@ -299,13 +300,13 @@ export class AudioCapture {
     this.sysLabel = '';
     if ((source === 'system' || source === 'both') && isNative(sysDeviceId)) {
       // Los altavoces de Windows, directamente, a través del programa para Windows (js/native-audio.js).
-      if (!this.native || !this.native.available) throw new Error('Los altavoces de Windows solo se pueden escuchar directamente desde el programa Interpreter Pro para Windows.');
+      if (!this.native || !this.native.available) throw new Error(ui('Los altavoces de Windows solo se pueden escuchar directamente desde el programa Interpreter Pro para Windows.'));
       const s = await this.native.open(sysDeviceId);
       this.sysLabel = this.native.label;
       streams.push({ kind: 'system', stream: s });
     } else if ((source === 'system' || source === 'both') && sysDeviceId && sysDeviceId !== DISPLAY) {
       if (source === 'both' && sysDeviceId === micDeviceId) {
-        throw new Error('El micrófono y el audio del sistema corresponden al mismo dispositivo. Seleccione otro en Ajustes.');
+        throw new Error(ui('El micrófono y el audio del sistema corresponden al mismo dispositivo. Seleccione otro en Ajustes.'));
       }
       const s = await navigator.mediaDevices.getUserMedia({
         audio: { deviceId: { exact: sysDeviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },

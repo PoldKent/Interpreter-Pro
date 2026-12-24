@@ -4,6 +4,7 @@
 // página (vendor/bergamot/models, copiados por .github/workflows/modelos-traduccion.yml), se descargan la primera vez
 // que se usan y quedan guardados en el equipo (caché «interpreter-pro-traduccion-v1»).
 
+import { ui } from './i18n.js';
 import { LatencyOptimisedTranslator, TranslatorBacking } from '../vendor/bergamot/translator.js';
 
 const BASE = new URL('../vendor/bergamot/models/', import.meta.url);
@@ -64,7 +65,7 @@ class Backing extends TranslatorBacking {
     let blob = new Blob(parts);
     if (url.endsWith('.gz')) blob = await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
     const buf = await blob.arrayBuffer();
-    if (checksum && (await sha256Hex(buf)) !== checksum) throw new Error(`Huella incorrecta: ${url}`);
+    if (checksum && (await sha256Hex(buf)) !== checksum) throw new Error(ui`Huella incorrecta: ${url}`);
     if (cache) { try { await cache.put(key, new Response(buf.slice(0))); } catch (e) { /* disco lleno */ } }
     return buf;
   }
@@ -131,7 +132,7 @@ export class LocalMT {
   // Las frases se traducen de una en una y en orden (el traductor de baja latencia descarta las que esperan).
   translate(text, from, to) {
     const gen = this.gen;
-    const stopped = () => Object.assign(new Error('traductor detenido'), { cancelled: true });
+    const stopped = () => Object.assign(new Error(ui('traductor detenido')), { cancelled: true });
     const run = async () => {
       if (gen !== this.gen) throw stopped();
       this.start();

@@ -1,6 +1,7 @@
 // Parte «Subtítulos» de la página de pruebas (prueba.html, dirigida por js/bench-page.js): mide el motor
 // web de Interpreter Pro sobre un audio de referencia y arma su parte del informe para comparar con Live Captions en el mismo equipo. El audio predeterminado es el mismo
 // que reproduce el programa de Windows para Live Captions, de modo que las dos medidas sean comparables.
+import { ui, dec, workerOpts } from './i18n.js';
 import { MOBILE, BIG_MODELS, PHONE_KROKO } from './device.js';
 import { REFERENCIA, REFERENCIA_EXIGENTE } from './bench-ref.js';
 
@@ -18,9 +19,9 @@ import { LcCapture, referenceSegments } from './bench-lc.js';
 import { audioRoute } from './audio-route.js';
 
 const $ = (id) => document.getElementById(id);
-const pct = (x) => (x * 100).toFixed(1).replace('.', ',') + ' %';
-const num = (x) => (x == null ? '—' : String(x).replace('.', ','));
-const secs = (x) => (x == null ? '—' : x.toFixed(2).replace('.', ',') + ' s');
+const pct = (x) => dec((x * 100).toFixed(1)) + ' %';
+const num = (x) => (x == null ? '—' : dec(x));
+const secs = (x) => (x == null ? '—' : dec(x.toFixed(2)) + ' s');
 // Igual que main.js: hasta 1,5 s por frase de prueba, corrección normal; hasta 8 s, corrección diferida (llega unos
 // segundos después de la frase); más, la app no usaría la tarjeta gráfica.
 const SLOW_GPU_MS = 1500;
@@ -149,7 +150,7 @@ function readPcm16k(buf) {
 
 export async function loadReferenceAudio(prueba = state.prueba) {
   const res = await fetch(PRUEBAS[prueba].ref.archivo, { cache: 'no-store' });
-  if (!res.ok) throw new Error('no se pudo cargar el audio de referencia');
+  if (!res.ok) throw new Error(ui('no se pudo cargar el audio de referencia'));
   const buf = await res.arrayBuffer();
   return readPcm16k(buf) || decodeTo16k(buf);
 }
@@ -185,12 +186,12 @@ export async function runPrecision(signal = null) {
       files[m.file] = m;
       const loaded = Object.values(files).reduce((a, f) => a + (f.loaded || 0), 0);
       const total = Object.values(files).reduce((a, f) => a + (f.total || 0), 0);
-      if (total) { bar.style.width = (loaded / total * 30).toFixed(0) + '%'; setStatus(`Descargando los modelos… ${(loaded / 1e6).toFixed(0)} de ${(total / 1e6).toFixed(0)} MB`); }
+      if (total) { bar.style.width = (loaded / total * 30).toFixed(0) + '%'; setStatus(ui`Descargando los modelos… ${(loaded / 1e6).toFixed(0)} de ${(total / 1e6).toFixed(0)} MB`); }
     } else if (m.type === 'status') setStatus(m.message);
   };
   const onProgress = (frac, partial) => {
     bar.style.width = (30 + frac * 70).toFixed(0) + '%';
-    setStatus(`Midiendo en tiempo real (${Math.round(frac * 100)} % del audio). Mantenga esta pestaña a la vista y no use el equipo mientras tanto.`);
+    setStatus(ui`Midiendo en tiempo real (${Math.round(frac * 100)} % del audio). Mantenga esta pestaña a la vista y no use el equipo mientras tanto.`);
     $('parcial').textContent = partial.slice(-400);
   };
   if (!state.audio) state.audio = await loadReferenceAudio();
@@ -202,27 +203,27 @@ export async function runPrecision(signal = null) {
   state.mix = { music: state.music && level != null ? `${state.musicName}, ${$('musica-nivel').selectedOptions[0].textContent}` : '', clean: $('limpiar').checked };
   let feed = null;
   if (state.mix.clean) {
-    setStatus('Aplicando la reducción de ruido al audio…');
+    setStatus(ui('Aplicando la reducción de ruido al audio…'));
     try { feed = await denoiseSamples(audio); }
-    catch (err) { throw new Error('no se pudo aplicar la reducción de ruido: ' + (err && err.message || err)); }
+    catch (err) { throw new Error(ui('no se pudo aplicar la reducción de ruido: ') + (err && err.message || err)); }
   }
   state.segments = segments;
   state.lc = null; state.lcError = '';
   // Dentro del programa de Windows 11: Live Captions oye el mismo audio, a la vez.
   let withLc = state.lcOk && $('con-lc').checked;
   if (withLc) {
-    setStatus('Abriendo las dos Live Captions de Windows (inglés y español)…');
+    setStatus(ui('Abriendo las dos Live Captions de Windows (inglés y español)…'));
     lc.reset();
     const err = await lc.start();
     if (err) { state.lcError = err; withLc = false; }
   }
-  setStatus('Descargando y preparando los modelos…');
+  setStatus(ui('Descargando y preparando los modelos…'));
   // El búfer se usa durante la medición; se recarga al terminar para una segunda pasada.
   state.audio = null;
   // Ruta del audio (v1.4.3): con el audio de la prueba sonando, para ver por qué salida suena y qué oye Live Captions.
   state.route = null;
   const routeTimer = new Promise((r) => setTimeout(r, withLc ? 15000 : 0));
-  const routeP = routeTimer.then(() => audioRoute({ settings: savedSettings(), bridge: lc.bridge, ms: withLc ? 2000 : 0 })).catch((e) => ({ lines: ['No se pudo comprobar: ' + (e && e.message || e)], warnings: [] }));
+  const routeP = routeTimer.then(() => audioRoute({ settings: savedSettings(), bridge: lc.bridge, ms: withLc ? 2000 : 0 })).catch((e) => ({ lines: [ui('No se pudo comprobar: ') + (e && e.message || e)], warnings: [] }));
   try {
     state.result = await runLive({ audio, feed, segments, onLoad, onProgress, collectAudio: gpu && segments.length > 0, play: withLc, signal });
     if (withLc) state.lc = lc.analyze({ start: state.result.start, krokoWords: state.result.krokoWords, segments });
@@ -244,9 +245,9 @@ export async function runPrecision(signal = null) {
 // Perfil con tarjeta gráfica: Whisper large-v3-turbo vuelve a transcribir cada frase en la GPU y, mediante la misma
 // decisión que la app (bench-choose), sustituye a Kroko cuando coincide. Devuelve el WER corregido y la velocidad.
 async function correctPass(corr) {
-  setStatus('Perfil con tarjeta gráfica: preparando Whisper large-v3-turbo (la primera vez descarga ~1,4 GB)…');
+  setStatus(ui('Perfil con tarjeta gráfica: preparando Whisper large-v3-turbo (la primera vez descarga ~1,4 GB)…'));
   const bar = $('barra');
-  const asr = new Worker('js/asr-worker.js', { type: 'module' });
+  const asr = new Worker('js/asr-worker.js', workerOpts());
   try { return await correctWith(asr, corr, bar); } finally { asr.terminate(); }
 }
 async function correctWith(asr, corr, bar) {
@@ -262,12 +263,12 @@ async function correctWith(asr, corr, bar) {
         const loaded = Object.values(files).reduce((a, f) => a + (f.loaded || 0), 0);
         const total = Object.values(files).reduce((a, f) => a + (f.total || 0), 0);
         if (total) bar.style.width = (loaded / total * 100).toFixed(0) + '%';
-        if (total) setStatus(`Perfil con tarjeta gráfica: descargando Whisper… ${(loaded / 1e6).toFixed(0)} de ${(total / 1e6).toFixed(0)} MB (solo la primera vez)`);
-      } else if (m.type === 'status') { setStatus('Perfil con tarjeta gráfica: ' + m.message); }
+        if (total) setStatus(ui`Perfil con tarjeta gráfica: descargando Whisper… ${(loaded / 1e6).toFixed(0)} de ${(total / 1e6).toFixed(0)} MB (solo la primera vez)`);
+      } else if (m.type === 'status') { setStatus(ui('Perfil con tarjeta gráfica: ') + m.message); }
       else if (m.type === 'ready') resolve(m);
       else if (m.type === 'error') reject(new Error(m.message + (m.download && m.download.message ? ' — ' + m.download.message : '')));
     };
-    asr.onerror = (ev) => reject(new Error(ev.message || 'no se pudo iniciar Whisper'));
+    asr.onerror = (ev) => reject(new Error(ev.message || ui('no se pudo iniciar Whisper')));
     const threads = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 2) - 1));
     asr.postMessage({ type: 'load', modelKey: 'turbo', devicePref: 'webgpu', lang: 'auto', threads });
   });
@@ -282,7 +283,7 @@ async function correctWith(asr, corr, bar) {
   const compute = [];
   for (let i = 0; i < corr.length; i++) {
     const ph = corr[i];
-    setStatus(`Perfil con tarjeta gráfica: corrigiendo con Whisper… frase ${i + 1} de ${corr.length}`);
+    setStatus(ui`Perfil con tarjeta gráfica: corrigiendo con Whisper… frase ${i + 1} de ${corr.length}`);
     bar.style.width = (i / corr.length * 100).toFixed(0) + '%';
     const hint = ph.hint && ph.hint.text && ph.hint.text.trim().split(/\s+/).length >= 3 ? ph.hint.lang : undefined;
     const audio = ph.audio instanceof Float32Array ? ph.audio : new Float32Array(ph.audio);
@@ -330,7 +331,7 @@ function correctionBlock() {
   }
   if (c.error) return `\nPRECISIÓN · CON tarjeta gráfica (Whisper): no se pudo medir (${c.error}).\n`;
   if (c.noGpu) return `\nPRECISIÓN · CON tarjeta gráfica (Whisper): Whisper no se ejecutó en la tarjeta gráfica (WebGPU no disponible en el proceso del modelo); la app usaría solo Kroko.\n`;
-  const warm = c.warmMs != null ? (c.warmMs / 1000).toFixed(1).replace('.', ',') + ' s' : '—';
+  const warm = c.warmMs != null ? dec((c.warmMs / 1000).toFixed(1)) + ' s' : '—';
   const nota = c.slow
     ? `  NOTA: la tarjeta gráfica tardó ${warm} en una frase de prueba (más de 8 s), así que en uso real la app NO la usaría; estas cifras son solo de referencia.`
     : c.deferred ? `  NOTA: la tarjeta gráfica tardó ${warm} en una frase de prueba (entre 1,5 y 8 s): en uso real corrige en modo diferido (la frase de Kroko se ve al momento y Whisper la corrige en su sitio unos segundos después).`
@@ -340,7 +341,7 @@ PRECISIÓN · CON tarjeta gráfica (Kroko en vivo + corrección de Whisper large
   Global:  ${pct(c.wer.global.rate)}  (${c.wer.global.dist} errores en ${c.wer.global.refWords} palabras)
   Inglés:  ${pct(c.wer.en.rate)}
   Español: ${pct(c.wer.es.rate)}
-  Velocidad de Whisper: factor de tiempo real ${num(c.rtf)}, prueba inicial de la tarjeta gráfica ${warm}${c.parts ? ` (${Object.entries(c.parts).map(([k, v]) => `${k} ${(v / 1000).toFixed(2).replace('.', ',')}`).join(' · ')} s)` : ''}
+  Velocidad de Whisper: factor de tiempo real ${num(c.rtf)}, prueba inicial de la tarjeta gráfica ${warm}${c.parts ? ` (${Object.entries(c.parts).map(([k, v]) => `${k} ${dec((v / 1000).toFixed(2))}`).join(' · ')} s)` : ''}
 ${nota ? nota + '\n' : ''}`;
 }
 
@@ -445,37 +446,37 @@ export async function initPrecision(machine, onReady) {
   for (const r of document.querySelectorAll('input[name=prueba]')) r.onchange = async () => {
     if (!r.checked) return;
     state.prueba = r.value; state.audioName = 'referencia'; state.audio = null; $('propio').hidden = true;
-    onReady(false); setStatus('Cargando el audio de la prueba…');
-    try { state.audio = await loadReferenceAudio(); setStatus('Listo.'); onReady(true); }
-    catch (e) { setStatus('No se pudo cargar el audio de la prueba: ' + e.message); }
+    onReady(false); setStatus(ui('Cargando el audio de la prueba…'));
+    try { state.audio = await loadReferenceAudio(); setStatus(ui('Listo.')); onReady(true); }
+    catch (e) { setStatus(ui('No se pudo cargar el audio de la prueba: ') + e.message); }
   };
   $('elegir').onclick = () => $('archivo').click();
   $('elegir-musica').onclick = () => $('archivo-musica').click();
   $('archivo-musica').onchange = async (e) => {
     const f = e.target.files[0];
     if (!f) return;
-    $('musica-nombre').textContent = 'Cargando…';
+    $('musica-nombre').textContent = ui('Cargando…');
     try {
       state.music = await decodeTo16k(await f.arrayBuffer());
       state.musicName = f.name;
       $('musica-nombre').textContent = `${f.name} (${Math.round(state.music.length / 16000)} s)`;
       if ($('musica-nivel').value === 'no') $('musica-nivel').value = 'media';
-    } catch (err) { state.music = null; $('musica-nombre').textContent = 'No se pudo leer la música: ' + err.message; }
+    } catch (err) { state.music = null; $('musica-nombre').textContent = ui('No se pudo leer la música: ') + err.message; }
   };
   $('archivo').onchange = async (e) => {
     const f = e.target.files[0];
     if (!f) return;
-    setStatus('Cargando su audio…');
+    setStatus(ui('Cargando su audio…'));
     try {
       const fb = await f.arrayBuffer();
       state.audio = readPcm16k(fb) || await decodeTo16k(fb);
       state.ownAudio = state.audio; state.audioName = f.name;
       $('propio').hidden = false;
       onReady(true);
-      setStatus(`Audio propio cargado: ${f.name} (${Math.round(state.audio.length / 16000)} s). Pegue abajo el texto correcto si quiere medir también la precisión.${state.music && MUSIC_LEVELS[$('musica-nivel').value] != null ? ' Atención: la música de fondo elegida también se mezclará con su audio; para medirlo tal como es, elija «sin música».' : ''}`);
+      setStatus(ui`Audio propio cargado: ${f.name} (${Math.round(state.audio.length / 16000)} s). Pegue abajo el texto correcto si quiere medir también la precisión.${state.music && MUSIC_LEVELS[$('musica-nivel').value] != null ? ui(' Atención: la música de fondo elegida también se mezclará con su audio; para medirlo tal como es, elija «sin música».') : ''}`);
     }
-    catch (err) { setStatus('No se pudo leer el audio: ' + err.message); }
+    catch (err) { setStatus(ui('No se pudo leer el audio: ') + err.message); }
   };
-  try { state.audio = await loadReferenceAudio(); setStatus('Listo.'); onReady(true); }
-  catch (e) { setStatus('No se pudo cargar el audio de referencia. Puede usar su propio audio: ' + e.message); }
+  try { state.audio = await loadReferenceAudio(); setStatus(ui('Listo.')); onReady(true); }
+  catch (e) { setStatus(ui('No se pudo cargar el audio de referencia. Puede usar su propio audio: ') + e.message); }
 }

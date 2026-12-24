@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const GROUPS = [
-  ['pruebas/reglas', 'dictado/reglas', 'idioma/etiquetas', 'traduccion/usted'],
+  ['pruebas/reglas', 'dictado/reglas', 'idioma/etiquetas', 'traduccion/usted', 'interfaz/claves', 'interfaz/navegador'],
   ['subtitulos/ajustes', 'subtitulos/historial', 'subtitulos/idiomas', 'subtitulos/muchas', 'subtitulos/orden', 'subtitulos/registros'],
   ['subtitulos/sesion', 'volumen/navegador', 'pruebas/celular'],
 ];

@@ -96,6 +96,17 @@ for (const n of [1, 2]) {
   check(out[0] === v[0], 'con el micrófono solo no se toca nada');
 }
 
+// 1d. Conversación sin pausas con el equipo 36 dB más bajo: el volumen que se le da no sube y baja mientras se habla.
+{
+  const b = fs.readFileSync(path.join(ROOT, 'audio/prueba-exigente.wav')), N = 480;
+  const v = Float32Array.from(new Int16Array(b.buffer.slice(b.byteOffset + 44, b.byteOffset + 44 + 180 * 32000)), (x) => x / 32768 / 63);
+  const lev = new Leveler(2, 16000), out = new Float32Array(N), g = [];
+  for (let i = 0; i + N <= v.length; i += N) { lev.mix([new Float32Array(N), v.subarray(i, i + N)], N, out); if (i > 10 * 16000) g.push(lev.src[1].gain); }
+  g.sort((x, y) => x - y);
+  const swing = g[Math.floor(g.length * 0.95)] / g[Math.floor(g.length * 0.05)];
+  check(swing < 2.5, `hablando sin pausas, el volumen del equipo varía ${swing.toFixed(1)} veces`);
+}
+
 // 2. La captura real (AudioCapture con su AudioWorklet).
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 const server = http.createServer((q, res) => {

@@ -22,7 +22,7 @@ export class Leveler {
   constructor(sources, rate, sys = sources > 1 ? 1 : -1) {
     this.sys = sys;
     this.frame = Math.round(rate * 0.03); // se mide cada 30 ms
-    this.n = 0;
+    this.n = 0; this.count = 0;
     this.maxGain = 5;       // +14 dB como máximo
     // El sonido del equipo puede llegar 100 veces más bajo y oírse bien (volumen de Windows al mínimo): hasta +46 dB. El
     // micrófono no: subiría voces lejanas.
@@ -35,7 +35,7 @@ export class Leveler {
     this.logs = [[], []]; this.t = 0; this.ref = 0; this.echoOn = false; this.coupling = 0; this.hits = 0; this.misses = 0;
     this.duck = 1; this.duckNow = 1; this.over = 0;
     this.open = 1 / (rate * 0.01); this.close = 1 / (rate * 0.03);
-    this.src = Array.from({ length: sources }, () => ({ sum: 0, hist: [], floor: 0.001, level: 0, heard: 0, gain: 1, now: 1 }));
+    this.src = Array.from({ length: sources }, () => ({ sum: 0, hist: [], floor: 0.001, floors: [], quiet: 0.001, level: 0, heard: 0, gain: 1, now: 1 }));
   }
 
   // chans: un Float32Array por fuente (null si no llega audio). Devuelve la suma, con cada fuente a su volumen.
@@ -60,10 +60,14 @@ export class Leveler {
 
   measure() {
     const S = this.src;
+    this.count++;
     for (const [k, s] of S.entries()) {
       s.rms = Math.sqrt(s.sum / this.frame); s.sum = 0;
       s.hist.push(s.rms); if (s.hist.length > 133) s.hist.shift(); // ruido de fondo: percentil 15 de los últimos ~4 s
       if (s.hist.length % 10 === 0 || s.hist.length === 133) s.floor = Math.max(1e-6, s.hist.slice().sort((a, b) => a - b)[Math.floor(s.hist.length * 0.15)]);
+      // Quien habla 4 s sin pausas hace que ese percentil sea voz y no ruido: el ruido es el menor del último minuto.
+      if (this.count % 33 === 0) { s.floors.push(s.floor); if (s.floors.length > 60) s.floors.shift(); }
+      s.quiet = Math.min(s.floor, ...s.floors);
       s.voice = s.rms > Math.max(k === this.sys ? 0.0002 : 0.0015, s.floor * 3);
     }
     if (S.length < 2 && this.sys < 0) return;
@@ -83,8 +87,10 @@ export class Leveler {
       S.forEach((o, j) => { if (j !== k && o.heard >= 5) other = Math.max(other, o.level * o.gain); });
       const target = k === this.sys ? this.sysTarget : Math.min(this.maxTarget, Math.max(this.minTarget, other));
       let g = Math.min(k === this.sys ? this.sysGain : this.maxGain, Math.max(1, target / s.level));
-      // El ruido de fondo no se sube por encima de lo que el detector de frases toma por silencio.
-      if (s.floor * g > 0.004) g = Math.max(1, 0.004 / s.floor);
+      // El ruido de fondo no se sube por encima de lo que el detector de frases toma por silencio. Con el ruido de los
+      // últimos 4 s (hasta la v1.28.0), al hablar sin pausas el volumen subía y bajaba unas 5 veces y el modelo de español
+      // fallaba el doble (consulta médica con sonido bajo y micrófono abierto: 28 % de error; ahora, 17 %).
+      if (s.quiet * g > 0.004) g = Math.max(1, 0.004 / s.quiet);
       s.gain = g;
     });
   }

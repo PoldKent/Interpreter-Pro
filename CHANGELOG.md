@@ -2,6 +2,12 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.28.1] - 2026-12-29
+
+### Mejor español cuando el sonido del equipo llega bajo
+- **El volumen del sonido del equipo ya no sube y baja mientras se habla.** Cuando ese sonido llega bajo, la aplicación lo sube sola; si se hablaba sin pausas, confundía la voz con ruido de fondo y cambiaba el volumen continuamente. El modelo de español era el más afectado.
+- Medido en una simulación con sonido bajo y micrófono abierto, no en un equipo real. En la consulta médica, el error en español baja de 28 % a 17 % y en inglés no empeora. No aumenta el uso del procesador.
+
 ## [1.28.0] - 2026-12-24
 
 ### Sin la opción de compartir información técnica

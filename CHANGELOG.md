@@ -2,6 +2,15 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.29.0] - 2026-12-30
+
+### Whisper corrige turnos completos (solo con tarjeta gráfica)
+- **Al acabar cada turno, Whisper vuelve a oírlo entero y corrige sus líneas.** Hasta ahora solo oía frases de unos 6 segundos, a veces cortadas a mitad de una idea. El texto en vivo aparece igual de rápido, y cada línea conserva su sitio y su hora.
+- Si Whisper se salta una frase, se conserva lo que oyó el modelo en vivo. Si añade varias palabras al final que ese modelo no oyó, se quitan.
+- Con mucho audio en espera, la tarjeta gráfica se reserva para las frases nuevas y los turnos se quedan como estaban.
+- Medido en una simulación con el modelo Whisper en el procesador, no en una tarjeta gráfica real. Error en español: consulta médica de 16,8 % a 14,1 %; prueba exigente de 11,6 % a 3,4 %; llamada de 13 minutos de 14,3 % a 9,1 %; prueba estándar de 4,1 % a 2,1 %. Error en inglés: consulta médica de 13,8 % a 10,5 %; exigente de 8,2 % a 8,5 %; estándar de 3,8 % a 1,3 %; llamada en inglés de 10,1 % a 5,1 %.
+- Sin tarjeta gráfica no cambia nada.
+
 ## [1.28.1] - 2026-12-29
 
 ### Mejor español cuando el sonido del equipo llega bajo

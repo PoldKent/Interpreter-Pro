@@ -13,6 +13,7 @@ import { DualStream, partPieces, SPLIT_SHIFT } from './kroko.js';
 import { Slowdown, placeOf, watchCpu } from './slowdown.js';
 import { formatDictation, midDictation } from './dictation.js';
 import { labelFor, accentedEnglish } from './text-lang.js';
+import { Turns, turnValid, restore, shareText } from './turns.js';
 import { clean, wordsOf, similarity, spokenLength, textOf, DISJOINT, SHORTER } from './phrase-text.js';
 import { audioRoute, loudOtherOutput } from './audio-route.js';
 import { krokoThreads, KROKO_MODELS } from './kroko-models.js';
@@ -641,6 +642,13 @@ class Engine {
     this.queue.unshift({ kind: 'parts', segment: id, audio, pieces });
     this.pump();
   }
+  // Turno completo (ver js/turns.js): va detrás de las frases. Si se acumulan, los turnos viejos se dejan como están.
+  submitTurn(id, audio, lang) {
+    const old = this.queue.filter((j) => j.turn);
+    if (old.length >= 2) { this.queue.splice(this.queue.indexOf(old[0]), 1); sentTurns.delete(old[0].segment); }
+    this.queue.push({ kind: 'parts', turn: true, segment: id, audio, pieces: [{ from: 0, to: audio.length, lang }] });
+    this.pump();
+  }
   // Segundos de audio de frases finales que esperan o se están procesando.
   backlog() {
     return this.queue.reduce((t, j) => t + (j.kind === 'final' ? j.audio.length / 16000 : 0), 0) + (this.busyFinal || 0);
@@ -936,7 +944,10 @@ const asr = {
   submitFinal(seg, audio, hint) {
     if (streaming()) {
       // La corrección se registra antes de cerrar la frase en Kroko, para que su versión la encuentre.
-      if (gpuProfile() && corrector.active() && corrector.wants(audio)) corrector.submit(seg, audio, hint);
+      if (gpuProfile() && corrector.active()) {
+        turns.hear(seg.id, audio.slice(), engines.kroko.phraseStart(seg));
+        if (corrector.wants(audio)) corrector.submit(seg, audio, hint);
+      }
       engines.kroko.endPhrase(seg);
       return;
     }
@@ -949,7 +960,7 @@ function showEngineInfo() {
   const el = $('engine-info');
   if (gpuProfile()) {
     const t = corrector.stats, n = t.whisper + t.kroko + t.skipped;
-    const share = n ? ui`; texto final de Whisper en ${t.whisper} de ${n} frases${t.skipped ? ui` (${t.skipped} sin tiempo para corregir)` : ''}` : '';
+    const share = n ? ui`; texto final de Whisper en ${t.whisper} de ${n} frases${t.skipped ? ui` (${t.skipped} sin tiempo para corregir)` : ''}${t.turns ? ui`; ${t.turns} turnos completos corregidos` : ''}` : '';
     const c = corrector.state === 'ready' ? ui`corrección con ${engineInfo.whisper}${corrector.mode === 'deferred' ? ui`, diferida (prueba: ${secs(corrector.testMs)} s por frase; ${partsText(corrector.parts)})` : ''}${share}`
       : corrector.state === 'loading' ? ui`corrección con la tarjeta gráfica: ${corrector.note || ui('preparando el modelo…')}`
       : corrector.state === 'testing' ? ui('corrección con la tarjeta gráfica: repitiendo la prueba de velocidad…')
@@ -1013,7 +1024,7 @@ const corrector = {
   why: '', note: '', reason: '', files: {}, lat: [], timer: 0, retried: 0, errors: 0, restarts: 0,
   // Frases de esta sesión: corregidas por Whisper, con Kroko porque Whisper no aportó nada válido, y sin corregir por
   // falta de tiempo (Información técnica).
-  stats: { whisper: 0, kroko: 0, skipped: 0 },
+  stats: { whisper: 0, kroko: 0, skipped: 0, turns: 0 },
   // fast: la corrección llega antes o poco después de la frase de Kroko. deferred: llega unos segundos después.
   mode: 'fast', testMs: 0, parts: null,
   lateLimit() { return this.mode === 'deferred' ? Math.max(LATE_MS, 3 * this.testMs + 2000) : LATE_MS; },
@@ -1101,6 +1112,7 @@ const corrector = {
   },
   // Las frases que esperaban la corrección se quedan con la versión de Kroko.
   flush() {
+    sentTurns.clear(); turns.clear();
     for (const [id, pair] of pairs) if (!pair.whisper) pairResult({ type: 'result', kind: 'final', segment: id, text: '', lang: '', skipped: true, split: !!pair.split }, 'whisper');
   },
   // El proceso de Whisper falló o dejó de responder (por ejemplo, la tarjeta gráfica se reinició o se quedó sin
@@ -1137,7 +1149,7 @@ const corrector = {
     if (this.state === 'testing') { engines.whisper.stop(); delete engineInfo.whisper; this.state = 'idle'; }
     if (this.state === 'off' && this.reason !== 'download') { this.state = 'idle'; this.reason = ''; }
     this.retried = 0; this.restarts = 0; this.errors = 0; this.why = '';
-    this.stats = { whisper: 0, kroko: 0, skipped: 0 };
+    this.stats = { whisper: 0, kroko: 0, skipped: 0, turns: 0 };
   },
   progress(m) {
     if (m.type === 'status') this.note = m.message.replace(/…$/, '').toLowerCase() + '…';
@@ -1730,6 +1742,44 @@ function pairResult(m, kind) {
   }
 }
 
+// ---------- Corrección por turnos completos (ver js/turns.js) ----------
+// Las frases ya se ven, corregidas una a una; cuando acaba el turno, Whisper lo oye entero y corrige sus líneas.
+const TURN_BACKLOG_S = 12; // con más audio esperando, la tarjeta gráfica se reserva para las frases nuevas
+const TURN_IDLE_MS = 2500;
+const sentTurns = new Map(); // turnos enviados que esperan respuesta
+const segLines = new Map();  // frase -> sus líneas en pantalla
+const turns = new Turns((t) => {
+  if (!corrector.active() || engines.whisper.backlog() > TURN_BACKLOG_S) return;
+  sentTurns.set(t.id, t);
+  engines.whisper.submitTurn(t.id, t.audio, t.lang);
+  t.audio = null; // pasa al proceso de Whisper
+});
+let turnTimer = 0;
+// Tras la última frase, el turno se cierra si nadie habla y no queda ninguna frase por terminar.
+function turnSoon() {
+  clearTimeout(turnTimer);
+  turnTimer = setTimeout(() => { if ((running && !paused && segmenter.seg) || engines.kroko.ends.size) turnSoon(); else turns.close(); }, TURN_IDLE_MS);
+}
+function noteLines(id, lines) {
+  segLines.set(id, lines);
+  while (segLines.size > 60) segLines.delete(segLines.keys().next().value);
+}
+function turnResult(m) {
+  const t = sentTurns.get(m.segment);
+  sentTurns.delete(m.segment);
+  const after = clean(m.parts && m.parts[0] ? m.parts[0].text : '');
+  if (!t || m.failed || !after) return;
+  // Línea de cada tramo. Si alguna ya no está, cambió de idioma o aún espera su propia corrección, el turno se deja como está.
+  const lines = t.items.map((x) => { const l = segLines.get(x.seg); return l && l.length === x.parts ? l[x.part] : null; });
+  if (lines.some((l) => !l || l.pending || l.lang !== t.lang || !transcript.lines.includes(l))) return;
+  if (t.items.some((x) => pairs.has(x.seg) && pairs.get(x.seg).shown !== 'whisper')) return;
+  const kroko = clean(t.kroko);
+  if (!turnValid(kroko, after, t.lang)) return;
+  shareText(restore(after, kroko), lines.map((l) => l.text)).forEach((text, i) => { if (text) transcript.revise(lines[i], text, t.lang); else transcript.remove(lines[i]); });
+  corrector.stats.turns++;
+  showEngineInfo();
+}
+
 // Cuenta qué versión quedó en cada frase corregida (Información técnica).
 function tally(w, used) {
   const k = w && (w.skipped || w.failed) ? 'skipped' : used ? 'whisper' : 'kroko';
@@ -1773,14 +1823,17 @@ function correctLines(lines, m) {
   const parts = partsOf(m);
   const shown = lines.filter((l) => transcript.lines.includes(l));
   if (!parts.length || !shown.length) return;
+  const now = []; // las líneas que quedan: la corrección del turno las busca aquí
   let line = null;
   parts.forEach((p, i) => {
-    if (i < shown.length) { line = shown[i]; transcript.revise(line, p.text, p.lang); return; }
+    if (i < shown.length) { line = shown[i]; now.push(line); transcript.revise(line, p.text, p.lang); return; }
     line = transcript.insertAfter(line, p.text, p.lang);
     line.start = shown[0].start;
+    now.push(line);
     trackLine(line);
   });
   for (const extra of shown.slice(parts.length)) transcript.remove(extra);
+  lines.splice(0, lines.length, ...now);
 }
 
 // Muestra la versión final de una frase (sustituye su texto provisional). Devuelve las líneas creadas.
@@ -1803,6 +1856,7 @@ function commitFinal(m) {
   // Una frase que cambió de idioma llega en partes: cada idioma va en su propia línea.
   for (const p of parts.slice(1)) if (line) { line = transcript.insertAfter(line, p.text, p.lang); made.push(line); }
   for (const l of made) { l.start = begin; trackLine(l); }
+  if (streaming()) noteLines(m.segment, made);
   const rtf = m.seconds ? m.ms / 1000 / m.seconds : 0;
   if (m.stream) {
     const lag = Math.max(engines.kroko.lag.en, engines.kroko.lag.es);
@@ -1819,12 +1873,18 @@ function onResult(m, kind) {
     if (lcActive()) requestAnimationFrame(lcRender);
   }
   if (m.kind === 'final' && kind === 'kroko') lcCheckDeaf(m);
+  if (m.kind === 'parts' && sentTurns.has(m.segment)) { turnResult(m); return; }
   // Corrección por tramos de una frase con dos idiomas (ver splitPieces).
   if (m.kind === 'parts') { if (pairs.has(m.segment)) pairResult({ ...m, kind: 'final', split: true }, kind); return; }
-  if (m.kind === 'final' && pairs.has(m.segment)) { pairResult(m, kind); return; }
+  if (m.kind === 'final' && pairs.has(m.segment)) {
+    pairResult(m, kind);
+    // Después de la frase: su propia corrección va delante de la del turno.
+    if (kind === 'kroko' && gpuProfile()) { turns.final(m); turnSoon(); }
+    return;
+  }
   // Corrección de una frase que ya no la espera (se cerró sin texto de Kroko): no se añade sin comparar.
   if (kind === 'whisper' && streaming()) return;
-  if (m.kind === 'final') commitFinal(m);
+  if (m.kind === 'final') { commitFinal(m); if (kind === 'kroko' && gpuProfile()) { turns.final(m); turnSoon(); } }
   else if (m.kind === 'live' && segmenter.seg && segmenter.seg.id === m.segment) {
     liveSeg = m.segment;
     transcript.setLive(clean(m.text), m.lang);
@@ -2005,6 +2065,7 @@ function pause() {
 }
 function resume() {
   if (!running || !paused) return;
+  turns.close();
   if (streaming()) engines.kroko.reset(true);
   paused = false;
   capture.hold(false);
@@ -3546,4 +3607,4 @@ privacyUI = initPrivacyUI({
 });
 
 // Para pruebas automáticas.
-window.__ip = { engines, get floating() { return floating; }, get floatingEs() { return floatingEs; }, translator, historyUI, setNav, startRecording, stop, get recording() { return recording; }, transcript, settings, asr, segmenter, capture, onSamples, onResult, commitFinal, correctLines, openFloating, MOBILE, corrector, dock, undock, showWorkspace, showCover, pause, resume, finish, get paused() { return paused; }, openCable, setStatus, showNote };
+window.__ip = { engines, sentTurns, get floating() { return floating; }, get floatingEs() { return floatingEs; }, translator, historyUI, setNav, startRecording, stop, get recording() { return recording; }, transcript, settings, asr, segmenter, capture, onSamples, onResult, commitFinal, correctLines, openFloating, MOBILE, corrector, dock, undock, showWorkspace, showCover, pause, resume, finish, get paused() { return paused; }, openCable, setStatus, showNote };

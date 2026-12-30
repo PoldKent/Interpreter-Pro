@@ -46,7 +46,7 @@ await page.route('**/js/asr-worker.js', (r) => r.fulfill({ status: 200, contentT
   self.onmessage = (e) => { const m = e.data;
     if (m.type === 'load') setTimeout(() => self.postMessage({ type: 'ready', device: 'webgpu', model: 'turbo', warmMs: 500, gpu: { name: 'amd rdna-4', f16: true } }), 300);
     else if (m.type === 'transcribe' && m.kind === 'parts') {
-      log.postMessage({ segment: m.segment, samples: m.audio.length, pieces: m.pieces });
+      if (!String(m.segment).startsWith('turno-')) log.postMessage({ segment: m.segment, samples: m.audio.length, pieces: m.pieces });
       setTimeout(() => self.postMessage({ type: 'result', id: m.id, kind: 'parts', segment: m.segment, parts: m.pieces.map((p) => ({ text: 'tramo ' + p.lang, lang: p.lang })), text: '', lang: m.pieces[0].lang, ms: 300, seconds: m.audio.length / 16000 }), 300);
     } else if (m.type === 'transcribe') setTimeout(() => self.postMessage({ type: 'result', id: m.id, kind: m.kind, segment: m.segment, text: '', lang: '', ms: 500, seconds: m.audio.length / 16000 }), 500);
   };` }));

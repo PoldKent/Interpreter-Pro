@@ -1874,13 +1874,17 @@ function onResult(m, kind) {
   }
   if (m.kind === 'final' && kind === 'kroko') lcCheckDeaf(m);
   if (m.kind === 'parts' && sentTurns.has(m.segment)) { turnResult(m); return; }
-  if (m.kind === 'final' && kind === 'kroko' && gpuProfile()) { turns.final(m); turnSoon(); }
   // Corrección por tramos de una frase con dos idiomas (ver splitPieces).
   if (m.kind === 'parts') { if (pairs.has(m.segment)) pairResult({ ...m, kind: 'final', split: true }, kind); return; }
-  if (m.kind === 'final' && pairs.has(m.segment)) { pairResult(m, kind); return; }
+  if (m.kind === 'final' && pairs.has(m.segment)) {
+    pairResult(m, kind);
+    // Después de la frase: su propia corrección va delante de la del turno.
+    if (kind === 'kroko' && gpuProfile()) { turns.final(m); turnSoon(); }
+    return;
+  }
   // Corrección de una frase que ya no la espera (se cerró sin texto de Kroko): no se añade sin comparar.
   if (kind === 'whisper' && streaming()) return;
-  if (m.kind === 'final') commitFinal(m);
+  if (m.kind === 'final') { commitFinal(m); if (kind === 'kroko' && gpuProfile()) { turns.final(m); turnSoon(); } }
   else if (m.kind === 'live' && segmenter.seg && segmenter.seg.id === m.segment) {
     liveSeg = m.segment;
     transcript.setLive(clean(m.text), m.lang);

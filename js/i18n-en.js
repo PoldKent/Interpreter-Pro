@@ -388,7 +388,7 @@ export default {
   'Reintentar con el modelo de máxima precisión': 'Try again with the highest-accuracy model',
   'No se pudo completar la descarga del modelo de reconocimiento: {0}{1}. Se utiliza el modelo ligero en esta sesión; la descarga se reintentará sola la próxima vez que pulse Iniciar y continuará donde quedó.': 'The recognition model download could not be completed: {0}{1}. The light model is used in this session; the download will be retried by itself the next time you press Start and will continue where it left off.',
   'No se pudo cargar el modelo de máxima precisión en este equipo; se utiliza el modelo ligero en esta sesión. Detalle: ': 'The highest-accuracy model could not be loaded on this computer; the light model is used in this session. Details: ',
-  '; texto final de Whisper en {0} de {1} frases{2}': '; final text by Whisper in {0} of {1} phrases{2}',
+  '; texto final de Whisper en {0} de {1} frases{2}{3}': '; final text by Whisper in {0} of {1} phrases{2}{3}',
   ' ({0} sin tiempo para corregir)': ' ({0} without time to correct)',
   '; {0} turnos completos corregidos': '; {0} full turns corrected',
   'corrección con {0}{1}{2}': 'correction with {0}{1}{2}',

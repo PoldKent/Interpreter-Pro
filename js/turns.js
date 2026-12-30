@@ -9,6 +9,8 @@ import { labelFor } from './text-lang.js';
 const SR = 16000;
 export const MAX_S = 20;   // lo más largo que se corrige de una vez (Whisper admite 30 s)
 export const PAUSE_S = 3;  // un silencio más largo cierra el turno
+const EXTRA = 2;           // palabras de más al final del turno que ya se consideran inventadas
+const EDGE_S = 0.2;        // audio del tramo siguiente que se añade al final (ver close)
 const MOST = 1.7;          // con más palabras que esto respecto a Kroko, Whisper repite o inventa
 const SKIP = 4;            // palabras seguidas de Kroko que Whisper no trae: se las saltó (ver restore)
 
@@ -34,16 +36,21 @@ export class Turns {
   }
   add(x) {
     const first = this.items[0], last = this.items[this.items.length - 1];
-    if (last && (last.lang !== x.lang || x.from - last.to > PAUSE_S || x.from < last.from || x.to - first.from > MAX_S)) this.close();
+    if (last && (last.lang !== x.lang || x.from - last.to > PAUSE_S || x.from < last.from || x.to - first.from > MAX_S)) this.close(x);
     this.items.push(x);
   }
-  // Un turno de un solo tramo ya se corrigió como frase.
-  close() {
+  // next: el tramo que sigue. Su comienzo se añade al final (EDGE_S): cortado justo tras la última palabra, Whisper la
+  // pierde o se salta media frase. Por eso también se repite el turno de un solo tramo.
+  close(next = null) {
     const items = this.items;
     this.items = [];
-    if (items.length < 2) return;
-    const base = items[0].from, audio = new Float32Array(Math.round((Math.max(...items.map((x) => x.to)) - base) * SR));
-    for (const x of items) { const at = Math.round((x.from - base) * SR); audio.set(x.audio.subarray(0, Math.max(0, audio.length - at)), at); }
+    if (!items.length) return;
+    const base = items[0].from, end = items[items.length - 1].to;
+    const tail = next && Math.abs(next.from - end) < 0.05 ? next.audio.subarray(0, EDGE_S * SR) : null;
+    if (items.length < 2 && !tail) return; // igual que la frase, ya corregida
+    const size = Math.round((end - base) * SR), audio = new Float32Array(size + (tail ? tail.length : 0));
+    for (const x of items) { const at = Math.round((x.from - base) * SR); audio.set(x.audio.subarray(0, Math.max(0, size - at)), at); }
+    if (tail) audio.set(tail, size);
     this.send({ id: `turno-${++this.count}`, lang: items[0].lang, audio, kroko: items.map((x) => x.kroko).join(' '), items: items.map(({ seg, part, parts }) => ({ seg, part, parts })) });
   }
   clear() { this.audio.clear(); this.items = []; }
@@ -61,11 +68,15 @@ export function turnValid(kroko, after, lang) {
 const key = (w) => w.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
 // Whisper a veces se salta una frase entera, sobre todo la primera del turno. Donde faltan SKIP palabras seguidas o más
 // de Kroko, se conservan. No se usa lo ya corregido frase a frase: Whisper repite a veces palabras al final de una frase.
-export function restore(after, kroko, skip = SKIP) {
+export function restore(after, kroko, skip = SKIP, extra = EXTRA) {
   const neu = after.split(/\s+/).filter(Boolean), old = kroko.split(/\s+/).filter(Boolean);
   const a = old.map(key), b = neu.map(key), n = a.length, m = b.length, W = m + 1;
   const F = forward(a, b), out = [];
   let i = n, j = m, run = [];
+  // Palabras que Whisper añade tras la última de Kroko: completa por su cuenta lo que quedó cortado.
+  let k = m;
+  while (k && F[n * W + k] === F[n * W + k - 1] + 1) k--;
+  if (k && m - k >= extra) j = k;
   const flush = () => { if (run.length >= skip) out.push(...run); run = []; }; // todo va del final al principio
   while (i || j) {
     const f = F[i * W + j];

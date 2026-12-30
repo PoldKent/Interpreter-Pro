@@ -21,7 +21,7 @@ const BLOCK = 1600; // 0,1 s, como la captura
 const MIN_VOICED = 15; // igual que main.js
 // Como LATE_S de main.js: con más audio que este esperando, la aplicación salta a lo más reciente (bench/pruebas comprueba
 // que coincidan).
-export const APP_LATE_S = 1.3;
+export const APP_LATE_S = 8;
 const BLOCK_S = 1.28; // audio de cada bloque de los modelos
 const TAIL_BLOCKS = 25; // 2,5 s de silencio al final para que se cierre la última frase
 
@@ -225,13 +225,11 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
       else list[list.length - 1].w += x.tok;
       breakNext[m.lang] = /\s$/.test(x.tok);
     }
-    // Igual que StreamEngine.onTokens en main.js: tramo saltado y sitio para el modelo del idioma que se habla.
+    // Igual que StreamEngine.onTokens en main.js: tramo saltado.
     if (m.gap && dual.skip(m.gap.from, m.gap.to, !!seg.seg || dual.pending.length > 0, m.lang)) {
       skipped[m.lang] += m.gap.to - m.gap.from; skips.push([toReal(m.gap.from), toReal(m.gap.to)]);
     }
     dual.add(m.lang, m.toks, m.until);
-    const ease = late ? dual.relief(fed / SR, m.ms) : null;
-    if (ease) workers[ease.lang].postMessage({ type: 'skip', to: ease.to });
     ms[m.lang] += m.ms || 0;
     if (m.ms) blocks.push({ t: wall(), lang: m.lang, ms: m.ms, lag: fed / SR - m.until });
     maxLag[m.lang] = Math.max(maxLag[m.lang], fed / SR - m.until); // fed: muestras enviadas (tiempo de los modelos)

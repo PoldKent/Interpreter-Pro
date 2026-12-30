@@ -162,11 +162,6 @@ export class KrokoStream {
   // Descarta los bloques atrasados y sigue desde el más reciente, con una secuencia nueva (los mismos bordes de bloque
   // y el mismo reloj). Devuelve el tramo que no se escuchó: { from, to } en segundos.
   skipLate() { return this.drop(Math.floor((this.behind * 100) / this.m.shift)); }
-  // Igual, pero solo los bloques recibidos que terminan antes del segundo `to`.
-  skipTo(to) {
-    if (!this.ready()) return null;
-    return this.drop(Math.min(Math.floor((to * 100 - this.processed) / this.m.shift + 1e-6), Math.floor((this.behind * 100) / this.m.shift) + 1));
-  }
   drop(n) {
     if (n < 1) return null;
     const from = this.until;
@@ -607,7 +602,6 @@ const GAP = '…';
 const RECALL_EVERY = 3;
 const wordsNum = (t) => t.split(/\s+/).filter(Boolean).length;
 const BLOCK_S = 1.41; // audio que necesita cada bloque
-const RELIEF_S = 1.8, SLOW_MS = 640; // con 0,5 bastaba un bloque lento, sin audio acumulado, y se perdían los comienzos en el otro idioma
 export class DualStream {
   // langs: idiomas que se escuchan; con el idioma fijado en Ajustes solo funciona su modelo.
   constructor(langs = ['en', 'es']) {
@@ -684,17 +678,6 @@ export class DualStream {
     if (Math.max(...[en, es].map((a) => textOf(a).split(/\s+/).filter(Boolean).length)) < 3) return null;
     const { parts } = this.split(en, es);
     return parts.length ? parts[parts.length - 1].lang : null;
-  }
-  // Falta procesador (el último bloque tardó `ms`, más de media duración, y el audio espera más de RELIEF_S): el modelo del idioma que no se está hablando
-  // deja pasar lo atrasado, y el otro se queda con el procesador. Devuelve { lang, to } o null. Como mucho hasta el
-  // final de la frase: en la siguiente puede hablar otra persona y vuelven a escuchar los dos.
-  relief(now, ms) {
-    if (this.langs.length < 2 || ms < SLOW_MS || !(now - this.heard - BLOCK_S > RELIEF_S)) return null;
-    const l = this.speaking();
-    if (!l) return null;
-    const lang = l === 'en' ? 'es' : 'en';
-    const next = this.pending.find((p) => p.end > this.until[lang]);
-    return { lang, to: next ? next.end : now };
   }
   // Memoria del modelo de español (ver KrokoStream.remember). Se llama con cada bloque del modelo de inglés, después de
   // ready(). Devuelve { keep } (segundo en que terminó una frase en español: guardar), { recall: true } (se habla inglés:

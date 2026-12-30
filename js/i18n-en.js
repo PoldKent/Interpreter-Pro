@@ -390,6 +390,7 @@ export default {
   'No se pudo cargar el modelo de máxima precisión en este equipo; se utiliza el modelo ligero en esta sesión. Detalle: ': 'The highest-accuracy model could not be loaded on this computer; the light model is used in this session. Details: ',
   '; texto final de Whisper en {0} de {1} frases{2}': '; final text by Whisper in {0} of {1} phrases{2}',
   ' ({0} sin tiempo para corregir)': ' ({0} without time to correct)',
+  '; {0} turnos completos corregidos': '; {0} full turns corrected',
   'corrección con {0}{1}{2}': 'correction with {0}{1}{2}',
   ', diferida (prueba: {0} s por frase; {1})': ', deferred (test: {0} s per phrase; {1})',
   'corrección con la tarjeta gráfica: {0}': 'graphics card correction: {0}',

@@ -2,6 +2,16 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.29.1] - 2026-12-30
+
+### Menos palabras perdidas en equipos con poco procesador
+- **Si el procesador se satura unos segundos, la aplicación ya no se salta ese audio: lo escribe un poco más tarde y se pone al día.** Antes descartaba lo que llevaba más de 1,3 s esperando; ahora, solo a partir de 8 s. En un atasco, el texto puede llegar hasta unos 9 s tarde.
+- El modelo del idioma que no se habla ya no deja de escuchar durante los atascos. Así no se pierden las primeras palabras cuando la conversación cambia de idioma.
+- Al finalizar o pausar, se termina de escribir lo que faltaba, durante 8 s como mucho (antes, 3 s).
+- Medido en una simulación con la carga de un portátil con i7-3517U, no en el equipo real. Error en inglés y español: consulta médica de 28 % y 35 % a 14 % y 21 %; llamada en español de 32 % a 19 %; llamada en inglés de 23 % a 12 %.
+- Si el procesador sigue saturado mucho tiempo, todavía se salta audio y «…» marca lo que falta.
+- No cambia nada cuando el equipo va sobrado ni cuando se usa la tarjeta gráfica.
+
 ## [1.29.0] - 2026-12-30
 
 ### Whisper corrige turnos completos (solo con tarjeta gráfica)

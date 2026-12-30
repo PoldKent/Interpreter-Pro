@@ -1,7 +1,7 @@
 // Parte «Uso real» de la página de pruebas (prueba.html): repite el mismo audio con lo que hay abierto en una llamada de
 // verdad. En calma, un portátil antiguo parece sobrado (carga 0,5) y en la llamada real, con un vídeo de YouTube en otra
 // pestaña y la traducción activada, se queda sin procesador (0,95) y se salta palabras. Aquí se hace todo a la vez:
-//   · los dos modelos, saltando lo atrasado con las mismas reglas que la aplicación (APP_LATE_S, DualStream.relief);
+//   · los dos modelos, saltando lo atrasado con las mismas reglas que la aplicación (APP_LATE_S);
 //   · la traducción de cada frase, con el traductor que usa la aplicación en este equipo;
 //   · los subtítulos de la aplicación, dibujados en la página;
 //   · un vídeo VP9 de 1280 × 720, como los de YouTube (audio/video-de-fondo.webm), siempre el mismo.

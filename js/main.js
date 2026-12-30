@@ -676,8 +676,9 @@ class Engine {
 // idioma con lo que escribió cada modelo (ver js/kroko.js). Es el motor de los ordenadores sin tarjeta gráfica.
 // Si el equipo no da abasto y se juntan más de LATE_S segundos de audio por procesar, los modelos se saltan lo atrasado y
 // siguen por lo más reciente (petición del usuario, 22-12-2026: en su portátil de 2 núcleos el retraso se acumuló hasta
-// 173 s). STOP_S: lo que se espera al detener.
-const LATE_S = 1.3, STOP_S = 3;
+// 173 s). Con 8 s, el equipo se recupera solo de un atasco normal; con 1,3 s (hasta la 1.29.0) se perdía ese audio, cerca
+// de la mitad de los errores en un i7-3517U (decisión del usuario, 30-12-2026). STOP_S: lo que se espera al detener.
+const LATE_S = 8, STOP_S = 8;
 const slowdown = new Slowdown();
 const windowPlace = () => placeOf([document, floating && floating.doc, floatingEs && floatingEs.doc].filter(Boolean));
 class StreamEngine {
@@ -818,9 +819,6 @@ class StreamEngine {
       }
     }
     this.dual.add(m.lang, m.toks, m.until);
-    // Falta procesador: el modelo del idioma que no se está hablando le deja sitio al otro.
-    const ease = this.late ? this.dual.relief(this.fed / 16000, m.ms) : null;
-    if (ease) this.workers[ease.lang].postMessage({ type: 'skip', to: ease.to });
     // Retraso del modelo respecto al audio recibido (crece si la CPU no da abasto).
     this.lag[m.lang] = Math.max(0, this.fed / 16000 - m.until);
     if (m.ms) this.rtf = this.rtf == null ? m.ms / 1280 : 0.8 * this.rtf + 0.2 * (m.ms / 1280);
@@ -885,7 +883,7 @@ class StreamEngine {
     if (!this.ready || !this.dual) return;
     if (this.gate) this.resumed(this.gate.resume());
     for (let i = 0; i < 16; i++) this.send(new Float32Array(1600));
-    // Lo que no esté escrito enseguida se descarta: al detener no debe seguir saliendo texto atrasado.
+    // Se termina de escribir lo que esperaba (LATE_S como mucho) y lo demás se descarta: no debe seguir saliendo texto.
     clearTimeout(this.stopTimer);
     if (settings.engine === 'kroko') this.stopTimer = setTimeout(() => this.finish(), STOP_S * 1000);
   }

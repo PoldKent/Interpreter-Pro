@@ -5,8 +5,8 @@
 // Uso: KROKO=/ruta/modelos ORT_PATH=/ruta/node_modules node apuros.mjs llamada.wav inicio_s duración_s
 //   RESTO=2    núcleos libres el resto del tiempo   HILOS=1  hilos del modelo de español (1 o 2)
 //   LIBRE=0.4  núcleos libres durante cada apuro (2 en total)   CADA=30 DURA=15  segundos entre apuros y de cada uno
-//   TARDE=1.3   segundos de atraso a partir de los que se salta a lo más reciente
-//   AMBOS=1    sin prioridad para el idioma que se habla (con TARDE=2, como hasta la 1.22.0)   COSTE=1  multiplica el coste
+//   TARDE=8   segundos de atraso a partir de los que se salta a lo más reciente
+//   COSTE=1  multiplica el coste   (con TARDE=1.3 se parece a la 1.29.0, que además callaba el modelo del otro idioma)
 import fs from 'fs';
 import path from 'path';
 import { Segmenter } from '../../js/audio.js';
@@ -15,7 +15,7 @@ import { KROKO_MODELS } from '../../js/kroko-models.js';
 
 const [, , wav, from = '0', dur = '120'] = process.argv;
 const env = (k, d) => Number(process.env[k] ?? d);
-const FREE = env('LIBRE', 0.4), EVERY = env('CADA', 30), LAST = env('DURA', 15), SCALE = env('COSTE', 1), BOTH = env('AMBOS', 0), BASE = env('RESTO', 2), TWO = env('HILOS', 1) === 2, LATE = env('TARDE', 1.3);
+const FREE = env('LIBRE', 0.4), EVERY = env('CADA', 30), LAST = env('DURA', 15), SCALE = env('COSTE', 1), BASE = env('RESTO', 2), TWO = env('HILOS', 1) === 2, LATE = env('TARDE', 8);
 const o = await import(path.join(process.env.ORT_PATH, 'onnxruntime-web/dist/ort.node.min.mjs')); const ort = o.default || o;
 ort.env.wasm.numThreads = 1;
 const buf = fs.readFileSync(wav); const pcm = new Int16Array(buf.buffer, buf.byteOffset + 44, (buf.length - 44) >> 1);
@@ -31,13 +31,13 @@ const COST = { en: 0.42 * SCALE, es: (TWO ? 0.74 : 0.48) * SCALE }, MAX = { en: 
 
 async function run(limited) {
   const seg = new Segmenter({ sensitivity: 6, silenceMs: 400, minSeconds: 1.5, longPauseMs: 900, maxSeconds: 6 });
-  const dual = new DualStream(); const w = {}; const lines = [], late = [], live = [], seen = new Set(); let lost = 0, eased = 0, work = 0;
-  for (const l of LANGS) w[l] = { s: new KrokoStream(models[l]), left: 0, toks: null, gap: null, to: 0 };
+  const dual = new DualStream(); const w = {}; const lines = [], late = [], live = [], seen = new Set(); let lost = 0, work = 0;
+  for (const l of LANGS) w[l] = { s: new KrokoStream(models[l]), left: 0, toks: null, gap: null };
   const start = async (l) => {
     const x = w[l];
     if (x.toks) return;
     let gap = null;
-    if (limited) { gap = x.to > x.s.until ? x.s.skipTo(x.to) : null; if (gap) eased += gap.to - gap.from; else if (x.s.behind > LATE) gap = x.s.skipLate(); }
+    if (limited && x.s.behind > LATE) gap = x.s.skipLate();
     if (gap) x.gap = x.gap ? { from: x.gap.from, to: gap.to } : gap;
     if (x.s.ready()) { x.toks = await x.s.decode(1); x.left = COST[l]; x.at = t; work += COST[l]; return; }
     if (x.gap) give(l, []);
@@ -45,13 +45,11 @@ async function run(limited) {
   let t = 0;
   const give = (l, toks) => {
     const x = w[l];
-    if (x.gap && dual.skip(x.gap.from, x.gap.to, true, BOTH ? null : l)) lost += x.gap.to - x.gap.from;
+    if (x.gap && dual.skip(x.gap.from, x.gap.to, true, l)) lost += x.gap.to - x.gap.from;
     x.gap = null;
     dual.add(l, toks, x.s.until);
     for (const k of toks) { const key = l + k.t; if (!seen.has(key)) { seen.add(key); live.push([l, t - k.t]); } }
     for (const p of dual.ready()) { for (const q of p.parts) lines.push(`[${q.lang}] ${q.text}`); late.push(t - p.end); }
-    const r = limited && !BOTH ? dual.relief(t, (t - x.at) * 1000) : null;
-    if (r) w[r.lang].to = r.to;
   };
   const DT = 0.02; let sent = 0;
   const end = audio.length / 16000 + 6;
@@ -71,7 +69,7 @@ async function run(limited) {
       if (w[l].left <= 0) { const k = w[l].toks; w[l].toks = null; give(l, k); }
     }
   }
-  return { lines, late, live, lost, eased, work };
+  return { lines, late, live, lost, work };
 }
 const words = (lines) => lines.join(' ').toLowerCase().replace(/\[(en|es)\]/g, '').match(/[\p{L}\p{N}']+/gu) || [];
 // Diferencias con el texto del mismo audio sin apuros.
@@ -90,6 +88,6 @@ function diff(a, b) {
 const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return +(s[Math.min(s.length - 1, Math.floor(s.length * p))] || 0).toFixed(2); };
 const full = await run(false), short = await run(true);
 const A = words(full.lines), d = diff(A, words(short.lines));
-console.log(`libre ${FREE} ${LAST}/${EVERY + LAST} s coste ${SCALE} ${BOTH ? 'antes  ' : 'después'} | palabras ${A.length}, faltan ${d.del}, sobran ${d.ins}, cambian ${d.sub} | saltado en los dos ${short.lost.toFixed(0)} s, solo en el otro idioma ${short.eased.toFixed(0)} s | en vivo p50 ${pct(short.live.map((x) => x[1]), 0.5)} p90 ${pct(short.live.map((x) => x[1]), 0.9)} s | frase final p50 ${pct(short.late, 0.5)} p90 ${pct(short.late, 0.9)} máx ${pct(short.late, 1)} s`);
+console.log(`libre ${FREE} ${LAST}/${EVERY + LAST} s coste ${SCALE} | palabras ${A.length}, faltan ${d.del}, sobran ${d.ins}, cambian ${d.sub} | saltado ${short.lost.toFixed(0)} s | en vivo p50 ${pct(short.live.map((x) => x[1]), 0.5)} p90 ${pct(short.live.map((x) => x[1]), 0.9)} s | frase final p50 ${pct(short.late, 0.5)} p90 ${pct(short.late, 0.9)} máx ${pct(short.late, 1)} s`);
 if (process.env.SALIDA) fs.writeFileSync(process.env.SALIDA, short.lines.map((x) => x.slice(5)).join('\n'));
 if (process.env.TEXTO) fs.writeFileSync(process.env.TEXTO, `${full.lines.join("\n")}\n=====\n${short.lines.join("\n")}\n`);

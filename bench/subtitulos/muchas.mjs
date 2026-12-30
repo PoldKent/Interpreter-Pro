@@ -17,19 +17,15 @@ const check = (ok, msg) => { console.log(`${ok ? 'BIEN ' : 'FALLO'} ${msg}`); if
 
 const toks = (text, t0) => text.split(' ').map((w, i) => ({ tok: ` ${w}`, t: t0 + i * 0.3, lp: -0.1 }));
 {
-  // El idioma que se habla tiene prioridad cuando falta procesador.
+  // Un modelo se salta un tramo mientras se habla en el otro idioma: vale lo que escribió el otro.
   const d = new DualStream();
   d.add('en', toks('the patient is here and', 0), 2);
   d.add('es', [], 1.28);
-  check(d.relief(5, 200) === null && d.relief(2.9, 900) === null, 'si el equipo da abasto, los dos modelos escuchan siempre');
   d.endPhrase(1, 4);
-  const r = d.relief(5, 900);
-  check(r && r.lang === 'es' && r.to === 4, `hablando en inglés, cede el modelo de español y solo hasta el final de la frase: ${JSON.stringify(r)}`);
-  check(d.skip(1.28, 3.84, true, 'es') === false, 'eso no cuenta como audio perdido');
+  check(d.skip(1.28, 3.84, true, 'es') === false, 'lo que se salta solo el modelo del otro idioma no cuenta como audio perdido');
   d.add('es', [], 5); d.add('en', toks('we have to go', 2.2), 5);
   const [p] = d.ready();
   check(p.text === 'the patient is here and we have to go' && p.lang === 'en', `la frase queda completa: «${p.text}»`);
-  check(d.relief(9, 900) === null, 'en la frase siguiente vuelven a escuchar los dos hasta saber el idioma');
 }
 {
   // Si se juntan varias frases por traducir, primero la más reciente.

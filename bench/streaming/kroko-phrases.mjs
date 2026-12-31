@@ -59,7 +59,7 @@ for (const wav of wavs) {
       heard = st.en.until;
       const mem = dual.memory(seg.seg ? dual.live() : null);
       if (mem && mem.keep != null) st.es.keep(mem.keep);
-      if (mem && mem.recall) st.es.recall();
+      if (mem && mem.recall) st.es.recall(mem.at);
     }
   };
   for (let i = 0; i < audio.length; i += 1600) await step(audio.subarray(i, i + 1600));

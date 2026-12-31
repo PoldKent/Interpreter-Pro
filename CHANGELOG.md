@@ -2,6 +2,13 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.29.2] - 2026-12-31
+
+### Menos errores al pasar de inglés a español en equipos con poco procesador
+- **Corregido un fallo que estropeaba el comienzo de algunas frases en español.** Mientras se habla inglés, la aplicación prepara el modelo de español para el cambio de idioma. Si el procesador iba justo, esa preparación podía llegar tarde, con la persona ya hablando en español. Ahora, si llega con más de 2,5 s de retraso, se ignora.
+- Medido en una simulación en la que todas llegan tarde, no en el equipo real. Error en español, tres repeticiones de cada audio: estándar de 5,0 % a 2,5 %; exigente de 15,2 % a 11,6 %; consulta médica de 21,2 % a 20,9 %. En una llamada normal la mejora será menor, porque ese retraso solo ocurre a veces.
+- No usa más procesador ni cambia nada cuando el equipo va sobrado.
+
 ## [1.29.1] - 2026-12-30
 
 ### Menos palabras perdidas en equipos con poco procesador

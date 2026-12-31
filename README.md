@@ -254,6 +254,7 @@ Comparación con Parakeet en cuatro llamadas reales (error total / tiempo desde 
 - [Whisper large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo), de OpenAI: MIT.
 - [Moonshine](https://github.com/moonshine-ai/moonshine), de Moonshine AI (Useful Sensors).
 - [ONNX Runtime](https://onnxruntime.ai/) (MIT) y [Transformers.js](https://github.com/huggingface/transformers.js) (Apache-2.0).
+- [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR), de Telegram (Apache-2.0), y el detector de voz [Silero VAD](https://github.com/snakers4/silero-vad) (MIT): solo en la página de pruebas.
 
 </details>
 

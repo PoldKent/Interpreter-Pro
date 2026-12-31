@@ -2,6 +2,15 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.29.4] - 2026-12-31
+
+### Página de pruebas: ¿cabe un segundo modelo que corrige?
+- **Nueva parte «Corrector (a prueba)», sin marcar al abrir.** Mide si un equipo sin tarjeta gráfica puede con TinyASR, un modelo de 32 MB que vuelve a oír cada turno cuando termina y corrige sus líneas. La aplicación no lo usa y no cambia nada en ella.
+- Repite la medición de «Uso real», con el vídeo y la traducción, sin el corrector y con él. Dice si cabe, cuánto tarda en corregir, cuánta carga añade, si por su culpa se salta audio y los errores antes y después.
+- Se abre directamente con `prueba.html#corrector`. El modelo se descarga la primera vez de Hugging Face y queda guardado en el equipo.
+- Medido fuera de la aplicación, en ocho grabaciones: el error medio baja de 16,8 % a 15,1 %, y en tres casos sube algo. Lo que falta por saber, y para eso es esta prueba, es si un portátil antiguo puede con él.
+- Motor TinyASR de Telegram, licencia Apache 2.0, en `vendor/tinyasr`.
+
 ## [1.29.3] - 2026-12-31
 
 ### Las palabras ya no se parten entre dos líneas

@@ -70,27 +70,30 @@ async function playVideo(video) {
   } };
 }
 
+const realClip = (audio, segments) => (audio.length > REAL_MAX_S * SR && !segments.length ? audio.slice(0, REAL_MAX_S * SR) : audio);
+
+// Una medición con todo abierto a la vez. corrector: TinyCorrector ya cargado (js/tinyasr.js).
+async function measureLoaded({ translator, stage, settings, late = true, onStep, signal, corrector = null }, x, segs, threads, label, from, to) {
+  onStep(ui`${label}: preparando…`, from);
+  let video = null, videoError = '', run;
+  try {
+    run = await runLive({
+      audio: x, segments: segs, useThreads: threads, signal, late: late ? APP_LATE_S : 0, corrector,
+      captions: { root: stage.captions, settings }, translate: translator && translator.translate,
+      beforePlay: async () => { try { video = await playVideo(stage.video); } catch (e) { videoError = String(e && e.message || e); } },
+      onProgress: (f) => onStep(label, from + (to - from) * f),
+    });
+  } finally { if (video) video = { lost: video.stop() }; }
+  return { ...run, videoLost: video ? video.lost : null, videoError };
+}
+
 // audio: 16 kHz; segments: texto correcto (o []); calm: medición en calma del mismo audio (o null); translator:
 // { name, translate(línea) }; stage: { video, captions }; late: si la aplicación se salta lo atrasado en este equipo;
 // search: comparar repartos de hilos si el equipo no va sobrado. onStep(texto, fracción).
-export async function runReal({ audio, segments, calm, translator, stage, settings, late = true, search = false, onStep, signal }) {
-  const current = { en: krokoThreads('en'), es: krokoThreads('es') };
-  const measure = async (x, segs, threads, label, from, to) => {
-    onStep(ui`${label}: preparando…`, from);
-    let video = null, videoError = '', run;
-    try {
-      run = await runLive({
-        audio: x, segments: segs, useThreads: threads, signal, late: late ? APP_LATE_S : 0,
-        captions: { root: stage.captions, settings }, translate: translator && translator.translate,
-        beforePlay: async () => { try { video = await playVideo(stage.video); } catch (e) { videoError = String(e && e.message || e); } },
-        onProgress: (f) => onStep(label, from + (to - from) * f),
-      });
-    } finally { if (video) video = { lost: video.stop() }; }
-    return { ...run, videoLost: video ? video.lost : null, videoError };
-  };
-
-  const own = audio.length > REAL_MAX_S * SR && !segments.length;
-  const clip = own ? audio.slice(0, REAL_MAX_S * SR) : audio;
+export async function runReal({ audio, segments, calm, search = false, ...load }) {
+  const { translator } = load, current = { en: krokoThreads('en'), es: krokoThreads('es') };
+  const measure = (...a) => measureLoaded(load, ...a);
+  const clip = realClip(audio, segments);
   const share = search ? 0.45 : 1;
   const r = await measure(clip, segments, current, ui('Uso real: escuchando, traduciendo y con un vídeo abierto'), 0, share);
   const out = { ...r, current, translator: translator ? translator.name : '', calm: calm ? { rtf: calm.rtf, detail: calm.detail } : null, rows: [], best: null };
@@ -115,4 +118,19 @@ export async function runReal({ audio, segments, calm, translator, stage, settin
     out.best = out.search && out.search.best;
   }
   return out;
+}
+
+// La misma medición con el corrector de turnos (js/tinyasr.js) trabajando a la vez. use: resultado de runReal con el mismo
+// audio, para saber cuánto cuesta. Devuelve la medición con el veredicto: ¿cabe el corrector en este equipo?
+export async function runCorrected({ audio, segments, use, ...load }) {
+  const current = { en: krokoThreads('en'), es: krokoThreads('es') };
+  const r = await measureLoaded(load, realClip(audio, segments), segments, current, ui('Corrector: escuchando, traduciendo, corrigiendo y con un vídeo abierto'), 0, 1);
+  return { ...r, use, level: correctorLevel(r, use) };
+}
+// Mal: por su culpa se pierde audio o el vídeo va a tirones, o no le da tiempo a corregir. Lo que ya iba mal sin él no cuenta.
+export function correctorLevel(r, use) {
+  const f = r.fix, lost = r.skipped.total - use.skipped.total, video = (r.videoLost || 0) - (use.videoLost || 0);
+  if (r.incomplete || lost > r.seconds * 0.02 || video > 0.15 || !f.applied || f.load >= 0.9 || f.dropped > f.turns / 4) return 'mal';
+  if (lost > 0.5 || video > 0.05 || r.rtf.max >= 0.8 || r.maxLag > 3 || f.dropped || f.delay.p90 > 15) return 'justo';
+  return 'bien';
 }

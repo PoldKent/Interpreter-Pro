@@ -2,12 +2,14 @@
 //   Subtítulos (js/bench-run.js): ¿acierta las palabras y llegan a tiempo? Con el equipo en calma.
 //   Uso real (js/bench-perf.js): lo mismo, traduciendo y con un vídeo abierto. La diferencia es lo que cuesta el equipo.
 //   Traducción (js/mt-bench.js): ¿qué traductor acierta más con frases de llamadas?
+//   Corrector (js/tinyasr.js, a prueba y sin marcar): lo mismo que uso real, corrigiendo cada turno. ¿Cabe en este equipo?
 // Al final dice qué conviene hacer, qué cambió desde la vez anterior y da un resumen que cabe en el chat.
 // prueba.html#traduccion (o #precision, #uso, separados por comas) abre la página con solo esas partes marcadas.
 
 import { ui, dec } from './i18n.js';
 import { machineInfo, initPrecision, runPrecision, lockChoices, loadReferenceAudio, setStatus, savedSettings, state } from './bench-run.js';
-import { runReal, threadsText } from './bench-perf.js';
+import { runReal, runCorrected, threadsText } from './bench-perf.js';
+import { TinyCorrector } from './tinyasr.js';
 import { stallText } from './bench-stalls.js';
 import { callScore } from './bench-ref-tr.js';
 import { lastRun, saveRun, packSegs, changes, keepUnfinished, takeUnfinished } from './bench-history.js';
@@ -21,7 +23,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>]/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m]));
 const n1 = (x, d = 1) => (x == null ? '—' : dec(x.toFixed(d)));
 const secs = (x, d = 1) => (x == null ? '—' : n1(x, d) + ' s');
-const pct = (x) => n1(x * 100) + ' %';
+const pct = (x) => (x == null ? '—' : n1(x * 100) + ' %');
 const per100 = (rate) => Math.max(0, Math.round(100 - rate * 100));
 const errorText = (e) => String((e && e.message) || e);
 const LEVEL = { bien: ui('Bien'), justo: ui('Justo'), mal: ui('Mal') };
@@ -29,6 +31,7 @@ const LEVEL = { bien: ui('Bien'), justo: ui('Justo'), mal: ui('Mal') };
 const PARTS = [
   { id: 'precision', name: ui('Subtítulos'), run: runCalm },
   { id: 'uso', name: ui('Uso real'), run: runUse },
+  { id: 'corrector', name: ui('Corrector'), run: runFix },
   { id: 'traduccion', name: ui('Traducción'), run: runMt },
 ];
 const ALIAS = { rendimiento: 'uso' };
@@ -38,7 +41,7 @@ const chosen = () => PARTS.filter((p) => boxes.find((b) => b.value === p.id).che
 const full = () => document.querySelector('input[name=prueba]:checked').value === 'exigente';
 
 let machine = null, version = '', lock = null, shared = false, running = null, audioReady = false, power = '', hidden = false;
-let res = {}; // { calm, use, mt } de la prueba en curso
+let res = {}; // { calm, use, fix, mt } de la prueba en curso
 
 function refresh() {
   $('empezar').disabled = !!running || !machine || !chosen().length || (!audioReady && chosen().some((p) => p.id !== 'traduccion'));
@@ -165,7 +168,8 @@ async function runCalm(signal) {
 // Lo que usa CaptionsView, por si la aplicación aún no se abrió en este navegador.
 const LOOK = { fontSize: 24, lineHeight: 1.35, fontFamily: 'system-ui, sans-serif', textColor: '#ffffff', bgColor: '#101418', bgOpacity: 88, trScale: 78, bold: false, showLangTags: true, showTimes: false, lang: 'auto', trView: 'below' };
 
-async function runUse(signal) {
+// Lo que comparten «Uso real» y «Corrector»: audio, traductor y escena. load: opciones de runReal y runCorrected.
+async function realLoad(signal) {
   const saved = savedSettings();
   if (!state.audio) state.audio = state.audioName === 'referencia' ? await loadReferenceAudio() : state.ownAudio;
   const segments = state.refSegments();
@@ -175,15 +179,19 @@ async function runUse(signal) {
   signal.throwIfAborted();
   // Con la corrección de la tarjeta gráfica la aplicación no se salta nada.
   const g = state.corrected, gpu = machine.webgpu === 'sí' && !(res.calm && g && (g.error || g.noGpu || g.slow));
+  return { trError, gpu, load: {
+    audio: state.audio, segments, translator, late: !gpu, signal, onStep: progress,
+    stage: { video: $('escena-video'), captions: $('escena-texto') }, settings: { ...LOOK, ...saved, translate: !!translator, trView: 'below', langView: '' },
+  } };
+}
+async function onStage(measure) {
   $('escena').hidden = false; $('parcial').hidden = true;
-  let r;
-  try {
-    r = await runReal({
-      audio: state.audio, segments, calm: res.calm || null, translator, late: !gpu, search: full(), signal, onStep: progress,
-      stage: { video: $('escena-video'), captions: $('escena-texto') }, settings: { ...LOOK, ...saved, translate: !!translator, trView: 'below', langView: '' },
-    });
-  } finally { $('escena').hidden = true; $('parcial').hidden = false; }
-  res.use = r;
+  try { return await measure(); } finally { $('escena').hidden = true; $('parcial').hidden = false; }
+}
+
+async function runUse(signal) {
+  const { load, trError, gpu } = await realLoad(signal), { segments, translator } = load;
+  const r = res.use = await onStage(() => runReal({ ...load, calm: res.calm || null, search: full() }));
   if (translator && state.audioName === 'referencia') {
     // Lo que leyó la persona, y lo que habría leído si los subtítulos no fallaran: dice cuál de los dos hay que mejorar.
     r.trScore = callScore(state.prueba, segments, r.tr.lines, chrf);
@@ -226,6 +234,53 @@ ${stallText(r.stalls)}
 ${r.rows.length ? `\nREPARTOS DE HILOS, con el vídeo y la traducción (44 s cada uno)\n${r.rows.map(row).join('\n')}\n  Variación propia entre las dos medidas iguales: ${n1(r.search ? r.search.drift * 100 : null, 0)} %\n` : ''}
 TEXTO CON EL EQUIPO OCUPADO
 ${r.lines.map((l) => `  [${(l.lang || '?').toUpperCase()}] ${l.text}`).join('\n')}${r.tr && r.tr.lines.length ? `\nTRADUCCIÓN\n${r.tr.lines.map((l) => `  ${l.text}`).join('\n')}` : ''}`;
+}
+
+// ---------- Corrector ----------
+
+const corrections = (f) => ui`${f.applied} de ${f.turns}`;
+async function runFix(signal) {
+  progress(ui('Corrector: descargando y preparando…'), 0);
+  const corrector = await TinyCorrector.load((f) => progress(ui('Corrector: descargando y preparando…'), Math.min(1, f)), signal);
+  let r;
+  try {
+    const { load } = await realLoad(signal);
+    // Sin la medición de «Uso real» no se sabría cuánto cuesta el corrector.
+    const use = res.use || await onStage(() => runReal({ ...load, calm: null }));
+    signal.throwIfAborted();
+    r = res.fix = await onStage(() => runCorrected({ ...load, use, corrector }));
+  } finally { corrector.close(); }
+  r.loadMs = corrector.loadMs;
+  const f = r.fix, u = r.use, a = f.before.detail, b = r.detail, more = r.skipped.total - u.skipped.total;
+  answer('corrector', {
+    level: r.level, title: r.level === 'bien' ? ui('Cabe en este equipo') : r.level === 'justo' ? ui('Cabe, pero va justo') : ui('No cabe en este equipo'),
+    facts: [a && b && ui`Errores: de ${pct(a.rate)} a ${pct(b.rate)}`,
+      ui`Turnos corregidos: ${corrections(f)}`,
+      f.applied && ui`Corrige a los ${secs(f.delay.p50)} de acabar el turno`,
+      ui`Carga del corrector: ${Math.round(f.load * 100)} %`,
+      more >= 1 && ui`Por su culpa se saltó ${secs(more, 0)} de audio`,
+      r.videoLost != null && u.videoLost != null && r.videoLost - u.videoLost > 0.05 && ui`El vídeo pierde ${Math.round(r.videoLost * 100)} de cada 100 imágenes (sin él, ${Math.round(u.videoLost * 100)})`],
+  });
+  return fixReport(r);
+}
+function fixReport(r) {
+  const f = r.fix, u = r.use, a = f.before.detail, b = r.detail;
+  const row = (name, x) => `  ${name}: carga inglés ${n1(x.rtf.en, 2)}, español ${n1(x.rtf.es, 2)} · saltado ${secs(x.skipped.total)} · atraso máximo ${secs(x.maxLag)} · en vivo ${secs(x.engineLat.p50, 2)} (p90 ${secs(x.engineLat.p90, 2)}) · frase ${secs(x.finalLat.p50, 2)} (p90 ${secs(x.finalLat.p90, 2)}) · vídeo ${x.videoLost == null ? 'sin dato' : `${pct(x.videoLost)} de fotogramas perdidos`} · procesador alto o al límite ${n1(x.cpuHigh * 100, 0)} % del tiempo`;
+  const err = (name, d) => `  ${name}: error ${pct(d.rate)} · faltan ${d.lost}, cambiadas ${d.changed}, de más ${d.extra} · cifras y negaciones ${d.criticalOk} de ${d.critical}\n`;
+  const text = (lines) => lines.map((l) => `  [${(l.lang || '?').toUpperCase()}] ${l.text}`).join('\n');
+  return `A prueba: TinyASR corrige cada turno cuando termina, con el procesador. La aplicación todavía no lo usa. ${n1(r.seconds, 0)} s de audio.
+${row('Sin corrector', u)}
+${row('Con corrector', r)}
+  Corrector: carga ${n1(f.load, 2)} · tarda ${n1(f.factor, 2)} s por segundo de audio · turno más lento ${secs(f.slowest / 1000)} · memoria ${n1(f.memory / 1e6, 0)} MB · preparación ${secs(r.loadMs / 1000)}
+  Turnos: ${f.turns}; corregidos ${f.applied}, rechazados ${f.rejected}, sin tiempo ${f.dropped}, con fallo ${f.failed}${f.error ? ` (${f.error})` : ''}
+  El texto corregido aparece ${secs(f.delay.p50)} después de acabar el turno (p90 ${secs(f.delay.p90)}, máximo ${secs(f.delay.max)})
+${a && b ? err('Antes de corregir', a) + err('Corregido', b) : ''}${stallText(r.stalls)}
+
+TEXTO ANTES DE CORREGIR
+${text(f.before.lines)}
+
+TEXTO CORREGIDO
+${text(r.lines)}`;
 }
 
 // ---------- Traducción ----------
@@ -370,6 +425,10 @@ function summary(diff, stopped, failed) {
     out.push(ui`USO REAL (vídeo y ${u.translator || ui('sin traducción')}): ${LEVEL[u.level].toLowerCase()}. Carga ${n1(u.rtf.en, 2)}/${n1(u.rtf.es, 2)}, hilos ${u.threads.en}+${u.threads.es}, saltado ${secs(u.skipped.total)}${u.vsCalm ? ui`, faltan ${u.vsCalm.lost} de ${u.vsCalm.words} palabras de la calma` : ''}${u.detail ? ui`, error ${pct(u.detail.rate)}` : ''}. En vivo ${secs(u.engineLat.p50, 2)} (p90 ${secs(u.engineLat.p90, 2)}), traducción ${u.tr ? secs(u.tr.p50, 2) : '—'}. Vídeo: ${u.videoLost == null ? ui('sin dato') : ui`${pct(u.videoLost)} de fotogramas perdidos`}. Procesador alto ${n1(u.cpuHigh * 100, 0)} % del tiempo.`);
     if (u.trScore != null) out.push(ui`Traducción de la llamada ${n1(u.trScore)}; con subtítulos perfectos, ${n1(u.trIdeal)}.`);
     if (u.rows.length) out.push(ui`Hilos con carga (carga, saltado): ${u.rows.map((x) => `${x.threads.en}+${x.threads.es} ${n1(x.rtf.max, 2)}, ${secs(x.skipped)}`).join(' · ')}.${u.best ? ui` Mejor: ${u.best.threads.en}+${u.best.threads.es}.` : ui(' Ninguno mejora claramente.')}`);
+  }
+  if (res.fix) {
+    const x = res.fix, f = x.fix, o = x.use, a = f.before.detail;
+    out.push(ui`CORRECTOR A PRUEBA (TinyASR): ${LEVEL[x.level].toLowerCase()}. ${a && x.detail ? ui`Error de ${pct(a.rate)} a ${pct(x.detail.rate)}. ` : ''}Turnos corregidos ${corrections(f)}, sin tiempo ${f.dropped}. Carga del corrector ${n1(f.load, 2)}; modelos ${n1(x.rtf.en, 2)}/${n1(x.rtf.es, 2)} (sin él ${n1(o.rtf.en, 2)}/${n1(o.rtf.es, 2)}). Corrige a los ${secs(f.delay.p50)} (p90 ${secs(f.delay.p90)}). Saltado ${secs(x.skipped.total)} (sin él ${secs(o.skipped.total)}), atraso máximo ${secs(x.maxLag)} (${secs(o.maxLag)}). Vídeo perdido ${pct(x.videoLost)} (${pct(o.videoLost)}).`);
   }
   if (mt) out.push(`TRADUCCIÓN: ${mt.results.map((x) => ui`${x.name} ${n1(x.chrf)}, datos ${x.kept}/${x.data}, tutea ${x.tu}, ${x.msMedian} ms`).join(' · ')}.`);
   if (diff.length) out.push(ui`FRENTE A LA VEZ ANTERIOR (${diff.from}): ${diff.map((c) => `${c.verdict}: ${c.text}`).join(' · ')}.`);

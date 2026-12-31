@@ -2,6 +2,12 @@
 
 Todas las versiones de Interpreter Pro. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.29.3] - 2026-12-31
+
+### Las palabras ya no se parten entre dos líneas
+- **Una frase cortada a mitad de una palabra espera a tenerla entera.** Antes podía quedar «como el mexi» en una línea y «cano» en la siguiente.
+- Medido en cinco grabaciones: esperan entre 0 y 12 de cada 100 frases, y la frase más lenta pasa de 1,7 s a 1,9 s. El texto en vivo no se retrasa y la precisión queda igual o algo mejor.
+
 ## [1.29.2] - 2026-12-31
 
 ### Menos errores al pasar de inglés a español en equipos con poco procesador

@@ -46,6 +46,18 @@ const toks = (text, t0) => text.split(' ').map((w, i) => ({ tok: ` ${w}`, t: t0 
   check(o && o.recall && o.at === 7.68, `la orden dice hasta dónde se había oído inglés: ${JSON.stringify(o)}`);
 }
 {
+  // Una frase cortada a mitad de una palabra espera al bloque siguiente para no partirla entre dos líneas.
+  const toks = (s, t) => s.split('|').map((tok, i) => ({ tok, t: t + i * 0.1, lp: -0.1 }));
+  const mk = () => { const d = new DualStream(); d.add('en', [], 2.6); d.add('es', toks(' siempre| es| como| el| me|xi', 2), 2.6); d.endPhrase(1, 2.4); return d; };
+  const d = mk();
+  check(d.ready().length === 0, 'palabra a medias: la frase espera');
+  d.add('en', [], 3.88); d.add('es', toks('ca|no| un| poco| del', 2.6), 3.88);
+  check(d.ready()[0]?.text === 'siempre es como el mexicano', 'la palabra sale entera en su línea');
+  const q = mk(); q.add('en', [], 3.88); q.add('es', [], 3.88);
+  check(q.ready()[0]?.text === 'siempre es como el mexi', 'si no llega más, la frase se cierra igual');
+  check(mk().ready(-Infinity)[0]?.text === 'siempre es como el mexi', 'al detener no se espera');
+}
+{
   // Si se juntan varias frases por traducir, primero la más reciente.
   const done = [], lines = [1, 2, 3, 4].map((n) => ({ id: n, t: n, lang: 'en', text: `phrase ${n}` }));
   const t = { lines, subscribe: () => () => {}, emit() {}, save() {} };

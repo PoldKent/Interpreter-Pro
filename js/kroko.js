@@ -599,6 +599,9 @@ export function partPieces(parts, start, samples, shift = SPLIT_SHIFT) {
 // Margen tras el final de la frase antes de darla por definitiva: 0,15 s da la misma precisión que 0,3 s en las
 // llamadas reales (20,0 %) y adelanta la frase unos 0,1 s; sin margen se pierde algo (20,2 %).
 export const READY_MARGIN = 0.15;
+// Si lo oído termina menos de WORD_S después de la última pieza de la frase, el resto de esa palabra puede venir en el
+// bloque siguiente: se espera a tenerlo, para no partirla entre dos líneas («como el mexi / cano»).
+export const WORD_S = 0.25;
 
 const GAP = '…';
 const RECALL_EVERY = 3;
@@ -639,10 +642,18 @@ export class DualStream {
     while (n < a.length && n > 0 && !/^\s/.test(a[n].tok)) n++;
     return dropLeadingPunct(a.splice(0, n));
   }
+  // ¿Puede faltar el final de la última palabra de una frase que acaba en `end`? Solo se mira el idioma que se habla.
+  cut(end) {
+    const cutIn = (l) => { const a = this.toks[l], x = a[a.length - 1]; return !!x && x.t <= end + WORD_S && this.until[l] - x.t < WORD_S && this.until[l] < end + 1; };
+    if (!cutIn('en') && !cutIn('es')) return false;
+    const of = (l) => this.toks[l].filter((x) => x.t <= end + WORD_S), { parts } = this.split(of('en'), of('es'));
+    return parts.length > 0 && cutIn(parts[parts.length - 1].lang);
+  }
   // Frases ya definitivas: [{ id, text, lang, info }].
   ready(margin = READY_MARGIN) {
     const out = [];
     while (this.pending.length && Math.min(this.until.en, this.until.es) >= this.pending[0].end + margin) {
+      if (margin > 0 && this.cut(this.pending[0].end)) break;
       const p = this.pending.shift();
       this.closed = p.end;
       const en = this.take('en', p.end), es = this.take('es', p.end);

@@ -2,7 +2,7 @@
 // resumen corto, «Detener», la comparación con la vez anterior y, con el procesador frenado, que «Uso real» lo detecta.
 // Las reglas sin navegador están en bench/pruebas/reglas.mjs.
 // Uso: MODELS=<modelos Kroko> ORT=<onnxruntime-web 1.22.0/dist> node bench/pruebas/navegador.mjs [--lento]   (unos 12 minutos)
-//   --lento: solo el equipo lento simulado; --normal: todo lo demás (con otro PORT se pueden lanzar a la vez). FOTO=<prefijo>: guarda capturas.
+//   --lento: solo el equipo lento simulado; --normal: todo lo demás (con otro PORT se pueden lanzar a la vez). --corrector: añade el corrector a prueba. FOTO=<prefijo>: guarda capturas.
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -67,6 +67,19 @@ if (!slowOnly) {
   await end(again, 300);
   check(/FRENTE A LA VEZ ANTERIOR .*igual: Precisión/.test(await again.inputValue('#resumen')) && await again.locator('#cambios li').count() >= 2, 'compara con la vez anterior: el mismo audio da la misma precisión');
   await again.close();
+}
+if (process.argv.includes('--corrector')) {
+  // Corrector a prueba (MODELS/tinyasr: en-es-it-pt.tzf.gz y silero_vad.onnx.gz de TelegramMessenger/TinyASR). Unos 4 minutos.
+  const page = await open('prueba.html#corrector');
+  await page.click('#empezar');
+  await end(page, 560);
+  const brief = await page.inputValue('#resumen');
+  console.log(brief);
+  const [, a, b] = (brief.match(/Error de ([\d,]+) % a ([\d,]+) %/) || []).map((x) => Number(x.replace(',', '.')));
+  check(await level(page, 'corrector') && b < a, `el corrector baja los errores (${a} % a ${b} %)`);
+  check(/TEXTO CORREGIDO\n  \[ES\]/.test(await page.inputValue('#informe')), 'el informe trae el texto antes y después');
+  await foto(page, 'corrector');
+  await page.close();
 }
 if (!normalOnly) {
   // Equipo lento: mientras suena el vídeo, cada bloque de los modelos tarda 1,5 s más (más de lo que dura).

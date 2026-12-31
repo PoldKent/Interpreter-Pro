@@ -76,6 +76,7 @@ class Subtitles {
     this.emit({ type: 'add', line, clearLive: true });
     return line;
   }
+  revise(line, text) { line.text = text; this.emit({ type: text ? 'update' : 'remove', line }); }
   translated(line, text) { line.tr = text; this.emit({ type: 'tr', line }); }
   destroy() { this.view.destroy(); }
 }
@@ -90,6 +91,12 @@ function wordTimes(toks) {
   return out;
 }
 
+// load: parte del tiempo que el corrector ocupa un procesador; factor: lo que tarda en oír un segundo de audio.
+function fixStats(s, seconds, before) {
+  const { delays, ...rest } = s;
+  return { ...rest, load: s.ms / 1000 / seconds, factor: s.audio ? s.ms / 1000 / s.audio : null, delay: { p50: pctl(delays, 0.5), p90: pctl(delays, 0.9), max: pctl(delays, 1) }, before };
+}
+
 // audio: Float32Array a 16 kHz; segments: referencia (vacía si no hay texto correcto: entonces no se puntúa);
 // onLoad(msg) recibe el progreso de la descarga; onProgress(fraction, textoDefinitivo); collectAudio: guarda el audio
 // de cada frase para la corrección con GPU; play: además lo reproduce por los altavoces, sincronizado, para que lo
@@ -101,10 +108,11 @@ function wordTimes(toks) {
 // late: segundos de audio atrasado a partir de los que se salta a lo más reciente, como la aplicación sin tarjeta gráfica
 // (0: no se salta nada, para medir la precisión con todo el audio). captions: { root, settings } para dibujar los
 // subtítulos de la aplicación. translate(línea): traduce cada frase definitiva, una detrás de otra.
+// corrector: TinyCorrector ya cargado (js/tinyasr.js) que corrige cada turno cuando termina; sus cifras van en `fix`.
 // useThreads: { en, es } hilos de cada modelo (si no, los de la aplicación);
 // signal: AbortSignal para detener la prueba.
 export async function runLive({ audio, feed = null, segments, onLoad, onProgress, collectAudio = false, play = false, beforePlay = null, onStart = null, idlePause = true,
-  useThreads = null, signal = null, late = 0, captions = null, translate = null }) {
+  useThreads = null, signal = null, late = 0, captions = null, translate = null, corrector = null }) {
   const t0 = performance.now();
   if (signal) signal.throwIfAborted();
   const workers = {}, threads = { en: 1, es: 1 };
@@ -167,21 +175,41 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
   typer.onReveal = (i, at) => { if (i < liveTimes.length) screenLat.push((at - start) / 1000 - toReal(liveTimes[i])); };
 
   const newLine = (part, end) => {
-    lines.push({ text: part.text, lang: part.lang, end });
-    const row = subs && subs.add(part);
+    const line = { text: part.text, lang: part.lang, end };
+    lines.push(line);
+    const row = line.row = subs && subs.add(part);
     if (translate) trQueue = trQueue.then(async () => {
       const a = now(), text = await translate(part);
-      tr.ms.push(now() - a); tr.shown.push(wall() - end); tr.lines.push({ lang: part.lang, text });
+      tr.ms.push(now() - a); tr.shown.push(wall() - end); tr.lines.push(line.tr = { lang: part.lang, text });
       if (row) subs.translated(row, text);
     }).catch((e) => { tr.error = tr.error || String(e && e.message || e); });
+    return line;
   };
+  // Corrección de los turnos: cambia las líneas y las traduce otra vez, como la aplicación con Whisper.
+  const segLines = new Map(), raw = [];
+  if (corrector) corrector.begin({
+    speaking: () => !!seg.seg || dual.pending.length > 0,
+    linesOf: (items) => { const l = items.map((x) => (segLines.get(x.seg) || [])[x.part]); return l.every(Boolean) ? l : null; },
+    apply: (list, texts, lang) => list.forEach((line, i) => {
+      if (texts[i] === line.text) return;
+      line.text = texts[i];
+      if (line.row) subs.revise(line.row, line.text);
+      if (translate) trQueue = trQueue.then(async () => {
+        const text = texts[i] ? await translate({ text: texts[i], lang }) : '';
+        if (line.tr) line.tr.text = text;
+        if (line.row) subs.translated(line.row, text);
+      }).catch((e) => { tr.error = tr.error || String(e && e.message || e); });
+    }),
+  });
   const deliver = () => {
     for (const p of dual.ready()) {
       if (p.text) {
-        for (const part of (p.parts.length ? p.parts : [{ text: p.text, lang: p.lang }])) newLine(part, toReal(p.end));
+        const made = (p.parts.length ? p.parts : [{ text: p.text, lang: p.lang }]).map((part) => newLine(part, toReal(p.end)));
+        if (corrector) { segLines.set(p.id, made); raw.push(...made.map((l) => ({ text: l.text, lang: l.lang }))); }
         finalLat.push(wall() - toReal(p.end));
         if (collectAudio && segAudio.has(p.id)) corr.push({ id: p.id, end: toReal(p.end), kroko: { text: p.text, lang: p.lang, parts: p.parts }, audio: segAudio.get(p.id), hint: segHint.get(p.id) });
       }
+      if (corrector) corrector.final({ segment: p.id, text: p.text, lang: p.lang, parts: p.parts });
       segAudio.delete(p.id); segHint.delete(p.id);
     }
   };
@@ -264,6 +292,7 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
     for (const ev of seg.push(block)) {
       if (ev.type === 'end' && ev.seg.voiced >= MIN_VOICED) {
         if (collectAudio) { segAudio.set(ev.seg.id, Segmenter.audioOf(ev.seg)); const lv = dual.live(); segHint.set(ev.seg.id, { lang: lv.lang, text: lv.text }); }
+        if (corrector) corrector.hear(ev.seg.id, Segmenter.audioOf(ev.seg), (ev.seg.start - base) / SR);
         typer.flushAll(now());
         dual.endPhrase(ev.seg.id, Math.max(0, (ev.seg.end - base) / SR));
         deliver();
@@ -306,7 +335,10 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
       if (!finished && pos >= total) {
         finished = true;
         resumed(gate.resume());
-        const last = seg.flush(); if (last && last.voiced > 6) dual.endPhrase(last.id, Math.max(0, (last.end - base) / SR));
+        const last = seg.flush(); if (last && last.voiced > 6) {
+          if (corrector) corrector.hear(last.id, Segmenter.audioOf(last), (last.start - base) / SR);
+          dual.endPhrase(last.id, Math.max(0, (last.end - base) / SR));
+        }
         deliver();
       }
     }
@@ -323,6 +355,7 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
   };
 
   try { await done; } finally { unwatch(); tick.terminate(); for (const w of Object.values(workers)) w.terminate(); if (ctx) ctx.close(); }
+  if (corrector) await corrector.finish(30000);
   await Promise.race([trQueue, new Promise((r2) => setTimeout(r2, 20000))]);
   if (subs) subs.destroy();
 
@@ -340,7 +373,7 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
   const refBy = { en: segments.filter((s) => s.lang === 'en').map((s) => s.text).join(' '), es: segments.filter((s) => s.lang === 'es').map((s) => s.text).join(' ') };
   return {
     text: hypAll,
-    lines,
+    lines: lines.filter((l) => l.text),
     detail: detail(segments, lines),
     phrases: lines.length,
     // true si la prueba terminó sin que los modelos llegaran al final del audio (faltará texto del final).
@@ -366,5 +399,7 @@ export async function runLive({ audio, feed = null, segments, onLoad, onProgress
     // Pausa en silencios largos: si estaba activa, veces que se pausó y fracción del audio que no se envió.
     idlePause: { on: idlePause, pauses: gate.stats.pauses, saved: gate.stats.seen ? +(gate.stats.skipped / gate.stats.seen).toFixed(3) : 0 },
     corr: collectAudio ? corr : undefined,
+    // Corrector: su texto está en `lines`; before es lo que escribió Kroko en esta misma medición.
+    fix: corrector ? fixStats(corrector.stats, seconds, { lines: raw, detail: detail(segments, raw) }) : null,
   };
 }

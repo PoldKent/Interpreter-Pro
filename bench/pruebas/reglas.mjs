@@ -1,7 +1,8 @@
 // Reglas de la página de pruebas, sin navegador ni modelos: puntuación, reparto de hilos, veredictos, historial y que las
 // copias de la prueba no se separen de la aplicación. Uso: node bench/pruebas/reglas.mjs
 import fs from 'node:fs';
-import { decide, threadOptions, realLevel } from '../../js/bench-perf.js';
+import { decide, threadOptions, realLevel, correctorLevel } from '../../js/bench-perf.js';
+import { TinyCorrector, correctTurn } from '../../js/tinyasr.js';
 import { analyze, stallText, verdict } from '../../js/bench-stalls.js';
 import { krokoThreads, saveKrokoThreads } from '../../js/kroko-models.js';
 import { MT_SENTENCES, keeps, usesTu } from '../../js/mt-bench-data.js';
@@ -16,6 +17,33 @@ import { chrf } from '../../js/mt-bench.js';
 let fails = 0;
 const check = (ok, msg) => { console.log(`${ok ? 'BIEN ' : 'FALLO'} ${msg}`); if (!ok) fails++; };
 
+{ // Corrector de turnos sin tarjeta gráfica, con un motor falso
+  check(correctTurn('see doctor el dolor empezo hace seis semanas', 'Sí, doctora, el dolor empezó hace seis semanas', 'es', ['see doctor el dolor', 'empezo hace seis semanas']).join('|') === 'Sí, doctora, el dolor|empezó hace seis semanas', 'el corrector reparte el texto nuevo entre las mismas líneas');
+  check(correctTurn('el dolor empezó hace seis semanas', '', 'es', ['x']) === null && correctTurn('el dolor empezó hace seis semanas', 'gracias por ver el vídeo', 'es', ['x']) === null, 'un texto vacío o que no se parece se rechaza');
+  const c = new TinyCorrector(), sent = [], shown = [];
+  c.worker = { postMessage: (m) => sent.push(m), terminate() {} };
+  const lines = { 0: 'uno dos tres cuatro', 1: 'one two three four', 2: 'cinco seis siete', 3: 'five six seven', 4: 'ocho nueve diez', 5: 'eight nine ten' };
+  c.begin({ speaking: () => false, linesOf: (items) => items.map((x) => ({ seg: x.seg, text: lines[x.seg] })), apply: (l, t) => shown.push(t.join('|')) });
+  for (let i = 0; i < 6; i++) {
+    c.hear(i, new Float32Array(32000), i * 2);
+    c.final({ segment: i, text: lines[i], lang: i % 2 ? 'en' : 'es', parts: [{ text: lines[i], lang: i % 2 ? 'en' : 'es' }] });
+  }
+  check(sent.length === 1 && c.stats.turns === 5 && c.stats.dropped === 2, `con el motor ocupado solo esperan los dos turnos más recientes (${c.stats.turns}, ${c.stats.dropped})`);
+  c.result({ type: 'text', id: sent[0].id, text: 'Uno, dos, tres, cuatro.', ms: 400, memory: 1e8 });
+  c.result({ type: 'error', id: sent[1].id, message: 'fallo' });
+  c.result({ type: 'text', id: 'otro', text: 'x', ms: 1, memory: 1 });
+  check(shown[0] === 'Uno, dos, tres, cuatro.' && c.stats.applied === 1 && c.stats.failed === 1 && sent.length === 3, 'aplica la respuesta, sigue tras un fallo y no hace caso de una respuesta ajena');
+  const end = c.finish(5000);
+  c.result({ type: 'text', id: sent[2].id, text: 'Ocho, nueve, diez.', ms: 300, memory: 1e8 });
+  await end; c.close();
+  check(!c.busy && c.stats.ms === 700, 'al terminar espera al último turno');
+  const run = (o = {}, fix = {}) => ({ skipped: { total: 0 }, videoLost: 0, seconds: 90, rtf: { max: 0.5 }, maxLag: 1, ...o, fix: { applied: 8, turns: 9, dropped: 0, load: 0.4, delay: { p90: 6 }, ...fix } });
+  const lv = (...a) => correctorLevel(run(...a), run());
+  check(lv() === 'bien' && lv({}, { dropped: 1 }) === 'justo' && lv({ rtf: { max: 0.9 } }) === 'justo' && lv({ skipped: { total: 5 } }) === 'mal' && lv({}, { load: 0.95 }) === 'mal' && lv({ videoLost: 0.3 }) === 'mal' && lv({}, { applied: 0 }) === 'mal', 'veredicto: ¿cabe el corrector?');
+  check(correctorLevel(run({ skipped: { total: 5 } }), run({ skipped: { total: 5 } })) === 'bien', 'lo que ya se saltaba sin el corrector no cuenta en su contra');
+  // Solo la página de pruebas usa el corrector.
+  check(!/tinyasr/i.test(fs.readFileSync(new URL('../../js/main.js', import.meta.url), 'utf8')), 'la aplicación no usa el corrector a prueba');
+}
 {
   const row = (load, p90, o = {}) => ({ threads: { en: 1, es: 1 }, rtf: { max: load }, live: { p90 }, maxLag: 1, skipped: 0, ...o });
   const cur = (load) => row(load, 1.8, { current: true });

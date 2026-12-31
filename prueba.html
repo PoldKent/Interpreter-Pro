@@ -53,8 +53,8 @@ try { if (localStorage.getItem('ip.ui.lang') === 'en') { document.documentElemen
   .modos input { position: absolute; opacity: 0; pointer-events: none; }
   .modos small, .parte small { display: block; color: var(--tenue); }
 
-  /* Las tres preguntas: antes de medir, qué se mide; después, la respuesta. */
-  .partes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 0 0 16px; }
+  /* Las preguntas: antes de medir, qué se mide; después, la respuesta. */
+  .partes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 0 0 16px; }
   .parte { border: 1px solid var(--linea); background: var(--panel); border-radius: 14px; padding: 16px; }
   .parte label { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; cursor: pointer; }
   .parte input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--azul); flex: none; }
@@ -117,6 +117,7 @@ try { if (localStorage.getItem('ip.ui.lang') === 'en') { document.documentElemen
 <div class="partes" id="partes">
   <section class="parte" data-parte="precision"><label>Subtítulos <input type="checkbox" value="precision" checked></label><small>¿Acierta las palabras y llegan a tiempo?</small><div class="respuesta"></div></section>
   <section class="parte" data-parte="uso"><label>Uso real <input type="checkbox" value="uso" checked></label><small>¿Aguanta con un vídeo abierto y traduciendo?</small><div class="respuesta"></div></section>
+  <section class="parte" data-parte="corrector"><label>Corrector (a prueba) <input type="checkbox" value="corrector"></label><small>¿Cabe en este equipo un segundo modelo que corrige? Descarga 32 MB y tarda unos 3 min más.</small><div class="respuesta"></div></section>
   <section class="parte" data-parte="traduccion"><label>Traducción <input type="checkbox" value="traduccion" checked></label><small>¿Qué traductor acierta más?</small><div class="respuesta"></div></section>
 </div>
 

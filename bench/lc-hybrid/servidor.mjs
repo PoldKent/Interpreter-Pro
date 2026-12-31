@@ -20,7 +20,8 @@ export async function serve(ROOT, MODELS, ORT, port = 8123, { isolated = true } 
     if (ext === '.js' || ext === '.mjs') {
       const body = fs.readFileSync(file, 'utf8')
         .replaceAll('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/', `http://127.0.0.1:${port}/__ort/`)
-        .replace(/https:\/\/huggingface\.co\/csukuangfj\//g, `http://127.0.0.1:${port}/__hf/`);
+        .replace(/https:\/\/huggingface\.co\/csukuangfj\//g, `http://127.0.0.1:${port}/__hf/`)
+        .replace(/https:\/\/huggingface\.co\/TelegramMessenger\/TinyASR\/resolve\/\w+\/models\//g, `http://127.0.0.1:${port}/__hf/tinyasr/`);
       res.writeHead(200, head); res.end(body); return;
     }
     head['Content-Length'] = fs.statSync(file).size;

@@ -84,7 +84,7 @@ self.onmessage = async (e) => {
     if (msg.type === 'load') await load(msg);
     else if (msg.type === 'reset') { reset(); self.postMessage({ type: 'tokens', lang, toks: [], until: 0, received: 0, ms: 0, reset: true }); }
     else if (msg.type === 'late') late = msg.seconds;
-    else if (msg.type === 'memory') { if (msg.keep != null) stream.keep(msg.keep); if (msg.recall) stream.recall(); }
+    else if (msg.type === 'memory') { if (msg.keep != null) stream.keep(msg.keep); if (msg.recall) stream.recall(msg.at); }
     else if (msg.type === 'audio') { stream.accept(msg.samples); fed += msg.samples.length; pump(); }
   } catch (err) {
     self.postMessage({ type: 'error', message: String((err && err.message) || err), ...downloadInfo(err) });

@@ -28,6 +28,24 @@ const toks = (text, t0) => text.split(' ').map((w, i) => ({ tok: ` ${w}`, t: t0 
   check(p.text === 'the patient is here and we have to go' && p.lang === 'en', `la frase queda completa: «${p.text}»`);
 }
 {
+  // La memoria del modelo de español se le devuelve mientras se habla inglés; si la orden llega tarde, se ignora.
+  const seen = [];
+  const m = { ort: { Tensor: class { constructor(type, data) { this.data = data; } } }, stateShapes: [], T: 141, shift: 128, inputs: ['x', 's'], outputs: ['y', 's2'],
+    encoder: { run: async (f) => { seen.push(f.s); return { y: { data: [], dims: [1, 0, 1] }, s2: `estado ${seen.length}` }; } } };
+  const s = new KrokoStream(m); s.remember();
+  s.accept(new Float32Array(16000 * 14));
+  await s.decode(2); s.keep(2.56); // termina una frase en español: se guarda el estado 2
+  await s.decode(2); s.recall(5.12); await s.decode(1);
+  check(seen[4] === 'estado 2', `a tiempo, recupera la memoria: ${seen[4]}`);
+  await s.decode(1); s.recall(6.4); await s.decode(1);
+  check(seen[6] === 'estado 2', `un bloque tarde, también: ${seen[6]}`);
+  await s.decode(2); s.recall(8.96); await s.decode(1);
+  check(seen[9] === 'estado 9', `dos bloques tarde, sigue con lo que está oyendo: ${seen[9]}`);
+  const d = new DualStream(); d.spoken.es = 3; d.until.en = 7.68; d.turns = 2;
+  const o = d.memory({ parts: [{ lang: 'en', text: 'how would you rate it' }] });
+  check(o && o.recall && o.at === 7.68, `la orden dice hasta dónde se había oído inglés: ${JSON.stringify(o)}`);
+}
+{
   // Si se juntan varias frases por traducir, primero la más reciente.
   const done = [], lines = [1, 2, 3, 4].map((n) => ({ id: n, t: n, lang: 'en', text: `phrase ${n}` }));
   const t = { lines, subscribe: () => () => {}, emit() {}, save() {} };

@@ -144,15 +144,17 @@ export class KrokoStream {
     this.m = model; this.fb = new OnlineFbank(); this.feats = []; this.base = 0; // índice del primer cuadro guardado
     this.processed = 0; this.states = initStates(model); this.ctx = [-1, 0]; this.offset = 0;
     this.tail = ''; this.word = null; this.dictUntil = -1; // dictado de correos, teléfonos y direcciones
-    this.past = null; this.clean = null; this.back = false; // ver remember()
+    this.past = null; this.clean = null; this.back = null; // ver remember()
   }
   // Memoria del idioma (v1.25.4). Después de oír un rato inglés, el modelo de español sigue «en inglés» y falla en las
   // primeras palabras del turno en español («Si usted sigue…» salía como «She's get to…»). keep() guarda cómo estaba el
   // modelo al terminar una frase en su idioma y recall() se lo devuelve antes del bloque siguiente. No cuesta cálculo.
-  // DualStream.memory decide cuándo.
+  // DualStream.memory decide cuándo. at: segundo hasta el que se había oído inglés. Si falta procesador, la orden llega
+  // tarde y este modelo ya va por el turno en español: con RECALL_LATE s o más de más, devolverle la memoria estropea lo
+  // que está oyendo («Sí, a veces siento…» salía como «siento un mormillo casi no baja») y se ignora.
   remember(clean = null) { this.past = []; this.clean = clean; }
   keep(at) { const p = this.past && this.past.filter((x) => x.until <= at).pop(); if (p) this.clean = p.states; }
-  recall() { this.back = !!this.clean; }
+  recall(at = Infinity) { this.back = this.clean ? at : null; }
   accept(samples) { this.fb.accept(samples); for (const f of this.fb.frames()) this.feats.push(f); }
   // Segundos de audio cuyo texto ya es definitivo.
   get until() { return this.processed * 0.01; }
@@ -196,7 +198,7 @@ export class KrokoStream {
     const { ort, T, shift } = this.m;
     const toks = [];
     for (let n = 0; n < maxChunks && this.ready(); n++) {
-      if (this.back) { this.states = { ...this.clean }; this.back = false; }
+      if (this.back != null) { if (this.until - this.back < RECALL_LATE) this.states = { ...this.clean }; this.back = null; }
       const x = new Float32Array(T * N_MELS);
       const from = this.processed - this.base;
       for (let i = 0; i < T; i++) x.set(this.feats[from + i], i * N_MELS);
@@ -600,6 +602,7 @@ export const READY_MARGIN = 0.15;
 
 const GAP = '…';
 const RECALL_EVERY = 3;
+const RECALL_LATE = 2.5; // dos bloques de 1,28 s; con uno solo, aplicarla o no da un error parecido
 const wordsNum = (t) => t.split(/\s+/).filter(Boolean).length;
 const BLOCK_S = 1.41; // audio que necesita cada bloque
 export class DualStream {
@@ -680,8 +683,8 @@ export class DualStream {
     return parts.length ? parts[parts.length - 1].lang : null;
   }
   // Memoria del modelo de español (ver KrokoStream.remember). Se llama con cada bloque del modelo de inglés, después de
-  // ready(). Devuelve { keep } (segundo en que terminó una frase en español: guardar), { recall: true } (se habla inglés:
-  // devolvérsela) o null. Solo en conversaciones con los dos idiomas (3 frases en español o más): en las llamadas en
+  // ready(). Devuelve { keep } (segundo en que terminó una frase en español: guardar), { recall: true, at } (se hablaba
+  // inglés en el segundo `at`: devolvérsela) o null. Solo en conversaciones con los dos idiomas (3 frases en español o más): en las llamadas en
   // inglés con acento, el modelo de español ayuda más si sigue «en inglés». Cada RECALL_EVERY bloques: en todos empeora
   // el inglés. Medido con SURE = 2: consulta médica 17,1 → 15,9 % (español 19,5 → 15,4), prueba exigente 9,6 → 9,4 %.
   memory(live) {
@@ -689,7 +692,7 @@ export class DualStream {
     const keep = this.keepAt; this.keepAt = null;
     const l = live && live.parts && live.parts[live.parts.length - 1];
     const recall = !!l && l.lang === 'en' && wordsNum(l.text) >= 3 && ++this.turns % RECALL_EVERY === 0 && this.spoken.es >= 3;
-    return keep != null || recall ? { keep, recall } : null;
+    return keep != null || recall ? { keep, recall, at: this.until.en } : null;
   }
   // Secuencia nueva tras un silencio largo: se conserva lo aprendido de la conversación.
   follow(old) { this.prev = old.prev; this.spoken = old.spoken; return this; }

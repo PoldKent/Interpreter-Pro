@@ -82,11 +82,11 @@ if (process.argv.includes('--corrector')) {
   await page.close();
 }
 if (!normalOnly) {
-  // Equipo lento: mientras suena el vídeo, cada bloque de los modelos tarda 1,5 s más (más de lo que dura).
+  // Equipo lento: mientras suena el vídeo, cada bloque de los modelos tarda 2,5 s más (la aplicación espera hasta 8 s antes de saltarse audio).
   const ctx = await browser.newContext({ viewport: { width: 1000, height: 1000 } });
   await ctx.route('**/js/kroko-worker.js', async (route) => {
     const r = await route.fetch();
-    const body = (await r.text()).replace('const toks = await s.decode(1);', 'const toks = await s.decode(1); if (late && fed / 16000 % 45 > 20) await new Promise((r) => setTimeout(r, 1500));');
+    const body = (await r.text()).replace('const toks = await s.decode(1);', 'const toks = await s.decode(1); if (late && fed / 16000 % 45 > 20) await new Promise((r) => setTimeout(r, 2500));');
     await route.fulfill({ response: r, body });
   });
   const page = await open('prueba.html#precision,uso', ctx);

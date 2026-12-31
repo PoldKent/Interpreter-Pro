@@ -77,5 +77,5 @@ export class TinyCorrector {
     if (!this.busy && !this.queue.length) return Promise.resolve();
     return new Promise((r) => { this.idle = r; setTimeout(r, ms); });
   }
-  close() { clearTimeout(this.timer); if (this.worker) this.worker.terminate(); }
+  close() { clearTimeout(this.timer); if (this.worker) this.worker.terminate(); if (this.idle) this.idle(); }
 }
